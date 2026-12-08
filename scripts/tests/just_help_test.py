@@ -25,8 +25,8 @@ class JustHelpTest(unittest.TestCase):
     def test_help_flags_match_project_help(self):
         commands = (
             ("help",), ("init",), ("import",), ("play",), ("fmt",),
-            *(("check", name) for name in ("fmt", "lint", "unit", "unit-review", "affected", "assets", "punctuation", "scripts", "pre-commit", "all")),
-            *(("assets", name) for name in ("sync", "checkout", "verify", "import")),
+            *(("check", name) for name in ("fmt", "lint", "unit", "unit-review", "affected", "assets", "punctuation", "scripts", "pre-commit", "sculta", "all")),
+            *(("assets", name) for name in ("sync", "checkout", "verify", "import", "sculta")),
             ("lab", "playtest"), ("lab", "compare"), ("lab", "window"),
             *(("wt", name) for name in ("add", "list", "path", "remove", "test")),
         )

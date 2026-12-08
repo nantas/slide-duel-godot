@@ -11,6 +11,20 @@
   },
   {
     "checks": [
+      "just check sculta"
+    ],
+    "files": [
+      "!game/.godot/**",
+      "!game/addons/**",
+      "!game/reports/**",
+      "**/*.sculta",
+      "just/assets/mod.just",
+      "just/check/mod.just",
+      "scripts/sculta.py"
+    ]
+  },
+  {
+    "checks": [
       "just check fmt",
       "just check lint"
     ],

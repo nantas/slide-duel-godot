@@ -5,6 +5,20 @@
 - 资源按用途分组，可使用 `textures/`、`models/`、`materials/`、`audio/` 或 `vfx/` 等子目录。工程自有资源提交原件和适用的导入设置。Godot 的 `.godot/` 保持在本机。
 - 像素风 2D 资源可使用最近邻过滤（nearest），以符合项目的视觉约定。实体占位资源应提供与正式资源一致的尺寸、朝向和动画约定，供美术制作、关卡编辑和测试使用。
 
+## 原型 3D 占位模型（Sculta）
+
+原型阶段的 3D 占位模型用 Sculta 源文件编写，编译为 glTF 2.0 二进制（`.glb`）后交给 Godot 导入。[原型 3D 建模](../workflows/prototype-3d.md)
+
+- **工具边界**：Sculta 是 GPL-3.0-or-later 许可的离线开发工具，以 `sculta` 命令行运行。它只在开发和检查时生成 `.glb`，产物和工程不链接 Sculta，运行时没有 GPL 依赖。
+- **目录与命名**：随实体维护的原型占位模型放在对应实体的 `placeholder/` 子目录，可复用的通用原型模型放在 `game/shared/models/`。文件名用 `snake_case` 并体现用途，例如 `prototype_block.sculta`。随工程提交 `.sculta`、同名的 `.glb` 和 `.glb.import`。
+- **单位与贴地**：源文件首行写 `units("m")`，与 Godot 的米制单位一致。位于地面的零件用 `z0=0` 贴地，其余零件用 `| on(<零件>)` 贴合。
+- **坐标系**：Sculta 以 Z 为上，导出到 glTF 时按 `Sculta (x, y, z) → Godot (x, z, -y)` 映射。Sculta 的 Z 轴高度即 Godot 的 Y 轴高度，Sculta 的 Y 轴正向对应 Godot 的 `-Z` 方向。
+- **多零件**：每个命名零件导出为 glTF 根节点下的同名子节点。编译和校验都传 `--scene`，否则只导出最后一个零件。以 `_` 开头的临时零件不导出。
+- **材质与 UV**：每个零件显式接 `mat(...)` 和 `unwrap()`。Godot 把 `mat(...)` 导入为 `StandardMaterial3D`，`unwrap()` 生成 LSCM UV。
+- **门禁**：编译和校验都传 `--critique --json`，读取 JSON 中的 `ok`、`parts` 和 `lint`。每个零件须 `watertight`，`non_manifold_edges`、`non_manifold_verts`、`nan_verts` 和 `degenerate_faces` 须为 0，且 `lint.clean` 为 `true`。Sculta 在 lint 有 finding 时仍返回退出码 0，因此以 JSON 判定而不以退出码判定。
+- **碰撞体**：`.glb` 不含碰撞形状。在 Godot 场景中挂载模型后，单独为实体配置 Jolt 碰撞体。
+- **限制**：当前全局安装的 WASM 版（0.4.6）不支持读取本地文件的 `load()`。需要导入现有网格时，先用 Godot 直接导入该文件。
+
 ## 开发仓与资产仓
 
 | 仓库 | 职责 | 交接产物 |

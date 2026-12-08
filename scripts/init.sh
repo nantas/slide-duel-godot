@@ -2,7 +2,7 @@
 set -eu
 
 missing=0
-for tool in git python3 "${GODOT_BIN:-godot}" gdscript-formatter cog; do
+for tool in git python3 "${GODOT_BIN:-godot}" gdscript-formatter cog "${SCULTA_BIN:-sculta}"; do
     if ! command -v "$tool" >/dev/null; then
         printf '缺少开发工具：%s\n' "$tool" >&2
         missing=1

@@ -6,7 +6,7 @@ Godot Template 是新游戏项目的 Godot 4.7 骨架，包含入口场景、gdU
 
 ### 环境准备
 
-1. 安装 Godot 4.7、`just` 1.58+、Git、Bash 和 Python 3.9+。格式检查和提交校验还需要 `gdscript-formatter` 和 `cog`。
+1. 安装 Godot 4.7、`just` 1.58+、Git、Bash 和 Python 3.9+。格式检查和提交校验还需要 `gdscript-formatter` 和 `cog`，原型 3D 建模需要 `sculta` 0.4.6+（npm 包 `sculta-3d`）。Sculta 不在 `PATH` 时，用 `SCULTA_BIN` 指定可执行文件。
 2. 在仓库根目录运行 `just init`，检查工具并启用 Git hooks。
 3. 运行 `just import` 建立本地资源和脚本类缓存，或用 Godot 编辑器打开 [game/project.godot](game/project.godot)。
 
@@ -17,7 +17,9 @@ Godot Template 是新游戏项目的 Godot 4.7 骨架，包含入口场景、gdU
 ### 开发检查
 
 - `just check affected` 根据 Git 暂存区的改动运行相关检查。
-- `just check all` 运行素材校验、格式检查、lint、Markdown 正文标点、Python 工具回归和 Godot 单测。
+- `just check all` 运行素材校验、Sculta 源文件校验、格式检查、lint、Markdown 正文标点、Python 工具回归和 Godot 单测。
+
+原型阶段的 3D 占位模型用 Sculta 编写。`just assets sculta <源文件>` 把 `.sculta` 编译为 `.glb`，`just check sculta` 校验全部源文件。流程见[原型 3D 建模](workflows/prototype-3d.md)。
 
 拆分资产仓的项目用 `just assets` 查看恢复、切换与校验命令。验收媒体可用 `just lab compare` 合成对比，需安装 FFmpeg 和 ffprobe。更多开发命令、worktree 和 CI 用法见 [开发工作流](WORKFLOW.md)。
 

@@ -10,6 +10,7 @@
 - [准备和清理 Worktree](workflows/worktree.md) 用于为独立写入或只读核对准备、初始化和移除检出。
 - [同步素材](workflows/assets-sync.md)用于新检出、切分支后或导出前恢复锁定素材和导入产物。
 - [升级素材](workflows/assets-upgrade.md)用于切换到上游新 `dist` 版本，验证并提交锁清单。
+- [原型 3D 建模](workflows/prototype-3d.md)用于用 Sculta 编写占位模型，编译为 glTF 并接入 Godot 场景。
 
 ## 按任务
 

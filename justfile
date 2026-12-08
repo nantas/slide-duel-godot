@@ -4,7 +4,7 @@ set dotenv-load
 
 # GDScript 检查、标点、工具回归、单测和按变更选查。
 mod check 'just/check'
-# 素材同步、版本切换、导入与校验。
+# 素材同步、版本切换、导入、校验与 Sculta 原型模型编译。
 mod assets 'just/assets'
 # 启动体验场景、生成媒体对比和运行有窗口的单测。
 mod lab 'just/lab'

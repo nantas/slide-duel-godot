@@ -61,7 +61,15 @@ assets ARG="":
       if [[ -e game/assets/assets.lock.json || -L game/assets/assets.lock.json ]]; then exec just assets verify; fi; \
       echo "No asset lock. Skipping asset verification."
 
-# 运行全部素材、格式、lint、标点、工具测试和单测。
+[doc("只读校验 .sculta 原型模型。省略路径时扫描 game/ 下的全部源文件。")]
+[metadata("usage", "[PATHS...]")]
+[metadata("argument", "[PATHS...]", ".sculta 文件或目录，默认扫描 game/ 下除 addons、.godot 和 reports 外的全部源文件。")]
+[metadata("example", "just check sculta game/shared/models")]
+sculta *ARGS:
+    @case "$#:${1:-}" in 1:-h|1:--help) exec just help check sculta ;; esac; \
+      exec python3 -B scripts/sculta.py check "$@"
+
+# 运行全部素材、Sculta、格式、lint、标点、工具测试和单测。
 all ARG="":
     @case "${1:-}" in -h|--help) exec just help check all ;; '') ;; *) echo 'Usage: just check all' >&2; exit 2 ;; esac; \
-      just check assets && just check fmt && just check lint && just check punctuation && just check scripts && exec just check unit
+      just check assets && just check sculta && just check fmt && just check lint && just check punctuation && just check scripts && exec just check unit

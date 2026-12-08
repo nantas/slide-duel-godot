@@ -34,5 +34,17 @@ checkout *ARGS:
     @case "${1:-}" in -h|--help) exec just help assets checkout ;; esac; \
       exec python3 -B scripts/assets.py checkout "$@"
 
+[doc("把 Sculta 原型模型编译为 glTF。门禁通过后才写入 .glb，可选输出预览图。")]
+[metadata("usage", "<SRC>")]
+[metadata("argument", "<SRC>", "Sculta 源文件。")]
+[metadata("option", "--out <GLB>", "输出路径，默认为源文件同目录同名的 .glb。")]
+[metadata("option", "--preview <PNG>", "输出工作室预览图的路径。")]
+[metadata("option", "--view <VIEW>", "预览视角：quad / front / back / right / left / top / iso，默认 quad。")]
+[metadata("option", "--size <PX>", "预览图边长像素，默认 512。")]
+[metadata("option", "--unit <UNIT>", "模型单位：m / cm / mm / um / in / ft，默认 m。")]
+[metadata("example", "just assets sculta game/shared/models/prototype_block.sculta --preview /tmp/prototype_block.png")]
+sculta *ARGS:
+    @case "${1:-}" in -h|--help) exec just help assets sculta ;; esac; \
+      exec python3 -B scripts/sculta.py build "$@"
 [private]
 alias upgrade := checkout

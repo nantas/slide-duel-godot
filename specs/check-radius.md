@@ -15,6 +15,7 @@
 | `checks` | 执行内容 |
 | --- | --- |
 | `just check assets` | 有资产锁时核对已落地的原件。 |
+| `just check sculta` | 按[资产规范](assets.md#原型-3d-占位模型sculta)的门禁校验 `game/` 下的全部 `.sculta` 源文件。 |
 | `just check fmt` | 检查 GDScript 格式和声明顺序。 |
 | `just check lint` | 检查 GDScript 代码风格。 |
 | `just check punctuation` | 检查 Git 跟踪的 Markdown 正文标点。 |
@@ -48,4 +49,4 @@
 - `just check affected` 默认按暂存路径选查，运行检查时读取工作区。加 `--dry-run` 预览命令与命中路径。
 - 在 CI 中将 `GODOT_CHECK_BASE` 设为可解析的基准提交，选查该提交与 `HEAD` 间的路径。PR 可用实际目标分支与候选的共同祖先。分支推送可用推送前的提交。
 - `just check pre-commit` 从暂存区读取选查映射和变更路径，省略 Godot 单测。标点读取暂存文件，格式与 lint 读取工作区。部分暂存时，用干净检出核对准备交付的版本。
-- `just check all` 运行素材校验、格式、lint、标点、Python 回归及 Godot 单测。[检查与单测](../workflows/checks.md)
+- `just check all` 运行素材校验、Sculta 源文件校验、格式、lint、标点、Python 回归及 Godot 单测。[检查与单测](../workflows/checks.md)
