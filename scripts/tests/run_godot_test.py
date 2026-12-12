@@ -128,6 +128,48 @@ class RunGodotTest(unittest.TestCase):
                     self.assertIn('importer="keep"', result.stderr)
                     self.assertEqual(result.stdout.strip(), "")
 
+    def test_import_equals_path_scans_selected_project(self):
+        with tempfile.TemporaryDirectory() as directory:
+            godot_bin = self.write_fake_godot(directory)
+            repo, font = self.prepare_project_with_font()
+            result = self.run_launcher(godot_bin, [f"--path={repo}", "--import"])
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn(str(font), result.stderr)
+            self.assertEqual(result.stdout, "")
+
+    def test_import_rejects_missing_project_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            godot_bin = self.write_fake_godot(directory)
+            result = self.run_launcher(godot_bin, ["--path", str(Path(directory) / "missing"), "--import"])
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertEqual(result.stdout, "")
+
+    def test_import_defaults_to_current_project(self):
+        with tempfile.TemporaryDirectory() as directory:
+            godot_bin = self.write_fake_godot(directory)
+            result = subprocess.run(
+                [str(SCRIPT), "--import"], cwd=ROOT / "game",
+                env={**os.environ, "GODOT_BIN": str(godot_bin)},
+                capture_output=True, text=True, timeout=10,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout), ["--import"])
+            self.assertNotIn("No such file", result.stderr)
+
+    def test_import_rejects_find_failure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            godot_bin = self.write_fake_godot(directory)
+            fake_find = Path(directory) / "find"
+            fake_find.write_text("#!/bin/bash\nexit 1\n", encoding="utf-8")
+            fake_find.chmod(0o755)
+            result = subprocess.run(
+                [str(SCRIPT), "--path", "game", "--import"], cwd=ROOT,
+                env={**os.environ, "GODOT_BIN": str(godot_bin), "PATH": f"{directory}:{os.environ['PATH']}"},
+                capture_output=True, text=True, timeout=10,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(result.stdout, "")
+
     def test_import_allows_woff2_with_keep_importer(self):
         with tempfile.TemporaryDirectory() as directory:
             godot_bin = self.write_fake_godot(directory)

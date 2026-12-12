@@ -144,8 +144,12 @@ class RunGdunitTest(unittest.TestCase):
 
     @unittest.skipIf(shutil.which(os.environ.get("GODOT_BIN", "godot")) is None, "需要真实的 Godot 可执行文件")
     def test_runtime_error_fails_cleanly_without_crash_signal(self):
-        suite = ROOT / "game/tests/unit/runtime_error_crash_guard_test.gd"
-        suite.write_text(
+        reports = ROOT / "game/reports"
+        reports.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="gdunit-err-", dir=reports) as directory:
+            tmp_dir = Path(directory)
+            suite = tmp_dir / "runtime_error_test.gd"
+            suite.write_text(
                 "extends GdUnitTestSuite\n"
                 "\n"
                 "\n"
@@ -154,17 +158,14 @@ class RunGdunitTest(unittest.TestCase):
                 "\tvar x = d.missing_key\n"
                 "\tassert_that(x).is_not_null()\n",
                 encoding="utf-8",
-        )
-        try:
+            )
             result = subprocess.run(
-                ["bash", str(SCRIPT), "headless", "game/tests/unit/runtime_error_crash_guard_test.gd"],
+                ["bash", str(SCRIPT), "headless", f"reports/{tmp_dir.name}/runtime_error_test.gd"],
                 cwd=ROOT,
                 capture_output=True,
                 text=True,
                 timeout=180,
             )
-        finally:
-            suite.unlink(missing_ok=True)
         combined = result.stdout + result.stderr
         self.assertEqual(result.returncode, 100, combined[-2000:])
         self.assertIn("Godot Runtime Error", combined)

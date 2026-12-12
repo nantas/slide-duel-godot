@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -eu
 
-project=game
+project=
+path_given=0
 import=0
 expect=
 for arg in "$@"; do
@@ -19,7 +20,8 @@ for arg in "$@"; do
     fi
     case "$arg" in
         --|++) break ;;
-        --path) expect=path ;;
+        --path) expect=path; path_given=1 ;;
+        --path=*) project="${arg#--path=}"; path_given=1 ;;
         --import) import=1 ;;
         --log-file) expect=log ;;
         --log-file=*)
@@ -37,12 +39,31 @@ for arg in "$@"; do
 done
 
 if (( import )); then
+    if (( ! path_given )); then
+        if [[ -d game ]]; then
+            project=game
+        elif [[ -f project.godot ]]; then
+            project=.
+        fi
+    fi
+    if [[ ! -d "$project" || "$expect" == path ]]; then
+        printf '错误：导入时找不到 Godot 工程目录：%s\n' "$project" >&2
+        exit 2
+    fi
+    tmp_list="$(mktemp)"
+    trap 'rm -f "$tmp_list"' EXIT
+    if ! find "$project" \( -name .godot -o -name addons -o -name reports \) -type d -prune -o -type f -name '*.woff2' -print0 > "$tmp_list"; then
+        printf '错误：无法扫描 Godot 工程目录：%s\n' "$project" >&2
+        exit 2
+    fi
     while IFS= read -r -d '' font; do
         if [[ ! -f "$font.import" ]] || ! grep -Eq '^importer="keep"[[:space:]]*$' "$font.import"; then
             printf '错误：字体 %s 缺少安全导入配置。请在同名 .woff2.import 中添加：\n[remap]\nimporter="keep"\n' "$font" >&2
             exit 2
         fi
-    done < <(find "$project" \( -name .godot -o -name addons -o -name reports \) -type d -prune -o -type f -name '*.woff2' -print0)
+    done < "$tmp_list"
+    rm -f "$tmp_list"
+    trap - EXIT
 fi
 
 exec "${GODOT_BIN:-godot}" "$@"
