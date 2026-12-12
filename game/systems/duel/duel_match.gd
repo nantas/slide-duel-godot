@@ -1,0 +1,315 @@
+class_name DuelMatch
+extends RefCounted
+
+enum Phase {
+	MENU,
+	VS,
+	TABLETOP,
+	CONFIRM,
+	REVEAL,
+	PREPARE,
+	RACING,
+	ROUND_RESULT,
+	SAME_CELL,
+	MATCH_RESULT,
+}
+enum Side {
+	NONE,
+	PLAYER,
+	AI,
+}
+
+const FINISH := 35.0
+const WINS := 3
+
+var _fixtures: Dictionary[String, PackedStringArray] = { }
+var _decision := RandomNumberGenerator.new()
+var _placement := RandomNumberGenerator.new()
+var _presentation: DuelPresentation
+var _opponent: DuelAi
+var _phase := Phase.MENU
+var _rematch := false
+var _attempt := 0
+var _round_number := 1
+var _player_score := 0
+var _ai_score := 0
+var _winner := Side.NONE
+var _player_remaining := PackedStringArray()
+var _ai_remaining := PackedStringArray()
+var _history: Array[Dictionary] = []
+var _result: Dictionary = { }
+var _ai_pick := ""
+var _held := ""
+var _over_target := false
+var _pending := ""
+var _orientation := Quaternion.IDENTITY
+var _locked := false
+var _revealed: Dictionary[String, String] = { }
+var _fixture_id := ""
+
+
+func _init(
+	validated_fixture_ids: Dictionary[String, PackedStringArray],
+	match_seed: int = randi(),
+	presentation_seed: int = match_seed,
+) -> void:
+	if DuelPool.accepts_fixtures(validated_fixture_ids):
+		for item: String in validated_fixture_ids:
+			_fixtures[item] = validated_fixture_ids[item].duplicate()
+	_decision.seed = match_seed
+	_placement.seed = hash([match_seed, "fixture"])
+	_presentation = DuelPresentation.new(presentation_seed)
+
+
+## 仅含双方可见的信息，嵌套容器也不与对局共享。
+func snapshot() -> Dictionary:
+	return {
+		"phase": _phase,
+		"is_rematch": _rematch,
+		"round_number": _round_number,
+		"attempt": _attempt,
+		"nickname": "" if _phase == Phase.MENU else _presentation.nickname,
+		"ai_status": _presentation.status,
+		"ai_test_item": _presentation.test_item,
+		"player_remaining": _player_remaining.duplicate(),
+		"ai_remaining": _ai_remaining.duplicate(),
+		"player_score": _player_score,
+		"ai_score": _ai_score,
+		"revealed": _revealed.duplicate(),
+		"round_result": _result.duplicate(true),
+		"history": _history.duplicate(true),
+		"match_winner": _winner,
+	}
+
+
+## 只供本方桌面和确认卡读取。
+func player_selection() -> Dictionary:
+	return {
+		"held": _held,
+		"over_target": _over_target,
+		"pending": _pending,
+		"orientation": _orientation,
+		"locked": _locked,
+	}
+
+
+## 亮牌后交给投放端，用物品与姿态 ID 从同一目录取回完整配置。
+func placement() -> Dictionary:
+	if _phase not in [Phase.REVEAL, Phase.PREPARE, Phase.RACING]:
+		return { }
+	return {
+		"player_item": _revealed.player,
+		"player_orientation": _orientation,
+		"ai_item": _revealed.ai,
+		"ai_fixture_id": _fixture_id,
+	}
+
+
+func start_match() -> bool:
+	if _phase != Phase.MENU or _fixtures.is_empty():
+		return false
+	var index := _decision.randi_range(0, DuelAi.Personality.size() - 1)
+	_opponent = DuelAi.new(index as DuelAi.Personality)
+	_start(false)
+	return true
+
+
+func rematch() -> bool:
+	if _phase != Phase.MATCH_RESULT:
+		return false
+	_start(true)
+	return true
+
+
+func return_to_menu() -> bool:
+	if _phase != Phase.MATCH_RESULT:
+		return false
+	_clear_match()
+	_opponent = null
+	_rematch = false
+	_phase = Phase.MENU
+	return true
+
+
+## 由开场、亮牌或结算演出结束驱动。选物和滑行没有自动跳转。
+func advance() -> bool:
+	match _phase:
+		Phase.VS:
+			_enter_tabletop()
+		Phase.REVEAL:
+			_phase = Phase.PREPARE
+		Phase.ROUND_RESULT, Phase.SAME_CELL:
+			if _winner == Side.NONE:
+				_enter_tabletop()
+			else:
+				_phase = Phase.MATCH_RESULT
+		_:
+			return false
+	return true
+
+
+func advance_tabletop(seconds: float) -> bool:
+	if _phase not in [Phase.TABLETOP, Phase.CONFIRM] or not is_finite(seconds) or seconds < 0.0:
+		return false
+	_presentation.advance_time(seconds)
+	_reveal_if_ready()
+	return true
+
+
+func pick_up(item: String) -> bool:
+	if _phase != Phase.TABLETOP or not _held.is_empty() or item not in _player_remaining:
+		return false
+	_held = item
+	return true
+
+
+func drag(over_confirmation_area: bool) -> bool:
+	if _held.is_empty():
+		return false
+	_over_target = over_confirmation_area
+	return true
+
+
+func drop(orientation: Quaternion = Quaternion.IDENTITY) -> bool:
+	if _held.is_empty():
+		return false
+	if _over_target:
+		var length_squared := orientation.length_squared()
+		if not is_finite(length_squared) or length_squared <= 1e-12:
+			return false
+		_pending = _held
+		_orientation = orientation.normalized()
+		_phase = Phase.CONFIRM
+	_held = ""
+	_over_target = false
+	return true
+
+
+func cancel_confirmation() -> bool:
+	if _phase != Phase.CONFIRM or _locked:
+		return false
+	_pending = ""
+	_orientation = Quaternion.IDENTITY
+	_phase = Phase.TABLETOP
+	return true
+
+
+func confirm() -> bool:
+	if _phase != Phase.CONFIRM or _locked:
+		return false
+	_locked = true
+	_reveal_if_ready()
+	return true
+
+
+func release() -> bool:
+	if _phase != Phase.PREPARE:
+		return false
+	_phase = Phase.RACING
+	return true
+
+
+## 输入是双方最终锚点的水平前进距离，单位为 u。撞板只记入历史。
+func settle(
+	player_s: float,
+	ai_s: float,
+	player_hit_wall: bool = false,
+	ai_hit_wall: bool = false,
+) -> bool:
+	if _phase != Phase.RACING or not _valid_distance(player_s) or not _valid_distance(ai_s):
+		return false
+	var player := _lane(_revealed.player, player_s, player_hit_wall)
+	var ai := _lane(_revealed.ai, ai_s, ai_hit_wall)
+	var same_cell := floori(player_s) == floori(ai_s)
+	var tied: bool = player.remaining == ai.remaining
+	_result = {
+		"round_number": _round_number,
+		"player": player,
+		"ai": ai,
+		"winner": Side.NONE,
+		"exact_tie": tied,
+		"same_cell": same_cell,
+		"display_precision": 2 if same_cell else 1,
+	}
+	_phase = Phase.ROUND_RESULT
+	if tied:
+		return true
+
+	if player.remaining < ai.remaining:
+		_player_score += 1
+		_result.winner = Side.PLAYER
+	else:
+		_ai_score += 1
+		_result.winner = Side.AI
+	_player_remaining.remove_at(_player_remaining.find(_revealed.player))
+	_ai_remaining.remove_at(_ai_remaining.find(_revealed.ai))
+	_history.append(_result)
+	if _player_score == WINS or _ai_score == WINS:
+		_winner = _result.winner
+	if same_cell:
+		_phase = Phase.SAME_CELL
+	elif _winner != Side.NONE:
+		_phase = Phase.MATCH_RESULT
+	return true
+
+
+func _start(is_rematch: bool) -> void:
+	_clear_match()
+	_rematch = is_rematch
+	_presentation.new_opponent()
+	_player_remaining = DuelPool.build(_rematch, _decision)
+	_ai_remaining = _player_remaining.duplicate()
+	_phase = Phase.VS
+
+
+func _clear_match() -> void:
+	_clear_round()
+	_presentation.reset_tabletop()
+	_round_number = 1
+	_player_score = 0
+	_ai_score = 0
+	_winner = Side.NONE
+	_player_remaining.clear()
+	_ai_remaining.clear()
+	_history.clear()
+
+
+func _clear_round() -> void:
+	_result = { }
+	_revealed.clear()
+	_ai_pick = ""
+	_fixture_id = ""
+	_held = ""
+	_over_target = false
+	_pending = ""
+	_orientation = Quaternion.IDENTITY
+	_locked = false
+
+
+func _enter_tabletop() -> void:
+	_clear_round()
+	_round_number = _history.size() + 1
+	_attempt += 1
+	var last_tier := DuelPool.Tier.NONE
+	if _opponent.predicts() and not _history.is_empty():
+		last_tier = DuelPool.TIERS[_history.back().player.item]
+	_ai_pick = _opponent.choose(_ai_remaining, _player_score, _ai_score, last_tier, _decision)
+	_presentation.begin_tabletop(_ai_remaining)
+	_phase = Phase.TABLETOP
+
+
+func _reveal_if_ready() -> void:
+	if not _locked or _presentation.status != DuelPresentation.Status.READY:
+		return
+	var ids := _fixtures[_ai_pick]
+	_fixture_id = ids[_placement.randi_range(0, ids.size() - 1)]
+	_revealed = { "player": _pending, "ai": _ai_pick }
+	_phase = Phase.REVEAL
+
+
+func _valid_distance(distance: float) -> bool:
+	return is_finite(distance) and distance >= 0.0 and distance <= FINISH
+
+
+func _lane(item: String, distance: float, hit_wall: bool) -> Dictionary:
+	return { "item": item, "s": distance, "remaining": FINISH - distance, "hit_end_wall": hit_wall }

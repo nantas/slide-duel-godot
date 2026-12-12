@@ -1,0 +1,436 @@
+extends GdUnitTestSuite
+
+const OPENING := ["sponge", "stapler", "balloon", "mug", "soap", "rubber_ball"]
+const PHASE := DuelMatch.Phase
+const SIDE := DuelMatch.Side
+const STATUS := DuelPresentation.Status
+
+
+func test_menu_to_early_victory_and_back() -> void:
+	var game := DuelMatch.new(_fixtures(), 42)
+	assert_int(game.snapshot().phase).is_equal(PHASE.MENU)
+	assert_bool(game.advance()).is_false()
+	assert_bool(game.rematch()).is_false()
+	assert_bool(game.start_match()).is_true()
+	assert_int(game.snapshot().phase).is_equal(PHASE.VS)
+	assert_bool(game.start_match()).is_false()
+	assert_bool(game.pick_up("sponge")).is_false()
+	assert_bool(game.advance()).is_true()
+	for i: int in 3:
+		assert_int(game.snapshot().round_number).is_equal(i + 1)
+		assert_bool(_race(game, OPENING[i])).is_true()
+		assert_bool(game.settle(31.375, 14.3)).is_true()
+		assert_bool(game.settle(1.0, 35.0)).is_false()
+		if i < 2:
+			assert_int(game.snapshot().phase).is_equal(PHASE.ROUND_RESULT)
+			assert_bool(game.advance()).is_true()
+	var end := game.snapshot()
+	assert_int(end.phase).is_equal(PHASE.MATCH_RESULT)
+	assert_int(end.match_winner).is_equal(SIDE.PLAYER)
+	assert_int(end.player_score).is_equal(3)
+	assert_int(end.ai_score).is_zero()
+	assert_array(end.history).has_size(3)
+	assert_bool(game.advance()).is_false()
+	assert_bool(game.return_to_menu()).is_true()
+	assert_int(game.snapshot().phase).is_equal(PHASE.MENU)
+	assert_array(game.snapshot().history).is_empty()
+	assert_bool(game.start_match()).is_true()
+	assert_bool(game.snapshot().is_rematch).is_false()
+	assert_array(game.snapshot().player_remaining).is_equal(OPENING)
+	assert_str(game.snapshot().nickname).is_not_equal(end.nickname)
+
+
+func test_five_rounds_consume_independent_items_and_show_deciding_cell_first() -> void:
+	var game := _start(721)
+	var player_left := PackedStringArray(OPENING)
+	var ai_left := player_left.duplicate()
+	for i: int in 5:
+		var prior := game.snapshot()
+		assert_int(prior.phase).is_equal(PHASE.TABLETOP)
+		assert_array(prior.player_remaining).is_equal(player_left)
+		assert_array(prior.ai_remaining).is_equal(ai_left)
+		assert_int(player_left.size()).is_equal(6 - i)
+		assert_int(ai_left.size()).is_equal(6 - i)
+		if i == 4:
+			assert_int(prior.player_score).is_equal(2)
+			assert_int(prior.ai_score).is_equal(2)
+		if i > 0:
+			assert_bool(game.pick_up(OPENING[i - 1])).is_false()
+		assert_bool(_race(game, OPENING[i])).is_true()
+		var picks: Dictionary = game.snapshot().revealed
+		assert_str(picks.player).is_equal(OPENING[i])
+		assert_bool(picks.ai in ai_left).is_true()
+		player_left.remove_at(0)
+		ai_left.remove_at(ai_left.find(picks.ai))
+		if i == 4:
+			assert_bool(game.settle(29.321000001, 29.321000002)).is_true()
+		else:
+			assert_bool(game.settle(31.0 if i % 2 == 0 else 15.0, 22.0)).is_true()
+			assert_bool(game.advance()).is_true()
+	var closeup := game.snapshot()
+	assert_int(closeup.phase).is_equal(PHASE.SAME_CELL)
+	assert_int(closeup.match_winner).is_equal(SIDE.AI)
+	assert_int(closeup.ai_score).is_equal(3)
+	assert_array(closeup.history).has_size(5)
+	assert_array(closeup.player_remaining).is_equal(player_left)
+	assert_array(closeup.ai_remaining).is_equal(ai_left)
+	assert_bool(game.rematch()).is_false()
+	assert_bool(game.advance()).is_true()
+	assert_int(game.snapshot().phase).is_equal(PHASE.MATCH_RESULT)
+	assert_array(game.snapshot().history).is_equal(closeup.history)
+
+
+func test_tie_retries_same_round_without_history_or_consumption() -> void:
+	var game := _start(742)
+	assert_bool(_race(game, "balloon")).is_true()
+	assert_bool(game.settle(31.0, 20.0)).is_true()
+	assert_bool(game.advance()).is_true()
+	var prior := game.snapshot()
+	assert_bool(_race(game, "mug")).is_true()
+	assert_bool(game.settle(34.95, 34.95, true)).is_true()
+	var tied := game.snapshot()
+	assert_int(tied.phase).is_equal(PHASE.ROUND_RESULT)
+	assert_bool(tied.round_result.exact_tie).is_true()
+	assert_int(tied.round_result.winner).is_equal(SIDE.NONE)
+	assert_bool(game.advance()).is_true()
+	var retry := game.snapshot()
+	assert_int(retry.phase).is_equal(PHASE.TABLETOP)
+	assert_int(retry.round_number).is_equal(2)
+	assert_int(retry.attempt).is_equal(prior.attempt + 1)
+	assert_int(retry.player_score).is_equal(1)
+	assert_int(retry.ai_score).is_zero()
+	assert_array(retry.history).is_equal(prior.history)
+	assert_array(retry.player_remaining).is_equal(prior.player_remaining)
+	assert_array(retry.ai_remaining).is_equal(prior.ai_remaining)
+	assert_dict(retry.revealed).is_empty()
+	assert_dict(retry.round_result).is_empty()
+	assert_bool(_race(game, "mug")).is_true()
+
+
+func test_raw_scores_wall_contact_and_cell_boundaries_survive_snapshot_changes() -> void:
+	var game := _start(872)
+	assert_bool(_race(game, "soap")).is_true()
+	for invalid: float in [-0.001, 35.001, NAN, INF]:
+		assert_bool(game.settle(invalid, 1.0)).is_false()
+		assert_bool(game.settle(1.0, invalid)).is_false()
+	assert_int(game.snapshot().phase).is_equal(PHASE.RACING)
+	assert_bool(game.settle(30.76644, 30.76643, false, true)).is_true()
+	var view := game.snapshot()
+	assert_int(view.phase).is_equal(PHASE.SAME_CELL)
+	assert_int(view.round_result.display_precision).is_equal(2)
+	assert_int(view.round_result.winner).is_equal(SIDE.PLAYER)
+	view.player_remaining.clear()
+	view.revealed.player = "book"
+	view.history[0].player.s = 0.0
+	view.round_result.ai.remaining = 0.0
+	assert_str(game.snapshot().revealed.player).is_equal("soap")
+	assert_bool(game.advance()).is_true()
+	var history: Array = game.snapshot().history
+	assert_float(history[0].player.s).is_equal(30.76644)
+	assert_float(history[0].player.remaining).is_equal(35.0 - 30.76644)
+	assert_float(history[0].ai.s).is_equal(30.76643)
+	assert_float(history[0].ai.remaining).is_equal(35.0 - 30.76643)
+	assert_bool(history[0].ai.hit_end_wall).is_true()
+	assert_bool(history[0].player.hit_end_wall).is_false()
+	assert_bool(_race(game, "stapler")).is_true()
+	assert_bool(game.settle(30.0, 29.9999999)).is_true()
+	assert_int(game.snapshot().phase).is_equal(PHASE.ROUND_RESULT)
+	assert_int(game.snapshot().round_result.display_precision).is_equal(1)
+	assert_bool(game.snapshot().round_result.same_cell).is_false()
+
+
+func test_hidden_confirmation_cannot_be_changed_and_reveals_both_items_together() -> void:
+	var game := _start(71)
+	assert_bool(game.release()).is_false()
+	assert_bool(game.confirm()).is_false()
+	assert_bool(game.pick_up("paper_ball")).is_false()
+	assert_bool(game.drag(true)).is_false()
+	assert_bool(game.advance_tabletop(-1.0)).is_false()
+	assert_bool(game.advance_tabletop(NAN)).is_false()
+	assert_bool(game.pick_up("mug")).is_true()
+	assert_bool(game.drag(true)).is_true()
+	assert_bool(game.drop(Quaternion(0, 0, 0, 0))).is_false()
+	var rotation := Quaternion(Vector3.UP, 0.7)
+	assert_bool(game.drop(rotation)).is_true()
+	assert_int(game.snapshot().phase).is_equal(PHASE.CONFIRM)
+	assert_str(game.player_selection().pending).is_equal("mug")
+	var prior := game.snapshot()
+	assert_bool(game.confirm()).is_true()
+	assert_bool(game.confirm()).is_false()
+	assert_bool(game.cancel_confirmation()).is_false()
+	assert_bool(game.pick_up("soap")).is_false()
+	assert_bool(game.player_selection().locked).is_true()
+	assert_dict(game.snapshot()).is_equal(prior)
+	assert_dict(prior).not_contains_keys(
+		"pending",
+		"orientation",
+		"ai_pick",
+		"personality",
+		"ai_fixture_id",
+	)
+	assert_dict(prior.revealed).is_empty()
+	assert_dict(game.placement()).is_empty()
+	assert_bool(game.advance_tabletop(6.0)).is_true()
+	var revealed := game.snapshot()
+	assert_int(revealed.phase).is_equal(PHASE.REVEAL)
+	assert_str(revealed.revealed.player).is_equal("mug")
+	assert_bool(revealed.revealed.ai in OPENING).is_true()
+	assert_bool(rotation.is_equal_approx(game.placement().player_orientation)).is_true()
+	assert_bool(game.release()).is_false()
+	assert_bool(game.advance()).is_true()
+	assert_int(game.snapshot().phase).is_equal(PHASE.PREPARE)
+	assert_bool(game.release()).is_true()
+	assert_bool(game.release()).is_false()
+	assert_int(game.snapshot().phase).is_equal(PHASE.RACING)
+
+
+func test_tabletop_noise_and_same_tier_substitutions_do_not_change_seeded_play() -> void:
+	for match_seed: int in [1, 7, 42, 301, 625, 0xffffffff]:
+		var plain := _start(match_seed, 10)
+		var noisy := _start(match_seed, 20)
+		assert_str(plain.snapshot().nickname).is_not_equal(noisy.snapshot().nickname)
+		for i: int in 3:
+			var trial: String = noisy.snapshot().player_remaining[-1]
+			assert_bool(noisy.pick_up(trial)).is_true()
+			assert_bool(noisy.drag(true)).is_true()
+			assert_bool(noisy.player_selection().over_target).is_true()
+			assert_bool(noisy.drag(false)).is_true()
+			assert_bool(noisy.drop()).is_true()
+			assert_bool(_offer(noisy, trial)).is_true()
+			assert_bool(noisy.cancel_confirmation()).is_true()
+			assert_str(noisy.player_selection().pending).is_empty()
+			assert_bool(_offer(noisy, OPENING[2 * i + 1])).is_true()
+			assert_bool(noisy.confirm()).is_true()
+			assert_dict(noisy.snapshot().revealed).is_empty()
+			assert_bool(noisy.advance_tabletop(6.0)).is_true()
+			assert_bool(plain.advance_tabletop(60.0)).is_true()
+			assert_int(plain.snapshot().ai_status).is_equal(STATUS.READY)
+			assert_int(plain.snapshot().phase).is_equal(PHASE.TABLETOP)
+			assert_dict(plain.snapshot().revealed).is_empty()
+			assert_dict(plain.placement()).is_empty()
+			assert_bool(_offer(plain, OPENING[2 * i])).is_true()
+			assert_bool(plain.confirm()).is_true()
+			assert_str(plain.placement().ai_item).is_equal(noisy.placement().ai_item)
+			assert_str(plain.placement().ai_fixture_id).is_equal(noisy.placement().ai_fixture_id)
+			for game: DuelMatch in [plain, noisy]:
+				assert_bool(game.advance() and game.release()).is_true()
+				assert_bool(game.settle(26.0, 19.0)).is_true()
+				if i < 2:
+					assert_bool(game.advance()).is_true()
+				else:
+					assert_bool(game.rematch()).is_true()
+		assert_array(plain.snapshot().player_remaining).is_equal(noisy.snapshot().player_remaining)
+
+
+func test_only_predictors_react_to_a_different_official_tier() -> void:
+	var rng := RandomNumberGenerator.new()
+	var changed: Dictionary[int, bool] = { }
+	var seen: Dictionary[int, bool] = { }
+	for match_seed: int in 256:
+		rng.seed = match_seed
+		var personality := rng.randi_range(0, 5)
+		seen[personality] = true
+		var first_picks: Array[String] = []
+		var second_picks: Array[String] = []
+		for previous: String in ["sponge", "stapler", "rubber_ball"]:
+			var game := DuelMatch.new(_fixtures(), match_seed)
+			if not game.start_match() or not game.advance() or not _race(game, previous):
+				fail("首轮投放失败")
+				return
+			first_picks.append(game.placement().ai_item)
+			if not game.settle(29.0, 25.0) or not game.advance() or not _race(game, "mug"):
+				fail("读取正式历史后投放失败")
+				return
+			second_picks.append(game.placement().ai_item)
+		assert_int(first_picks.count(first_picks[0])).is_equal(3)
+		assert_str(second_picks[0]).is_equal(second_picks[1])
+		if second_picks[0] != second_picks[2]:
+			changed[personality] = true
+	assert_dict(seen).has_size(6)
+	assert_array(changed.keys()).contains_exactly_in_any_order(
+		DuelAi.Personality.INERTIA,
+		DuelAi.Personality.REVERSE,
+	)
+
+
+func test_tabletop_show_can_match_or_differ_from_the_same_fixed_pick() -> void:
+	var seen_counts: Dictionary[int, bool] = { }
+	var showed_pick := false
+	var showed_other := false
+	var reference: Dictionary = { }
+	for presentation_seed: int in 48:
+		var game := _start(200, presentation_seed)
+		var tested: Array[String] = []
+		var testing := ""
+		for step: int in 60:
+			game.advance_tabletop(0.1)
+			var state := game.snapshot()
+			if state.ai_status == STATUS.READY:
+				break
+			if state.ai_status == STATUS.TESTING:
+				testing = state.ai_test_item
+			elif state.ai_status == STATUS.TESTED and not testing.is_empty():
+				assert_str(state.ai_test_item).is_equal(testing)
+				assert_bool(testing in state.ai_remaining).is_true()
+				assert_bool(testing in tested).is_false()
+				tested.append(testing)
+				testing = ""
+		assert_int(game.snapshot().ai_status).is_equal(STATUS.READY)
+		assert_str(game.snapshot().ai_test_item).is_empty()
+		assert_dict(game.snapshot().revealed).is_empty()
+		assert_bool(_offer(game, "mug") and game.confirm()).is_true()
+		if reference.is_empty():
+			reference = game.placement()
+		assert_dict(game.placement()).is_equal(reference)
+		seen_counts[tested.size()] = true
+		if reference.ai_item in tested:
+			showed_pick = true
+		elif not tested.is_empty():
+			showed_other = true
+	assert_array(seen_counts.keys()).contains_exactly_in_any_order(0, 1, 2)
+	assert_bool(showed_pick and showed_other).is_true()
+
+
+func test_rematches_start_from_symmetric_opening_and_keep_personality() -> void:
+	# 独立按施压型开局权重预测每次重赛首抽，检测性格重抽或随机流串用。
+	var rng := RandomNumberGenerator.new()
+	var match_seed := -1
+	for candidate: int in 256:
+		rng.seed = candidate
+		if rng.randi_range(0, 5) == DuelAi.Personality.AGGRESSIVE:
+			match_seed = candidate
+			break
+	assert_int(match_seed).is_not_negative()
+	var game := DuelMatch.new(_fixtures(), match_seed)
+	assert_bool(game.start_match()).is_true()
+	var previous_name := ""
+	for i: int in 25:
+		var expected := PackedStringArray(OPENING)
+		if i > 0:
+			assert_bool(game.rematch()).is_true()
+			expected[rng.randi_range(0, 1)] = "paper_ball"
+			expected[rng.randi_range(2, 3)] = "book"
+		var start := game.snapshot()
+		assert_int(start.phase).is_equal(PHASE.VS)
+		assert_bool(start.is_rematch).is_equal(i > 0)
+		assert_array(start.player_remaining).is_equal(expected)
+		assert_array(start.ai_remaining).is_equal(expected)
+		assert_array(start.history).is_empty()
+		assert_int(start.player_score).is_zero()
+		assert_int(start.ai_score).is_zero()
+		assert_int(start.match_winner).is_equal(SIDE.NONE)
+		assert_int(start.ai_status).is_equal(STATUS.IDLE)
+		assert_bool(game.player_selection().locked).is_false()
+		assert_str(start.nickname).is_not_equal(previous_name)
+		previous_name = start.nickname
+		var first := rng.rand_weighted(PackedFloat32Array([0.7, 0.7, 1.0, 1.0, 1.8, 1.8]))
+		var ai_left := expected.duplicate()
+		for j: int in 5:
+			assert_bool(game.advance()).is_true()
+			var selection := game.snapshot()
+			assert_array(selection.player_remaining).is_equal(expected.slice(j))
+			assert_array(selection.ai_remaining).is_equal(ai_left)
+			assert_int(ai_left.size()).is_equal(6 - j)
+			assert_bool(_race(game, expected[j])).is_true()
+			var picked: String = game.snapshot().revealed.ai
+			assert_bool(picked in ai_left).is_true()
+			ai_left.remove_at(ai_left.find(picked))
+			if j == 0:
+				assert_str(picked).is_equal(expected[first])
+			else:
+				rng.randf()
+			assert_bool(game.settle(5.0 if j % 2 == 0 else 23.0, 14.0)).is_true()
+		assert_int(game.snapshot().phase).is_equal(PHASE.MATCH_RESULT)
+		assert_int(game.snapshot().match_winner).is_equal(SIDE.AI)
+
+
+func test_invalid_fixture_snapshots_prevent_start_even_for_reserves() -> void:
+	var fixtures := _fixtures()
+	fixtures.erase("book")
+	assert_bool(DuelMatch.new(fixtures).start_match()).is_false()
+	for ids: Array in [
+		[],
+		[""],
+		["baseline"],
+		["mug_gp_1"],
+		["book_gp_0"],
+		["book_gp_17"],
+		["book_gp_1", "book_gp_1"],
+	]:
+		fixtures["book"] = PackedStringArray(ids)
+		var game := DuelMatch.new(fixtures)
+		assert_bool(game.start_match()).is_false()
+		assert_int(game.snapshot().phase).is_equal(PHASE.MENU)
+		assert_dict(game.placement()).is_empty()
+
+
+func test_only_the_supplied_subset_is_eligible_and_does_not_change_decisions() -> void:
+	var subset := _fixtures()
+	for item: String in subset:
+		subset[item] = PackedStringArray([item + "_gp_13"])
+	var full := _start(725)
+	var limited := DuelMatch.new(subset, 725, 111)
+	assert_bool(limited.start_match() and limited.advance()).is_true()
+	for i: int in 3:
+		assert_bool(_race(full, OPENING[i])).is_true()
+		assert_bool(_race(limited, OPENING[i])).is_true()
+		var item: String = full.placement().ai_item
+		assert_str(limited.placement().ai_item).is_equal(item)
+		assert_str(limited.placement().ai_fixture_id).is_equal(item + "_gp_13")
+		for game: DuelMatch in [full, limited]:
+			assert_bool(game.settle(32.0, 19.0)).is_true()
+			if i < 2:
+				assert_bool(game.advance()).is_true()
+
+
+func test_uniform_fixture_draw_uses_owned_validated_ids_only() -> void:
+	var fixtures := _fixtures()
+	var game := DuelMatch.new(fixtures, 632)
+	for item: String in fixtures:
+		fixtures[item].clear()
+	assert_bool(game.start_match()).is_true()
+	var counts := PackedInt32Array()
+	counts.resize(16)
+	for trial: int in 4096:
+		if not game.advance() or not _race(game, "soap"):
+			fail("同距重选后未能再次投放")
+			return
+		var setup := game.placement()
+		var prefix: String = setup.ai_item + "_gp_"
+		var index: int = setup.ai_fixture_id.trim_prefix(prefix).to_int()
+		if index < 1 or index > 16 or setup.ai_fixture_id != prefix + str(index):
+			fail("抽到无效实战姿态 " + setup.ai_fixture_id)
+			return
+		counts[index - 1] += 1
+		game.settle(22.0, 22.0)
+	for count: int in counts:
+		assert_int(count).is_between(180, 340)
+
+
+func _start(match_seed: int, presentation_seed: int = 111) -> DuelMatch:
+	var game := DuelMatch.new(_fixtures(), match_seed, presentation_seed)
+	assert_bool(game.start_match()).is_true()
+	assert_bool(game.advance()).is_true()
+	return game
+
+
+func _offer(game: DuelMatch, item: String) -> bool:
+	return game.pick_up(item) and game.drag(true) and game.drop()
+
+
+func _race(game: DuelMatch, item: String) -> bool:
+	return (
+		_offer(game, item) and game.confirm() and game.advance_tabletop(6.0)
+		and game.advance() and game.release()
+	)
+
+
+# 八件原型的实战姿态快照，各物品均采用目录中的 1 至 16 号 ID。
+func _fixtures() -> Dictionary[String, PackedStringArray]:
+	var fixtures: Dictionary[String, PackedStringArray] = { }
+	for item: String in OPENING + ["paper_ball", "book"]:
+		var ids := PackedStringArray()
+		for i: int in range(1, 17):
+			ids.append("%s_gp_%d" % [item, i])
+		fixtures[item] = ids
+	return fixtures
