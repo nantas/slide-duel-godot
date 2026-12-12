@@ -205,14 +205,14 @@ func _swipe(start: Vector2, end: Vector2) -> void:
 
 
 func _click(key: String) -> bool:
-	await RenderingServer.frame_post_draw
+	await get_tree().process_frame
 	var button := _game.hud.find_child(key.to_pascal_case(), true, false) as Button
 	if button == null or button.disabled:
 		push_error("按钮不可用 " + key)
 		return false
 	var count := _inputs.size()
 	_press(button)
-	await RenderingServer.frame_post_draw
+	await get_tree().process_frame
 	if _inputs.size() != count + 1 or _inputs.back().action != key:
 		push_error("未点击目标 " + key)
 		return false
@@ -229,8 +229,14 @@ func _press(button: Button) -> void:
 
 
 func _snapshot(title: String) -> bool:
-	await RenderingServer.frame_post_draw
-	await RenderingServer.frame_post_draw
+	# 后台窗口可能跳过常规绘制，等待下一次绘制回调会跨过整个滑行阶段。
+	var phase: DuelMatch.Phase = _game.snapshot().phase
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if phase != _game.snapshot().phase or (title == "04_race" and phase != PHASE.RACING):
+		push_error("取证阶段已切换 " + title)
+		return false
+	RenderingServer.force_draw()
 	var areas: Array[Rect2] = []
 	for button: Button in _game.hud.find_children("*", "Button", true, false):
 		if not button.is_visible_in_tree():
