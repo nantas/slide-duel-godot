@@ -1,0 +1,222 @@
+{
+  "repository": "nantas/slide-duel",
+  "commit": "9fdbc3038c9379163694734bdc62ceec24108315",
+  "sculta": "0.4.6",
+  "files": [
+    {
+      "source": "assets/sculta/sponge.sculta",
+      "target": "duel_local/originals/sponge.sculta.raw",
+      "sha256": "ef0b06bb365ad4387f4073391579efd3ccfa2fccf1fd78a6b2e473f620e946d6"
+    },
+    {
+      "source": "public/models/sponge.glb",
+      "target": "duel_local/originals/sponge.glb.raw",
+      "sha256": "72a8b39edcbe42dcd721f808ef745c91d1e483607ff17097f8aa19766abe1281"
+    },
+    {
+      "source": "duel_local/originals/sponge.sculta.raw",
+      "target": "duel_local/models/sponge.sculta",
+      "sha256": "932096fa1d0dad9ef1ba6599ac03f7ac4cbca258a1a29cf1a85ca2323f3d4d26"
+    },
+    {
+      "source": "duel_local/models/sponge.sculta",
+      "target": "duel_local/models/sponge.glb",
+      "sha256": "584697d4907c61d84b7b7a0f6bfa5e301c79b1d37accd17c7b19761da4b22321"
+    },
+    {
+      "source": "assets/sculta/stapler.sculta",
+      "target": "duel_local/originals/stapler.sculta.raw",
+      "sha256": "3b8a03dcd983555be47ec3ac92da474df913a366dd78b685dfae21b0136419b6"
+    },
+    {
+      "source": "public/models/stapler.glb",
+      "target": "duel_local/originals/stapler.glb.raw",
+      "sha256": "7c6187c2c4953fcd4a6177e403549bc4d2f9d4e15d0337f7caf129da1dc0d220"
+    },
+    {
+      "source": "duel_local/originals/stapler.sculta.raw",
+      "target": "duel_local/models/stapler.sculta",
+      "sha256": "935518335739e62e845bd55394356c70e84cc51448bc5d4fb161104445f31388"
+    },
+    {
+      "source": "duel_local/models/stapler.sculta",
+      "target": "duel_local/models/stapler.glb",
+      "sha256": "65f00d480d16fcd6ae79344f6318f207b4534c6380abbfdf9bcb33a1270f4de2"
+    },
+    {
+      "source": "assets/sculta/balloon.sculta",
+      "target": "duel_local/originals/balloon.sculta.raw",
+      "sha256": "7373f7411a3e6288cbb2a92d6994e0e55cfdb4885c0d0e0e46a17fa18de067bc"
+    },
+    {
+      "source": "public/models/balloon.glb",
+      "target": "duel_local/originals/balloon.glb.raw",
+      "sha256": "e5d2e8caf719c14ba8a687f8baca198500591da79c8af8c59da6788f03cd3152"
+    },
+    {
+      "source": "duel_local/originals/balloon.sculta.raw",
+      "target": "duel_local/models/balloon.sculta",
+      "sha256": "8f613fba72e8e5dded9f0b0133698b6905392a2c7f0bdc21f57814cb01bd8a4b"
+    },
+    {
+      "source": "duel_local/models/balloon.sculta",
+      "target": "duel_local/models/balloon.glb",
+      "sha256": "421097615af8aea629212cbe1687d6568c0d2c84e89c8e818dd7ad182cb1b184"
+    },
+    {
+      "source": "assets/sculta/mug.sculta",
+      "target": "duel_local/originals/mug.sculta.raw",
+      "sha256": "9b5b3d976308564045a383a0eff4e340da6ff7476f3a99c12d2ba73a993aba06"
+    },
+    {
+      "source": "public/models/mug.glb",
+      "target": "duel_local/originals/mug.glb.raw",
+      "sha256": "0efc200fc864ed3c47c9569a38635bad41c18957036cbf31240a286c9e92d7f0"
+    },
+    {
+      "source": "duel_local/originals/mug.sculta.raw",
+      "target": "duel_local/models/mug.sculta",
+      "sha256": "10434c0cba1792ab0bec2e0051caff030a2f97ab72bf4008ee497eaa2d39ab2b"
+    },
+    {
+      "source": "duel_local/models/mug.sculta",
+      "target": "duel_local/models/mug.glb",
+      "sha256": "324e558f8553a6aa0f7b53b3d1354d3ad9f30f134eabcc826b3cb388b8f7ddf5"
+    },
+    {
+      "source": "assets/sculta/soap.sculta",
+      "target": "duel_local/originals/soap.sculta.raw",
+      "sha256": "1e1a71741c8e523e03186fd7783ec033515e09b67eb441c8622aa66a773ebcb4"
+    },
+    {
+      "source": "public/models/soap.glb",
+      "target": "duel_local/originals/soap.glb.raw",
+      "sha256": "37bf10f24dbf6ea5eb1577fc5b82315e85717d7054b5103b9513c27772908154"
+    },
+    {
+      "source": "duel_local/originals/soap.sculta.raw",
+      "target": "duel_local/models/soap.sculta",
+      "sha256": "ddc59b5211c1cda6ca7368343e0492d4fdd5a6ba1d716cf30abe5fd282656a5c"
+    },
+    {
+      "source": "duel_local/models/soap.sculta",
+      "target": "duel_local/models/soap.glb",
+      "sha256": "e1f9b4a98df2f0025d1519c3b202bb2b579e3495034110cd4b068a488c59bbc2"
+    },
+    {
+      "source": "assets/sculta/rubber_ball.sculta",
+      "target": "duel_local/originals/rubber_ball.sculta.raw",
+      "sha256": "58268c966bf8bb8be7fc52e3daeafc7011bc59d78f0981f64ff7748d4d885c7d"
+    },
+    {
+      "source": "public/models/rubber_ball.glb",
+      "target": "duel_local/originals/rubber_ball.glb.raw",
+      "sha256": "e248686a23eb701242196297931ed9794ff9c8637cb8dc6f2b4882b2bb682aff"
+    },
+    {
+      "source": "duel_local/originals/rubber_ball.sculta.raw",
+      "target": "duel_local/models/rubber_ball.sculta",
+      "sha256": "24aa3270e7c99cf95780ffe72d38ba0f3a6d21f2826344bab34a02736e8b0744"
+    },
+    {
+      "source": "duel_local/models/rubber_ball.sculta",
+      "target": "duel_local/models/rubber_ball.glb",
+      "sha256": "28701694286338a3f5f06a0c8ad7839957a58a6dd7203350433c5804fd366721"
+    },
+    {
+      "source": "assets/sculta/paper_ball.sculta",
+      "target": "duel_local/originals/paper_ball.sculta.raw",
+      "sha256": "d3ca083b7c99734691772d11a5041ed9d43147a21d0e33f4f274ed40398b12e7"
+    },
+    {
+      "source": "public/models/paper_ball.glb",
+      "target": "duel_local/originals/paper_ball.glb.raw",
+      "sha256": "ec2b0af8da934861843d254f4380032dd36fb0888b8c7d21059bacbc3a506f7b"
+    },
+    {
+      "source": "duel_local/originals/paper_ball.sculta.raw",
+      "target": "duel_local/models/paper_ball.sculta",
+      "sha256": "57fb3f64b47f42eaf18fb9a843d638060a84daaa336fe91416fc437a8a2edf12"
+    },
+    {
+      "source": "duel_local/models/paper_ball.sculta",
+      "target": "duel_local/models/paper_ball.glb",
+      "sha256": "418a263b44e8466f989f8e760fc54260658334da207a7441a7ef1c0f9ad67f9c"
+    },
+    {
+      "source": "assets/sculta/book.sculta",
+      "target": "duel_local/originals/book.sculta.raw",
+      "sha256": "eb3436766104efc635091da7ce987e0dd909c884dd010d9ba6eed62d36ced910"
+    },
+    {
+      "source": "public/models/book.glb",
+      "target": "duel_local/originals/book.glb.raw",
+      "sha256": "de06b777ab8077934b2aeed49ffff99709be7b59ad2a13716e7311e5aecee3c6"
+    },
+    {
+      "source": "duel_local/originals/book.sculta.raw",
+      "target": "duel_local/models/book.sculta",
+      "sha256": "229a6481e1ef8fb807a2c7f74bc6f26f476ed9ba473efe7115f9ed09d7285d3d"
+    },
+    {
+      "source": "duel_local/models/book.sculta",
+      "target": "duel_local/models/book.glb",
+      "sha256": "0c7c305a10a480f1186e6fb70192de9334934debd5fe6cd0dd683444661905de"
+    },
+    {
+      "source": "public/textures/sponge-pores.png",
+      "target": "duel_local/textures/sponge_pores.png",
+      "sha256": "922e0ccc59f5978f969f6d4ee55093272306b52cdaee37c29415070bdf8e8097"
+    },
+    {
+      "source": "public/fonts/OFL.txt",
+      "target": "duel_local/fonts/ofl.txt",
+      "sha256": "48dcc20503bb8c41642f30107d6399aebc0bc9c99c10334264c7a0b75bcf8033"
+    },
+    {
+      "source": "src/assets/ui/title-zh.webp",
+      "target": "duel_local/ui/title_zh.webp",
+      "sha256": "d658d6a840a3ead55fedc2b93489989188e6654a72df8ef249ddf8e678cefc26"
+    },
+    {
+      "source": "src/assets/ui/goal-title-zh.webp",
+      "target": "duel_local/ui/goal_title_zh.webp",
+      "sha256": "71d94a837821a1c586efe4bd995de4ca0000f94d717cf0a963fd15b6d071a425"
+    },
+    {
+      "source": "public/fonts/fredoka-latin.woff2",
+      "target": "duel_local/fonts/fredoka_latin.woff2",
+      "sha256": "27d49d7c8362279bf81267c615481f4be9548d7568d58889aeb1a6395dd6c070"
+    },
+    {
+      "source": "public/fonts/fredoka-latin-ext.woff2",
+      "target": "duel_local/fonts/fredoka_latin_ext.woff2",
+      "sha256": "337681f6b85d3ea22d9dd48c593d32a3a2588755a76ad9e3a4c64d014db51db1"
+    },
+    {
+      "source": "public/fonts/rubik-latin.woff2",
+      "target": "duel_local/fonts/rubik_latin.woff2",
+      "sha256": "99ec7ccb40cf143f977c893649deece6cc2dcc7c0ff82ebf84b6584090f207ea"
+    },
+    {
+      "source": "public/fonts/rubik-latin-ext.woff2",
+      "target": "duel_local/fonts/rubik_latin_ext.woff2",
+      "sha256": "b11446f4d0b897435488492cdc6cd612f33748e2b010ac79eff74ea861cf8970"
+    },
+    {
+      "source": "public/audio/champion-now.mp3",
+      "target": "duel_local/audio/champion_now.mp3",
+      "sha256": "81057bf2e8f2d0699dfb9cb5ea7de7f55490c865cfaf3c2884aca7bfee82c7ff"
+    },
+    {
+      "source": "public/audio/game-over.mp3",
+      "target": "duel_local/audio/game_over.mp3",
+      "sha256": "6139ab36b4cef6e33781a660105c80ba811a48b30246fc935253027bfebe222e"
+    },
+    {
+      "source": "public/audio/victory-lap.mp3",
+      "target": "duel_local/audio/victory_lap.mp3",
+      "sha256": "a9179b85b2bb5566aa40608ed0dfbce6b46328a4aac31cc7fa42b7abd5207bcc"
+    }
+  ]
+}

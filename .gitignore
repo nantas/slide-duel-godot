@@ -57,3 +57,14 @@ desktop.ini
 
 # gdUnit4 test reports
 /game/reports/
+
+# 仅限获授权检出的原件与离线派生物。保留 Godot 的 .import 设置。
+/game/assets/duel_local/originals/*.raw
+/game/assets/duel_local/models/*.sculta
+/game/assets/duel_local/models/*.glb
+/game/assets/duel_local/ui/*.webp
+/game/assets/duel_local/fonts/*.woff2
+/game/assets/duel_local/fonts/ofl.txt
+/game/assets/duel_local/audio/*.mp3
+/game/assets/duel_local/textures/*.png
+/game/assets/.duel-stage-*/
