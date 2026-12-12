@@ -54,7 +54,7 @@ func test_live_round_settles_once_and_scores_the_frozen_anchor_after_rebound() -
 	if game.records.is_empty():
 		return
 	var record := game.records[0]
-	assert_int(record.seed).is_equal(42)
+	assert_int(record.seed).is_equal(1)
 	assert_int(record.attempt).is_equal(1)
 	assert_bool(record.initial[0].transform.is_equal_approx(start)).is_true()
 	assert_bool(record.initial[1].fixture.begins_with(record.initial[1].item + "_gp_")).is_true()
@@ -150,7 +150,7 @@ func _start_round() -> DuelGame:
 	world.size = DuelGame.DESIGN_SIZE
 	add_child(world)
 	var game := auto_free(scene.instantiate()) as DuelGame
-	game.match_seed = 42
+	game.match_seed = 1
 	world.add_child(game)
 	return game
 
