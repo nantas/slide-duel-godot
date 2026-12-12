@@ -76,6 +76,7 @@
       "scripts/**/*.py",
       "scripts/comparison_labels/",
       "scripts/punctuation_exceptions.json",
+      "scripts/run-gdunit.sh",
       "specs/writing/punctuation.md"
     ]
   }
