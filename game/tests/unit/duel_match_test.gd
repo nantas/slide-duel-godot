@@ -324,8 +324,20 @@ func test_rematches_keep_the_predicted_personality_and_reset_the_full_state() ->
 		assert_int(again.ai_status).is_equal(STATUS.IDLE)
 		assert_bool(game.player_selection().locked).is_false()
 		assert_array(again.history).is_empty()
-		assert_array(again.initial_pool).is_equal(DuelPool.build(true, rng, opening))
+		var expected_rematch_pool := DuelPool.build(true, rng, opening)
+		assert_array(again.initial_pool).is_equal(expected_rematch_pool)
+		assert_array(again.player_remaining).is_equal(expected_rematch_pool)
+		assert_array(again.ai_remaining).is_equal(expected_rematch_pool)
 		assert_str(again.nickname).is_not_equal(previous_name)
+		assert_bool(game.advance()).is_true()
+		var rematch_weights := PackedFloat32Array()
+		for item: String in expected_rematch_pool:
+			rematch_weights.append(ai.weight(item, 0, 0, DuelPool.Tier.NONE))
+		var expected_rematch_pick: String = expected_rematch_pool[
+			rng.rand_weighted(rematch_weights)
+		]
+		assert_bool(_race(game, expected_rematch_pool[0])).is_true()
+		assert_str(game.placement().ai_item).is_equal(expected_rematch_pick)
 		seen[personality] = true
 	assert_dict(seen).has_size(DuelAi.Personality.size())
 
@@ -381,7 +393,14 @@ func test_only_predictors_react_to_a_different_official_tier() -> void:
 			var pool: PackedStringArray = game.snapshot().initial_pool
 			assert_bool(game.advance()).is_true()
 			assert_bool(_race(game, pool[first])).is_true()
-			var pick: String = game.placement().ai_item
+			var placed: Dictionary = game.placement()
+			var pick: String = placed.ai_item
+			var fixture: DuelItems.Fixture = DuelItems.gameplay_fixture(
+				placed.ai_item,
+				placed.ai_fixture_id,
+			)
+			assert_object(fixture).is_not_null()
+			assert_bool(fixture.validated).is_true()
 			if first == 0:
 				opening_picks[pick] = true
 			round_one.append(pick)
@@ -479,8 +498,8 @@ func _offer(game: DuelMatch, item: String) -> bool:
 func _race(game: DuelMatch, item: String) -> bool:
 	if not (_offer(game, item) and game.confirm()):
 		return false
-	for i: int in 600:
-		game.advance_tabletop(0.1)
+	for i: int in 60:
+		assert_bool(game.advance_tabletop(0.1)).is_true()
 		if game.snapshot().phase == DuelMatch.Phase.REVEAL:
 			return game.advance() and game.release()
 	return false
