@@ -2,134 +2,324 @@ class_name DuelGame
 extends Control
 
 const DESIGN_SIZE := Vector2i(360, 640)
+const PHASE := DuelMatch.Phase
 
 var match_seed := randi()
 var records: Array[Dictionary] = []
-var _duel: DuelMatch
-var _phase := DuelMatch.Phase.MENU
-var _pose := DuelItems.Fixture.new("player")
-var _status := DuelPresentation.Status.IDLE
+var duel: DuelMatch
+var _view: Dictionary = { }
+var _pose: DuelItems.Fixture
+var _visual: AABB
+var _can_start := false
+var _dpr := 1.0
 
 @onready var arena: DuelArena = $Arena
-@onready var hud: DuelHud = $Hud
+@onready var race := arena.race
+@onready var table := arena.table
+@onready var pixels: DuelPixelViewport = $Pixels
+@onready var rig: DuelCameraRig = $Rig
+@onready var montage: DuelMenuMontage = $Montage
+@onready var prep: DuelPrepController = $Prep
+@onready var audio: DuelAudioDirector = $Audio
+@onready var hud := DuelHud.new()
+@onready var trackball := hud.trackball
 
 
 func _ready() -> void:
 	var window := get_window()
-	window.title = "重力对决"
-	window.content_scale_size = DESIGN_SIZE
-	window.content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
-	window.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
-	if DisplayServer.get_name() != "headless":
-		window.size = DESIGN_SIZE
-		window.move_to_center()
-	_duel = DuelMatch.new(DuelItems.validated_fixture_ids(), match_seed)
-	if Engine.physics_ticks_per_second != DuelRace.HZ or not _duel.start_match():
+	if get_viewport() == window:
+		window.title = "重力对决"
+		window.content_scale_size = DESIGN_SIZE
+		window.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+		window.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
+		if DisplayServer.get_name() != "headless":
+			window.size = DESIGN_SIZE
+			window.move_to_center()
+			_dpr = window.get_screen_transform().get_scale().x
+	for camera: Camera3D in pixels.cameras:
+		camera.environment = arena.environment
+	hud.name = "Hud"
+	add_child(hud)
+	hud.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var fixtures := DuelItems.validated_fixture_ids()
+	duel = DuelMatch.new(fixtures, match_seed)
+	_can_start = (
+		Engine.physics_ticks_per_second == DuelRace.HZ and DuelPool.accepts_fixtures(fixtures)
+	)
+	if not _can_start:
 		push_error("无法开始对决，请核对投放目录和 60 Hz 物理步。")
-		return
-	arena.race.finished.connect(_settle)
 	hud.action.connect(_queue_action)
-	_duel.advance()
-	_enter_table()
+	hud.bind_audio(audio)
+	table.pickup.connect(_pickup)
+	table.drag_ratio_changed.connect(hud.drop_zone.set_ratio)
+	table.dropped.connect(_drop)
+	table.drag_confirm.connect(_drag_confirm)
+	table.tabletop_contact.connect(audio.on_tabletop_contact)
+	table.tabletop_reset.connect(audio.on_tabletop_reset)
+	trackball.spin_started.connect(_spin_started)
+	trackball.rotated.connect(_rotate)
+	trackball.gesture_ended.connect(_end_rotation)
+	prep.pose_changed.connect(adjust_player)
+	prep.countdown_tick.connect(audio.on_countdown_tick)
+	prep.release_locked.connect(_release)
+	race.contact.connect(audio.on_race_contact)
+	race.wall_bounce.connect(audio.on_race_wall_bounce)
+	race.motion.connect(audio.on_race_motion)
+	race.lane_settled.connect(audio.on_race_lane_settled)
+	race.finished.connect(_settle)
+	_refresh()
+
+
+func _process(delta: float) -> void:
+	hud.advance_time(delta)
+	_update_camera(delta)
 
 
 func _physics_process(delta: float) -> void:
-	if _phase in [DuelMatch.Phase.TABLETOP, DuelMatch.Phase.CONFIRM]:
-		_duel.advance_tabletop(delta)
-		var view := snapshot()
-		if view.phase == DuelMatch.Phase.REVEAL:
-			_reveal()
-		elif _status != view.ai_status:
-			_status = view.ai_status
-			hud.show_opponent(view)
-	elif _phase == DuelMatch.Phase.RACING:
-		var player := arena.race.telemetry(0)
-		var ai := arena.race.telemetry(1)
-		arena.follow(player.transform.origin, ai.transform.origin)
-		hud.update_lane(0, player)
-		hud.update_lane(1, ai)
+	match _view.phase:
+		PHASE.TABLETOP, PHASE.CONFIRM:
+			duel.advance_tabletop(delta)
+			var view := snapshot()
+			if (
+				view.phase != _view.phase or view.ai_status != _view.ai_status
+				or view.ai_test_item != _view.ai_test_item
+			):
+				_refresh()
+			elif _view.phase == PHASE.TABLETOP and trackball.visible and table.selected.is_empty():
+				_update_selection()
+		PHASE.PREPARE:
+			# 父节点先于 DuelRace 执行，归零当步锁姿态并让双轨一起解除冻结。
+			prep.step()
+			if _view.phase == PHASE.PREPARE:
+				hud.set_countdown(prep.remaining_steps * DuelRace.STEP)
+
+
+func _exit_tree() -> void:
+	# 导演子节点已发出停播命令，退出前留给 Dummy 音频线程一个完整的混音周期。
+	if AudioServer.get_driver_name() == "Dummy":
+		var period := AudioServer.get_time_since_last_mix() + AudioServer.get_time_to_next_mix()
+		OS.delay_usec(ceili(period * 1000000))
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_M:
+		act("mute")
+		return
+	if _view.phase not in [PHASE.TABLETOP, PHASE.PREPARE]:
+		return
+	if DuelPointerDedup.pointer_id(event) == DuelPointerDedup.NONE:
+		return
+	var pointer := event.duplicate() as InputEvent
+	pointer.position = pixels.camera_point(event.position)
+	var camera := pixels.cameras[0]
+	var handled := false
+	if _view.phase == PHASE.TABLETOP:
+		var selected := table.selected
+		handled = table.handle_input(pointer, camera)
+		if table.selected != selected:
+			_update_selection()
+	else:
+		handled = prep.handle_input(pointer, camera)
+	if handled:
+		get_viewport().set_input_as_handled()
 
 
 func snapshot() -> Dictionary:
-	return _duel.snapshot()
+	return duel.snapshot()
 
 
 func act(key: String) -> void:
-	if _phase in [DuelMatch.Phase.TABLETOP, DuelMatch.Phase.CONFIRM]:
-		var selection := _duel.player_selection()
-		if selection.locked:
-			return
-		if key == "confirm":
-			_duel.confirm()
-			if snapshot().phase == DuelMatch.Phase.REVEAL:
-				_reveal()
-				return
-		elif key == "cancel":
-			_duel.cancel_confirmation()
-		elif key in ["roll", "yaw"] and not selection.pending.is_empty():
-			_choose(selection.pending, _turned(selection.orientation, key))
-		elif key in snapshot().player_remaining:
-			_choose(key, Quaternion.IDENTITY)
-		selection = _duel.player_selection()
-		arena.select(selection.pending, selection.orientation)
-	elif _phase == DuelMatch.Phase.PREPARE:
-		if key == "release":
-			if _duel.release():
-				arena.race.release()
-		else:
-			_adjust(key)
-	elif (
-		key == "next"
-		and _phase
-		in [DuelMatch.Phase.ROUND_RESULT, DuelMatch.Phase.SAME_CELL, DuelMatch.Phase.MATCH_RESULT]
-	):
-		if _phase == DuelMatch.Phase.MATCH_RESULT:
-			_duel.rematch()
-			records.clear()
-		_duel.advance()
-		if snapshot().phase == DuelMatch.Phase.TABLETOP:
-			_enter_table()
-			return
-	else:
-		return
-	_refresh()
+	match key:
+		"start":
+			if _can_start and duel.start_match():
+				_refresh()
+		"advance", "next":
+			if duel.advance():
+				_refresh()
+		"rematch":
+			if duel.rematch():
+				_refresh()
+		"menu":
+			if duel.return_to_menu():
+				_refresh()
+		"mute":
+			if _view.phase not in [PHASE.VS, PHASE.MATCH_RESULT]:
+				audio.set_muted(not audio.is_muted())
+				hud.set_muted(audio.is_muted())
+		"cancel":
+			if duel.cancel_confirmation():
+				table.cancel_confirmation()
+				_refresh()
+		"confirm":
+			if duel.confirm():
+				_refresh()
+				if _view.phase == PHASE.CONFIRM:
+					audio.on_confirm_waiting()
+		"release":
+			if _view.phase == PHASE.PREPARE:
+				_release(_pose)
+		_:
+			if _view.phase == PHASE.PREPARE:
+				_adjust(key)
+			elif _view.phase in [PHASE.TABLETOP, PHASE.CONFIRM]:
+				_choose(key)
+
+
+func adjust_player(pose: DuelItems.Fixture) -> bool:
+	if _view.phase != PHASE.PREPARE or not race.adjust(pose):
+		return false
+	_pose = pose
+	return true
+
+
+func _update_camera(delta: float) -> void:
+	var lanes := []
+	if _view.phase >= PHASE.PREPARE:
+		lanes = [race.telemetry(0), race.telemetry(1)]
+		if _view.phase == PHASE.RACING:
+			hud.update_race(lanes[0], lanes[1])
+	rig.update(pixels, _view, delta, lanes, montage, _dpr)
+	trackball.camera_basis = pixels.cameras[0].global_basis
 
 
 # 按钮回调中避免重建当前控件。延迟期间已换阶段或轮次的点击不能作用到新画面。
 func _queue_action(key: String) -> void:
-	_dispatch.call_deferred(key, _phase, snapshot().attempt)
+	_dispatch.call_deferred(key, _view.phase, _view.attempt)
 
 
 func _dispatch(key: String, source: DuelMatch.Phase, attempt: int) -> void:
-	if source == _phase and attempt == snapshot().attempt:
+	if source == _view.phase and attempt == _view.attempt:
 		act(key)
 
 
-func _choose(id: String, orientation: Quaternion) -> void:
-	if _phase == DuelMatch.Phase.CONFIRM:
-		_duel.cancel_confirmation()
-	if _duel.pick_up(id):
-		_duel.drag(true)
-		_duel.drop(orientation)
+func _pickup(id: String) -> void:
+	if duel.pick_up(id):
+		_refresh()
+		audio.on_tabletop_pickup(id)
 
 
-func _enter_table() -> void:
-	arena.race.clear()
-	arena.show_table(snapshot().player_remaining)
-	_status = DuelPresentation.Status.IDLE
-	_refresh()
+func _drop(_id: String) -> void:
+	if duel.drag(false) and duel.drop() and hud.is_inside_tree():
+		_refresh()
 
 
-func _reveal() -> void:
-	var placement := _duel.placement()
-	if not arena.race.prepare(match_seed, snapshot().attempt, placement):
-		push_error("对手缺少合法投放姿态，无法释放。")
+func _drag_confirm(id: String, orientation: Quaternion) -> void:
+	if duel.drag(true) and duel.drop(orientation):
+		_refresh()
+		audio.on_tabletop_drag_confirm(id)
+
+
+func _update_selection() -> void:
+	trackball.visible = (
+		_view.phase == PHASE.PREPARE
+		or (_view.phase == PHASE.TABLETOP and not table.selected.is_empty())
+	)
+	if _view.phase in [PHASE.TABLETOP, PHASE.CONFIRM]:
+		arena.select(
+			table.selected if _view.phase == PHASE.TABLETOP else duel.player_selection().pending
+		)
+
+
+func _spin_started(_zone: String) -> void:
+	if (
+		_view.phase == PHASE.PREPARE
+		or (_view.phase == PHASE.TABLETOP and not table.selected.is_empty())
+	):
+		audio.on_trackball_spin_start()
+
+
+func _rotate(turn: Quaternion, spin: Vector3, zone: String) -> void:
+	if _view.phase == PHASE.TABLETOP:
+		table.apply_rotation(turn, spin, zone)
+	elif _view.phase == PHASE.PREPARE:
+		prep.apply_rotation(turn, spin, zone)
+
+
+func _end_rotation(canceled: bool) -> void:
+	if _view.phase == PHASE.TABLETOP:
+		table.end_rotation(canceled)
+	elif _view.phase == PHASE.PREPARE:
+		prep.end_rotation(canceled)
+
+
+func _release(pose: DuelItems.Fixture) -> void:
+	if adjust_player(pose) and duel.release() and race.release():
+		_refresh()
+		audio.on_go(_view.attempt)
+
+
+func _settle(record: Dictionary) -> void:
+	if _view.phase != PHASE.RACING:
 		return
-	_pose = DuelItems.Fixture.new("player")
-	_pose.quaternion = placement.player_orientation
-	arena.show_launch(placement)
-	_duel.advance()
-	_refresh()
+	var player: Dictionary = record.final[0]
+	var ai: Dictionary = record.final[1]
+	if duel.settle(player.s, ai.s, player.hit_wall, ai.hit_wall):
+		records.append(record)
+		_refresh()
+		audio.on_round_settled(_view.round_result, _view.match_winner)
+
+
+func _refresh() -> void:
+	var previous: int = _view.get("phase", -1)
+	var view := snapshot()
+	if view.phase != previous:
+		trackball.cancel()
+	_view = view
+	audio.sync_stage(view.phase, view.match_id, view.attempt, view.match_winner)
+	if view.phase != previous:
+		_enter_stage(previous)
+	hud.present(view, duel.player_selection(), _can_start)
+	_update_selection()
+	_update_camera(0.0)
+
+
+func _enter_stage(previous: int) -> void:
+	match _view.phase:
+		PHASE.MENU, PHASE.VS:
+			records.clear()
+			arena.show_menu()
+		PHASE.TABLETOP:
+			if previous != PHASE.CONFIRM:
+				trackball.set_attempt(_view.attempt)
+				prep.set_attempt(_view.attempt)
+				arena.show_table(_view, rig.table_center)
+		PHASE.REVEAL:
+			var placement := duel.placement()
+			if not race.prepare(match_seed, _view.attempt, placement):
+				push_error("对手缺少合法投放姿态，无法释放。")
+				return
+			_visual = arena.show_launch(placement)
+			audio.on_reveal()
+		PHASE.PREPARE:
+			arena.hide_table()
+			var placement := duel.placement()
+			prep.begin(
+				_view.attempt,
+				_view.round_number,
+				placement.player_item,
+				placement.player_orientation,
+				_visual,
+			)
+		PHASE.RACING:
+			arena.start_race()
+
+
+# 公开的回放与调参入口复用同一套选物、调姿、释放和结算逻辑。
+func _choose(key: String) -> void:
+	var selection := duel.player_selection()
+	if selection.locked or not selection.held.is_empty():
+		return
+	var id := key
+	var orientation := Quaternion.IDENTITY
+	if key in ["roll", "yaw"] and not selection.pending.is_empty():
+		id = selection.pending
+		orientation = _turned(selection.orientation, key)
+	if id not in _view.player_remaining:
+		return
+	if _view.phase == PHASE.CONFIRM:
+		act("cancel")
+	_pickup(id)
+	_drag_confirm(id, orientation)
 
 
 func _adjust(key: String) -> void:
@@ -144,7 +334,7 @@ func _adjust(key: String) -> void:
 			_pose.initial_angvel.x = _cycle(_pose.initial_angvel.x, -3.5, 3.5)
 		"roll", "yaw":
 			_pose.quaternion = _turned(_pose.quaternion, key)
-	arena.race.adjust(_pose)
+	adjust_player(_pose)
 
 
 func _cycle(value: float, low: float, high: float) -> float:
@@ -156,20 +346,3 @@ func _cycle(value: float, low: float, high: float) -> float:
 func _turned(orientation: Quaternion, key: String) -> Quaternion:
 	var axis := Vector3.RIGHT if key == "roll" else Vector3.UP
 	return (Quaternion(axis, PI / 6.0) * orientation).normalized()
-
-
-func _settle(record: Dictionary) -> void:
-	if _phase != DuelMatch.Phase.RACING:
-		return
-	var player: Dictionary = record.final[0]
-	var ai: Dictionary = record.final[1]
-	if _duel.settle(player.s, ai.s, player.hit_wall, ai.hit_wall):
-		records.append(record)
-		arena.follow(player.transform.origin, ai.transform.origin)
-		_refresh()
-
-
-func _refresh() -> void:
-	var view := snapshot()
-	_phase = view.phase
-	hud.show_round(view, _duel.player_selection(), _pose)

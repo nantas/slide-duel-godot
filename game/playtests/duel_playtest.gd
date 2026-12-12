@@ -2,6 +2,8 @@ extends Node
 
 const MAIN := preload("res://scenes/main.tscn")
 
+const PHASE := DuelMatch.Phase
+
 var _game := MAIN.instantiate() as DuelGame
 var _args := OS.get_cmdline_user_args()
 var _target := ""
@@ -35,6 +37,8 @@ func _notification(what: int) -> void:
 
 func _check_matches() -> void:
 	var complete := 0
+	_game.act("start")
+	_game.act("advance")
 	for attempt: int in 24:
 		var before := _game.snapshot()
 		var pool: PackedStringArray = before.player_remaining
@@ -60,13 +64,20 @@ func _check_matches() -> void:
 			break
 		var result := _game.snapshot()
 		print(
-			"场 %d  投放 %d  %s  %d 比 %d"
-			% [complete + 1, result.attempt, pool[index], result.player_score, result.ai_score]
+			"场 %d  投放 %d  %s  %d 比 %d  %.3fu / %.3fu"
+			% [
+				complete + 1,
+				result.attempt,
+				pool[index],
+				result.player_score,
+				result.ai_score,
+				result.round_result.player.s,
+				result.round_result.ai.s,
+			]
 		)
 		if result.phase == DuelMatch.Phase.SAME_CELL and result.match_winner != DuelMatch.Side.NONE:
-			var next := _game.hud.get_node("Next") as Button
-			_press(next)
-			_press(next)
+			_game.hud.advance_time(3.2)
+			_game.hud.advance_time(3.2)
 			await get_tree().process_frame
 			var summary := _game.snapshot()
 			if (
@@ -74,11 +85,13 @@ func _check_matches() -> void:
 				or _game.records.size() != count + 1 or summary.player_score != result.player_score
 				or summary.ai_score != result.ai_score
 			):
-				push_error("双击查看总分时丢失结算")
+				push_error("重复推进同格时丢失结算")
 				break
-			print("同格决胜轮双击后保留总分和 %d 条投放记录" % _game.records.size())
+			print("同格决胜轮重复推进后保留总分和 %d 条投放记录" % _game.records.size())
 		var won: bool = _game.snapshot().phase == DuelMatch.Phase.MATCH_RESULT
-		_game.act("next")
+		if won:
+			_game.act("rematch")
+		_game.act("advance")
 		var next := _game.snapshot()
 		var bodies := _game.arena.find_children("*", "DuelBody", true, false)
 		if (
@@ -114,21 +127,29 @@ func _run() -> void:
 
 
 func _play_round() -> bool:
-	if not await _snapshot("01_table"):
+	if not await _snapshot("00_menu") or not await _click("start"):
+		return false
+	# 快进开场展示，保留原速的固定物理步和准备倒计时。
+	_game.hud.advance_time(DuelPresentation.vs_timeline(false).duration)
+	if not await _wait_for(PHASE.TABLETOP, 540) or not await _snapshot("01_table"):
 		return false
 	var pool: PackedStringArray = _game.snapshot().player_remaining
 	var choice := "rubber_ball" if "rubber_ball" in pool else pool[0]
-	if not await _click(choice) or not await _click("yaw") or not await _snapshot("02_selected"):
+	var body := _game.table.body_for(choice)
+	var collider := body.get_child(0) as CollisionShape3D
+	_swipe(_screen(collider.global_position), Vector2(160, 570))
+	if _game.table.pending != choice or not await _snapshot("02_selected"):
+		push_error("拖拽选物失败 " + choice)
 		return false
-	if not await _click("confirm"):
+	_log_action(choice)
+	if not await _click("confirm") or not await _wait_for(PHASE.PREPARE, 420):
 		return false
-	for tick: int in 420:
-		if _game.snapshot().phase == DuelMatch.Phase.PREPARE:
-			break
-		await get_tree().physics_frame
-	if not await _click("side") or not await _click("depth") or not await _click("roll"):
-		return false
-	if not await _snapshot("03_ready") or not await _click("release"):
+	var start := _screen(_game.prep.origin)
+	_swipe(start, start + Vector2(20, 25))
+	var ball := _game.trackball.get_global_rect().get_center()
+	_swipe(ball, ball + Vector2(20, -8))
+	_log_action("adjust")
+	if not await _snapshot("03_ready") or not await _wait_for(PHASE.RACING, 500):
 		return false
 	var captured := false
 	for tick: int in 900:
@@ -146,14 +167,46 @@ func _play_round() -> bool:
 		return false
 	file.store_var(record)
 	file.close()
-	if not await _click("next") or _game.snapshot().phase != DuelMatch.Phase.TABLETOP:
+	if _game.snapshot().phase == PHASE.ROUND_RESULT and not await _click("advance"):
+		return false
+	if not await _wait_for(PHASE.TABLETOP, 220):
 		return false
 	return await _snapshot("06_next")
 
 
+func _wait_for(phase: DuelMatch.Phase, limit: int) -> bool:
+	for tick: int in limit:
+		if _game.snapshot().phase == phase:
+			return true
+		await get_tree().physics_frame
+	push_error("阶段超时 %s" % _game.snapshot())
+	return false
+
+
+func _screen(point: Vector3) -> Vector2:
+	return _game.pixels.cameras[0].unproject_position(point) * _game.pixels.pixel_scale
+
+
+func _swipe(start: Vector2, end: Vector2) -> void:
+	var down := InputEventMouseButton.new()
+	down.button_index = MOUSE_BUTTON_LEFT
+	down.pressed = true
+	down.position = start
+	get_viewport().push_input(down, true)
+	var move := InputEventMouseMotion.new()
+	move.button_mask = MOUSE_BUTTON_MASK_LEFT
+	move.position = end
+	move.relative = end - start
+	get_viewport().push_input(move, true)
+	var up := InputEventMouseButton.new()
+	up.button_index = MOUSE_BUTTON_LEFT
+	up.position = end
+	get_viewport().push_input(up, true)
+
+
 func _click(key: String) -> bool:
 	await RenderingServer.frame_post_draw
-	var button := _game.hud.get_node_or_null(key.to_pascal_case()) as Button
+	var button := _game.hud.find_child(key.to_pascal_case(), true, false) as Button
 	if button == null or button.disabled:
 		push_error("按钮不可用 " + key)
 		return false
@@ -179,7 +232,9 @@ func _snapshot(title: String) -> bool:
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
 	var areas: Array[Rect2] = []
-	for button: Button in _game.hud.find_children("*", "Button", false, false):
+	for button: Button in _game.hud.find_children("*", "Button", true, false):
+		if not button.is_visible_in_tree():
+			continue
 		var rect := button.get_global_rect()
 		if minf(rect.size.x, rect.size.y) < 44 or not _game.get_rect().encloses(rect):
 			push_error("热区过小或越界 %s %s" % [button.name, rect])
