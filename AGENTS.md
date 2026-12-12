@@ -87,6 +87,14 @@ Harness 按[书写规范](specs/authoring.md)分层。正文遵循[文风](specs
 - **开发命令和规范**。从 [WORKFLOW.md](WORKFLOW.md) 查用法，从 `justfile` 和 `just/` 查实现，从 `specs/` 查约定。
 - **Godot API**。优先查本地 `~/docs/godot-docs/`。涉及引擎内部行为时查 `~/src/godot@godotengine/`。
 
+### 防复发规则与强制执行
+
+| 规则 | 强制执行 |
+| --- | --- |
+| 无窗口单测与脚本验证统一走 `just check unit`、`just import`、`just play --headless -s <脚本>`；禁止在非交互 shell 中传 `-d` / `--debug`，禁止在 `just check unit` 中传 `--quit` / `--quit-after` | `scripts/run-godot.sh` 拦截非 TTY `-d` / `--debug`；`scripts/run-gdunit.sh` 拒绝 `-d` / `--debug` / `--quit` / `--quit-after`；`scripts/tests/run_godot_test.py` 和 `scripts/tests/run_gdunit_test.py` 回归；`check-radius.json` 使相关改动触发检查 |
+| 禁止传 `--log-file /dev/null`（或 `/dev/*` 设备路径），需要单独日志时传普通临时文件路径或省略 `--log-file` | `scripts/run-godot.sh` 启动前拦截；`scripts/tests/run_godot_test.py` 回归 |
+| `game/` 下新增或恢复的 `.woff2` 字体必须带 `importer="keep"` 的同名 `.woff2.import`，导入前自动拦截 | `scripts/run-godot.sh` 在 `--import` 前门禁；`scripts/tests/run_godot_test.py` 回归 |
+
 ### 提交
 
 暂存改动后运行 `just check affected`。直接交付且合入时已满足结案条件、关闭已获授权的 Issue，在提交或 PR 中逐行填写 `Closes #N`。其他工单按[结案复核](workflows/closeout.md)处理。经用户授权后执行提交、推送、发布工单或修改远程状态。[提交规范](specs/commit.md) · [PR 提交规范](specs/pr.md)

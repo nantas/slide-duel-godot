@@ -58,4 +58,5 @@
 
 - 新检出如需单独建立脚本类和资源缓存，运行 `just import`。`just check unit` 在启动 gdUnit4 前也会导入项目资源。
 - 用 `just check unit [SUITE]` 无窗口运行全部或指定套件。`SUITE` 接受 `game/` 下的目录或文件。测试报告在 `game/reports/`。有显示环境时，可用 `just lab window` 运行有窗口的单测。参数见 `just help check unit` 和 `just help lab window`。
-- 日志可能混入同一检出中其他 Godot 进程的输出时，在独立检出或无其他 Godot 进程的检出上重跑失败的套件，保留终端输出及测试报告。
+- 日志可能混入同一检出中其他 Godot 进程的输出时，在独立检出或无其他 Godot 进程的检出上重跑失败的套件，保留终端输出及测试报告。macOS 上同一工程的多个 worktree 共享 `user://logs/godot.log`，避免从多个 worktree 并发运行 `just check unit`，以免干扰 `GodotGdErrorMonitor` 读取的日志。
+- 需要无窗口跑一次性脚本时，用 `just play --headless -s <脚本>`，经 `scripts/run-godot.sh` 启动以套用崩溃防护。
