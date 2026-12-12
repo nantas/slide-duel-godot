@@ -231,19 +231,32 @@ func _versus() -> void:
 
 
 func _score(mood: String, score := "1 : 1") -> void:
-	_panel(Rect2(16, 12, _w - 32, 62))
-	_avatar(true, "calm", Vector2(48, 43), 44)
-	_avatar(false, mood, Vector2(_w - 48, 43), 44)
-	_text("玩家", 30, 16, UI.SKY, 73, _w * 0.5 - 101)
-	_text(score, 24, 22, Color.WHITE, _w * 0.5 - 31, 62)
-	_text(OPPONENT, 33, 12, UI.ORANGE, _w * 0.5 + 23, _w * 0.5 - 93)
+	_mute()
+	_panel(Rect2(16, 12, _w - 86, 56))
+	_avatar(true, "calm", Vector2(38, 40), 36)
+	_avatar(false, mood, Vector2(_w - 92, 40), 36)
+	_text("玩家", 29, 14, UI.SKY, 58, 42)
+	_text(score, 22, 22, Color.WHITE, 104, _w - 304)
+	_text(OPPONENT, 30, 12, UI.ORANGE, _w - 199, 87)
+
+
+func _race_bar(player: float, opponent: float) -> void:
+	_mute()
+	_panel(Rect2(16, 12, _w - 86, 56))
+	_avatar(true, "calm", Vector2(37, 40), 32)
+	_avatar(false, "confused", Vector2(_w - 91, 40), 32)
+	_text("1", 22, 22, UI.SKY, 53, 21)
+	_text("1", 22, 22, UI.ORANGE, _w - 128, 21)
+	_text("玩家领先 %.1fu" % (opponent - player), 16, 16, UI.YELLOW, 74, _w - 202)
+	var detail := "距终点 玩家 %.1fu · 对手 %.1fu" % [player, opponent]
+	_text(detail, 42, 11, UI.MUTED, 74, _w - 202)
 
 
 func _bubble(value: String) -> void:
 	_panel(Rect2(_w - 175, 83, 154, 36), Color.WHITE, UI.INK, 13)
 	var tail := Polygon2D.new()
 	tail.polygon = PackedVector2Array(
-		[Vector2(_w - 69, 90), Vector2(_w - 45, 72), Vector2(_w - 49, 90)]
+		[Vector2(_w - 114, 90), Vector2(_w - 92, 66), Vector2(_w - 95, 90)]
 	)
 	add_child(tail)
 	_text(value, 89, 14, UI.INK, _w - 174, 152)
@@ -254,7 +267,8 @@ func _trackball() -> void:
 	_panel(Rect2(pos, Vector2(96, 96)), UI.INDIGO, UI.SKY, 48)
 	_panel(Rect2(pos + Vector2(12, 12), Vector2(72, 72)), UI.BLUE, UI.INK, 36, 4)
 	_image(_icon(5), Rect2(pos + Vector2(32, 20), Vector2(32, 32)))
-	_text("按住旋转", pos.y + 51, 12, Color.WHITE, pos.x, 96)
+	var hint := "先点选物品" if page == 2 else "按住旋转"
+	_text(hint, pos.y + 51, 12, Color.WHITE, pos.x, 96)
 
 
 func _table(confirm: bool) -> void:
@@ -283,7 +297,7 @@ func _table(confirm: bool) -> void:
 		_button(Rect2(_w * 0.5 + 6, 232, _w * 0.5 - 42, 48), "确认出场", _nav(4), true)
 	else:
 		_panel(Rect2(16, 129, _w - 32, 37))
-		_text("已出场     海绵   ·   订书机", 135, 14, UI.MUTED)
+		_text("已出场    海绵 22.6u    订书机 19.2u", 135, 14, UI.MUTED)
 		_text("拖到这里选中", _h - 156, 16, UI.YELLOW, 16, _w - 140)
 		_image(_icon(4), Rect2((_w - 140) * 0.5, _h - 123, 32, 32))
 		_trackball()
@@ -311,7 +325,12 @@ func _prepare(reveal: bool) -> void:
 
 
 func _race() -> void:
-	_score("confused" if page == 6 else "defeat", "1 : 1" if page == 6 else "2 : 1")
+	var player := 9.6 if page == 6 else 4.2
+	var opponent := 10.8 if page == 6 else 6.1
+	if page == 6:
+		_race_bar(player, opponent)
+	else:
+		_score("defeat", "2 : 1")
 	var center := _w * 0.5
 	if page == 8:
 		stage.show_item("balloon", Vector2(center, _h * 0.29), 380)
@@ -323,17 +342,21 @@ func _race() -> void:
 		_text("玩家   30.77u", seam + 1, 16, UI.SKY)
 		_text("玩家胜     2 : 1", seam + 28, 14, UI.WIN)
 		return
-	stage.lanes()
-	stage.show_item("mug", Vector2(_w * 0.3, _h * 0.64), 440)
+	stage.lanes(144.0 if page == 6 else 260.0)
+	var upper := stage.lane_point(false, opponent)
+	var lower := stage.lane_point(true, player)
+	_panel(Rect2(14, upper.y - 15, 44, 30), UI.INDIGO, UI.ORANGE, 9)
+	_panel(Rect2(14, lower.y - 15, 44, 30), UI.INDIGO, UI.SKY, 9)
+	_text("对手", upper.y - 11, 14, UI.ORANGE, 14, 44)
+	_text("玩家", lower.y - 11, 14, UI.SKY, 14, 44)
+	stage.show_item("mug", lower, 326)
 	if page == 6:
-		stage.show_item("balloon", Vector2(_w * 0.7, _h * 0.48), 324)
-		_text("玩家领先 1.2u", 91, 22)
-		_text("距终点    9.6u   /   10.8u", 133, 16)
+		stage.show_item("balloon", upper, 275)
 	else:
-		stage.show_item("rubber_ball", Vector2(_w * 0.7, _h * 0.48), 530)
+		stage.show_item("rubber_ball", upper, 510)
 		_panel(Rect2(16, 86, _w - 32, 126))
 		_text("玩家赢得本局", 91, 22, UI.YELLOW)
-		_text("距挡板    4.2u   /   6.1u", 132, 16)
+		_text("距挡板    %.1fu   /   %.1fu" % [player, opponent], 132, 16)
 		_panel(Rect2(center - 108, 168, 102, 32), UI.WALL, UI.INK)
 		_panel(Rect2(center + 6, 168, 102, 32), UI.UPSET, UI.INK)
 		_text("撞板反弹", 172, 14, UI.INK, center - 108, 102)

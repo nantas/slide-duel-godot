@@ -146,7 +146,9 @@ func _record_frame() -> bool:
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
 	var hit_areas: Array[Rect2] = []
+	var has_mute := false
 	for button: Button in _sheet.find_children("*", "Button", false, false):
+		has_mute = has_mute or button.tooltip_text == "切换静音"
 		var rect := button.get_global_rect()
 		if (
 			rect.size.x < 44 or rect.size.y < 44
@@ -159,6 +161,15 @@ func _record_frame() -> bool:
 				push_error("按钮热区重叠 %s %s" % [button.text, rect])
 				return false
 		hit_areas.append(rect)
+	if _sheet.page in [0, 2, 3, 4, 5, 6, 7, 8] and not has_mute:
+		push_error("第 %d 页缺少静音按钮" % (_sheet.page + 1))
+		return false
+	for label: Label in _sheet.find_children("*", "Label", false, false):
+		var font := label.get_theme_font("font")
+		var px := label.get_theme_font_size("font_size")
+		if font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > label.size.x:
+			push_error("文字超出可用宽度 %s" % label.text)
+			return false
 	return _capture()
 
 

@@ -2,6 +2,7 @@ extends Control
 
 const PALETTE := preload("res://shared/duel_visuals.gd")
 const VIEW := Vector3(0.44, -0.54, 0)
+const VISIBLE_UNITS := 16
 
 var _viewport := SubViewport.new()
 var _overlay := Control.new()
@@ -9,8 +10,19 @@ var _focus: Node3D
 var _spec: DuelItems.Item
 var _shadows: Array[Rect2] = []
 var _deck: Rect2
-var _track := false
+var _track := Rect2()
 var _inspect := false
+
+
+# 触摸与真实鼠标各自使用原生事件，按钮仍由 Godot 的模拟点击驱动。
+static func drag_delta(event: InputEvent) -> Vector2:
+	if event.device == InputEvent.DEVICE_ID_EMULATION:
+		return Vector2.ZERO
+	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
+		return event.relative
+	if event is InputEventScreenDrag:
+		return event.relative
+	return Vector2.ZERO
 
 
 func _ready() -> void:
@@ -51,11 +63,7 @@ func _ready() -> void:
 func _gui_input(event: InputEvent) -> void:
 	if not is_instance_valid(_focus):
 		return
-	var delta := Vector2.ZERO
-	if event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT:
-		delta = event.relative
-	elif event is InputEventScreenDrag:
-		delta = event.relative
+	var delta := drag_delta(event)
 	if delta != Vector2.ZERO:
 		_focus.rotate_y(delta.x * 0.012)
 		_focus.rotate_x(delta.y * 0.012)
@@ -80,7 +88,7 @@ func _draw() -> void:
 	for index: int in 55:
 		var p := Vector2(fmod(index * 77.0, size.x), fmod(index * 139.0, size.y))
 		draw_circle(p, 1 + index % 2, Color(0.7, 0.92, 1, 0.18))
-	if _track:
+	if _track.has_area():
 		_draw_track()
 	if _deck.has_area():
 		_draw_deck()
@@ -95,8 +103,16 @@ func deck(area: Rect2) -> void:
 	_deck = area
 
 
-func lanes() -> void:
-	_track = true
+func lanes(top: float) -> void:
+	var available := size.y - top - 96.0
+	var height := minf(available, 364.0)
+	_track = Rect2(0, top + (available - height) * 0.5, size.x - 26, height)
+
+
+func lane_point(player: bool, remaining: float) -> Vector2:
+	var x := _track.end.x - remaining * _track.size.x / VISIBLE_UNITS
+	var y := _track.position.y + _track.size.y * (0.75 if player else 0.25)
+	return Vector2(x, y)
 
 
 func show_item(
@@ -115,7 +131,7 @@ func show_item(
 	pivot.position = Vector3(point.x - size.x * 0.5, size.y * 0.5 - point.y, depth)
 	pivot.basis = Basis.from_euler(angles, EULER_ORDER_XYZ).scaled(Vector3.ONE * scale_px)
 	var box := DuelItemModel.bounds(model)
-	model.position = -box.get_center()
+	model.position = -item.scoring_anchor if _track.has_area() else -box.get_center()
 	var projected := Transform3D(pivot.basis, Vector3.ZERO) * AABB(-box.size * 0.5, box.size)
 	var width := minf(projected.size.x, item.dimensions.length() * scale_px) * 0.52
 	_shadows.append(
@@ -127,8 +143,8 @@ func show_item(
 	return pivot
 
 
-func pose(rotation: Quaternion) -> void:
-	_focus.basis = Basis(rotation).scaled(_focus.scale)
+func pose(orientation: Quaternion) -> void:
+	_focus.basis = Basis(orientation).scaled(_focus.scale)
 	_overlay.queue_redraw()
 
 
@@ -163,20 +179,24 @@ func _draw_deck() -> void:
 
 
 func _draw_track() -> void:
-	for side: int in [-1, 1]:
-		var x := size.x * 0.5 + side * size.x * 0.202
-		var start := Vector2(x - size.x * 0.186, 0)
-		var width := 0.372 * size.x
-		draw_rect(Rect2(start, Vector2(width, size.y)), Color("20489c"))
-		for index: int in range(0, int(size.y), 46):
-			draw_line(
-				start + Vector2(0, index),
-				start + Vector2(width, index),
-				Color(1, 1, 1, 0.24),
-				2.0,
-			)
-		draw_line(start, start + Vector2(0, size.y), PALETTE.SKY, 3.0)
-		draw_line(start + Vector2(width, 0), start + Vector2(width, size.y), PALETTE.SKY, 3.0)
+	var half_height := _track.size.y * 0.25 - 8.0
+	for player: bool in [false, true]:
+		var color := PALETTE.SKY if player else PALETTE.ORANGE
+		var end := lane_point(player, 0.0)
+		var up := Vector2.UP * half_height
+		var start := lane_point(player, VISIBLE_UNITS)
+		draw_rect(Rect2(start + up, Vector2(_track.size.x, 2 * half_height)), Color("20489c"))
+		for unit: int in VISIBLE_UNITS:
+			var center := lane_point(player, unit)
+			var alpha := 0.42 if unit % 5 == 0 else 0.17
+			draw_line(center + up, center - up, Color(1, 1, 1, alpha), 1.5)
+		draw_line(start + up, end + up, color, 4.0)
+		draw_line(start - up, end - up, color, 4.0)
+		draw_line(end + up, end - up, PALETTE.YELLOW, 9.0)
+		for i: int in 2:
+			var tip := end - Vector2(13 + i * 9, 0)
+			var arrow := PackedVector2Array([tip + Vector2(-6, -9), tip, tip + Vector2(-6, 9)])
+			draw_polyline(arrow, PALETTE.YELLOW, 3.0, true)
 
 
 func _project(point: Vector3) -> Vector2:

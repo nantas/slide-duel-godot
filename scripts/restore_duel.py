@@ -53,6 +53,8 @@ def adapt(source):
 def read_inventory():
     raw = MANIFEST.read_bytes()
     data = json.loads(raw)
+    if data.get('repository') != 'nantas/slide-duel':
+        raise assets.AssetError('来源仓库须为 nantas/slide-duel。')
     commit = data['commit']
     if not re.fullmatch('[0-9a-f]{40}', commit):
         raise assets.AssetError('须锁定完整的提交 SHA。')
@@ -70,6 +72,21 @@ def read_inventory():
             groups.setdefault(root, {})[path] = assets.Asset(name, path, digest)
     if len(files) != 43:
         raise assets.AssetError('清单不完整，需 27 个来源和 16 个派生文件。')
+    model_ids = {Path(path).stem for path in files if path.startswith(LOCAL + 'models/') and path.endswith('.glb')}
+    if len(model_ids) != 8:
+        raise assets.AssetError('模型依赖不完整，需八件 GLB。')
+    for key in model_ids:
+        original = f'{LOCAL}originals/{key}'
+        model = f'{LOCAL}models/{key}'
+        links = {
+            original + '.sculta.raw': f'assets/sculta/{key}.sculta',
+            original + '.glb.raw': f'public/models/{key}.glb',
+            model + '.sculta': original + '.sculta.raw',
+            model + '.glb': model + '.sculta',
+        }
+        for target, expected in links.items():
+            if target not in files or files[target].source != expected:
+                raise assets.AssetError(f'模型依赖不符，{target} 须来自 {expected}。')
     for entry in files.values():
         if entry.source.startswith(LOCAL) and entry.source not in files:
             raise assets.AssetError(f'找不到派生输入：{entry.source}')
