@@ -7,12 +7,14 @@ var _table: DuelTabletopController
 var _camera: Camera3D
 var _resets: Array[String] = []
 var _contacts: Array[String] = []
+var _peaks: Dictionary[String, float] = { }
 var _confirmed: Array[Quaternion] = []
 
 
 func before_test() -> void:
 	_resets.clear()
 	_contacts.clear()
+	_peaks.clear()
 	_confirmed.clear()
 	_table = auto_free(DuelTabletopController.new()) as DuelTabletopController
 	add_child(_table)
@@ -29,7 +31,9 @@ func before_test() -> void:
 	_table.tabletop_contact.connect(
 		func(id: String, kind: String, speed: float, source: String) -> void:
 			if speed > 0.0 and is_finite(speed):
-				_contacts.append("%s/%s/%s" % [id, kind, source]),
+				var event := "%s/%s/%s" % [id, kind, source]
+				_contacts.append(event)
+				_peaks[event] = maxf(speed, _peaks.get(event, 0.0)),
 	)
 	_table.drag_confirm.connect(
 		func(_id: String, rotation: Quaternion) -> void:
@@ -270,6 +274,59 @@ func test_true_fall_hard_resets_at_original_slot_and_clears_velocities() -> void
 	assert_array(_contacts).contains(["sponge/table/fall_reset"])
 
 
+func test_untouched_compounds_settle_then_report_gravity_without_phantom_impacts() -> void:
+	var ids := ["piggy_bank", "poop_plush", "microphone"]
+	await _setup(ids)
+	await _frames(180)
+	for id: String in ids:
+		assert_array(_contacts).contains([id + "/table/init"])
+		assert_float(_peaks.get(id + "/table/real", 0.0)).is_less(0.38)
+	_peaks.clear()
+	await _frames(180)
+	for id: String in ids:
+		var peak: float = _peaks.get(id + "/table/real", 0.0)
+		assert_float(peak).is_greater(0.0)
+		assert_float(peak).is_less(0.38)
+
+
+func test_tilted_cancel_and_fall_cover_late_tip_over_without_real_impacts() -> void:
+	var ids := ["microphone", "piggy_bank", "poop_plush", "book", "stapler"]
+	await _setup(ids)
+	var tilt := Quaternion.from_euler(Vector3(0.75, 0.2, 0.5))
+	for id: String in ids:
+		var body := _table.body_for(id)
+		_pick(body)
+		body.quaternion = tilt
+		_up(0.9)
+		assert_bool(_table.cancel_confirmation()).is_true()
+	for reason: String in ["cancel_reset", "fall_reset"]:
+		if reason == "fall_reset":
+			for id: String in ids:
+				var body := _table.body_for(id)
+				body.quaternion = tilt
+				body.position.y = 0.56
+		_peaks.clear()
+		await _frames(180)
+		for id: String in ids:
+			assert_array(_resets).contains([id + "/" + reason])
+			assert_float(_peaks.get(id + "/table/" + reason, 0.0)).is_greater(0.0)
+			assert_float(_peaks.get(id + "/table/real", 0.0)).is_less(0.38)
+
+
+func test_pickup_immediately_arms_a_real_compound_drop_during_reset_grace() -> void:
+	await _setup(["piggy_bank"])
+	var body := _table.body_for("piggy_bank")
+	_pick(body)
+	_up(0.9)
+	assert_bool(_table.cancel_confirmation()).is_true()
+	await _frames(2)
+	_pick(body)
+	await _frames(12)
+	_up(0.55)
+	await _frames(22)
+	assert_float(_peaks.get("piggy_bank/table/real", 0.0)).is_greater_equal(0.38)
+
+
 func test_jolt_table_and_rail_emit_impulse_sources_and_exclude_item_collisions() -> void:
 	await _setup(["sponge", "soap"])
 	await _frames(15)
@@ -288,6 +345,11 @@ func test_jolt_table_and_rail_emit_impulse_sources_and_exclude_item_collisions()
 	first.position = Vector3(0.79, 0.83, 0.2)
 	first.linear_velocity = Vector3.RIGHT * 2
 	await _frames(10)
+	assert_array(_contacts).contains(["sponge/rail/real", "sponge/table/init"])
+	_pick(first)
+	await _frames(10)
+	_up(0.5)
+	await _frames(15)
 	assert_array(_contacts).contains(["sponge/rail/real", "sponge/table/real"])
 	_pick(first)
 	_up(0.9)

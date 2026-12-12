@@ -23,6 +23,8 @@ var _time := 0
 
 
 static func rotation_vector(delta: Quaternion) -> Vector3:
+	if delta.w < 0.0:
+		delta = -delta
 	var axis := Vector3(delta.x, delta.y, delta.z)
 	return axis.normalized() * 2.0 * atan2(axis.length(), delta.w)
 

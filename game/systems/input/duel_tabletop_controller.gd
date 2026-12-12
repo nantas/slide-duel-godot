@@ -95,12 +95,7 @@ func _physics_process(dt: float) -> void:
 				cancel()
 			_reset(prop, "fall_reset")
 			continue
-		var source := prop.source if prop.grace > 0 or prop.homing else "real"
-		for kind: String in prop.impulses:
-			tabletop_contact.emit(id, kind, prop.impulses[kind] / prop.mass, source)
-		prop.impulses.clear()
-		if prop.grace > 0 and not prop.homing:
-			prop.grace -= 1
+		prop.emit_contacts(tabletop_contact)
 		if prop.homing or held == id or ((_spinning or _lift_once) and selected == id):
 			_follow(prop, dt)
 	_lift_once = false
@@ -224,7 +219,7 @@ func handle_input(event: InputEvent, camera: Camera3D) -> bool:
 			held = prop.item.id
 			selected = held
 			prop.homing = false
-			prop.grace = 0
+			prop.arm_contacts()
 			prop.sleeping = false
 			_target = prop.position
 			_offset = prop.position - to_local(point)
@@ -257,7 +252,7 @@ func apply_rotation(
 		_target = prop.position
 	_spinning = true
 	_lift_once = true
-	prop.grace = 0
+	prop.arm_contacts()
 	prop.global_basis = Basis(delta_world_quat) * prop.global_basis.orthonormalized()
 	prop.angular_velocity = Vector3.ZERO
 	prop.sleeping = false
@@ -334,9 +329,7 @@ func _constrain(point: Vector3, half: Vector3, overhang: float) -> Vector3:
 
 
 func _mark(prop: Prop, reason: String) -> void:
-	prop.source = reason
-	prop.grace = 12
-	prop.impulses.clear()
+	prop.reset_contacts(reason)
 	tabletop_reset.emit(prop.item.id, reason)
 
 
@@ -371,21 +364,58 @@ func _follow(prop: Prop, dt: float) -> void:
 
 
 class Prop extends DuelBody:
+	const RAIL_GRACE := 12
+	const TABLE_GRACE := 75
+
 	var slot: Vector3
 	var visual: AABB
 	var homing := false
 	var home: Vector3
-	var source: String
-	var grace := 0
-	var impulses: Dictionary[String, float] = { }
+	var _source := "real"
+	var _elapsed := 0
+	var _impulses: Dictionary[String, float] = { }
+	var _table_impulses: Dictionary[int, float] = { }
+	var _rail_impulses: Dictionary[int, float] = { }
 
 
 	func half() -> Vector3:
 		return DuelPrepController.half_extents(item, basis, visual)
 
 
+	func reset_contacts(reason: String) -> void:
+		_source = reason
+		_elapsed = 0
+		_impulses.clear()
+
+
+	func arm_contacts() -> void:
+		if _source != "real":
+			reset_contacts("real")
+
+
+	func emit_contacts(contact: Signal) -> void:
+		for kind: String in _impulses:
+			var source := "real" if kind == "rail" and _elapsed >= RAIL_GRACE else _source
+			contact.emit(item.id, kind, _impulses[kind] / mass, source)
+		_impulses.clear()
+		if homing or _source == "real":
+			return
+		_elapsed += 1
+		# 初次落座或复位时长柄可能在一秒后才倾倒，待回稳再放开台面接触。
+		if _source == "oob_return":
+			if _elapsed >= RAIL_GRACE:
+				arm_contacts()
+		elif (
+			_elapsed >= TABLE_GRACE and linear_velocity.length() < 0.12
+			and angular_velocity.length() < 0.5
+		):
+			arm_contacts()
+
+
 	func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		super(state)
+		_table_impulses.clear()
+		_rail_impulses.clear()
 		for i: int in state.get_contact_count():
 			var other := state.get_contact_collider_object(i) as StaticBody3D
 			if other == null or not other.has_meta("tabletop_surface"):
@@ -393,4 +423,8 @@ class Prop extends DuelBody:
 			var kind: String = other.get_meta("tabletop_surface")
 			var impulse := state.get_contact_impulse(i).length()
 			if impulse > 0.0:
-				impulses[kind] = impulses.get(kind, 0.0) + impulse
+				# Jolt 分别估算每个子形状的支撑冲量。只在同一子形状内求和，避免重复计算重力。
+				var sums := _table_impulses if kind == "table" else _rail_impulses
+				var shape := state.get_contact_local_shape(i)
+				sums[shape] = sums.get(shape, 0.0) + impulse
+				_impulses[kind] = maxf(_impulses.get(kind, 0.0), sums[shape])

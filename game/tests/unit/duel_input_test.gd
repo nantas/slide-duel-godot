@@ -88,6 +88,22 @@ func test_inner_axis_follows_camera_and_crosses_six_pixel_deadzone_once() -> voi
 	assert_bool(turns[1].is_equal_approx(Quaternion(ball.camera_basis.x, 0.308))).is_true()
 
 
+func test_quaternion_double_cover_preserves_rotation_vector_and_launch_spin() -> void:
+	var delta := Quaternion(Vector3.UP, 0.1)
+	var positive := DuelTrackball.rotation_vector(delta)
+	var negative := DuelTrackball.rotation_vector(-delta)
+	assert_bool(positive.is_equal_approx(Vector3.UP * 0.1)).is_true()
+	assert_bool(negative.is_equal_approx(positive)).is_true()
+	var prep := auto_free(DuelPrepController.new()) as DuelPrepController
+	assert_bool(prep.begin(1, 2, "mug", Quaternion.IDENTITY)).is_true()
+	for step: int in 299:
+		prep.step()
+	prep.apply_rotation(-delta, Vector3.UP * 6.0, "outer")
+	prep.step()
+	assert_bool(Basis(prep.orientation).is_equal_approx(Basis(delta))).is_true()
+	assert_float(prep.pose().initial_angvel.y).is_equal_approx(6.0, 0.00001)
+
+
 func test_outer_clockwise_uses_world_negative_yaw_and_reanchors_across_center() -> void:
 	var ball := _ball()
 	ball.camera_basis = Basis(Vector3.RIGHT, PI * 0.5)
