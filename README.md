@@ -33,6 +33,12 @@ Godot Template 是新游戏项目的 Godot 4.7 骨架，包含入口场景、gdU
 
 ## 体验测试（Playtest）
 
-把专项体验场景放在 [game/playtests/](game/playtests/)，命名为 `<场景名>_playtest.tscn`。用 `just lab playtest <场景名>` 启动，用 `just lab` 查看命令帮助。
+把专项体验场景放在 [game/playtests/](game/playtests/)，命名为 `<场景名>_playtest.tscn`。仓库内置可复跑样例 [smoke_playtest.tscn](game/playtests/smoke_playtest.tscn)，首次上手可直接运行：
+
+- 人工交互试玩：`just lab playtest smoke`（窗口内按 Space 或点击按钮推进状态，关闭窗口退出）。
+- 隔离自动取证：`just lab capture smoke --seed 42`（在 `game/reports/playtests/` 下生成独立运行目录，记录版本、配置、输入、日志和真实渲染截图）。
+- 校验证据目录：`just lab verify game/reports/playtests/smoke/<run_id>`（核对日志、PNG 有效性及候选版本一致性）。
+
+用 `just lab` 查看全部命令帮助。自动取证通过不等于人工体验通过，构图、观感与手感须由验收人在同版本实机试玩后确认。
 
 工程术语和实现说明见 [文档索引](docs/index.md)。

@@ -23,6 +23,32 @@ playtest SCENE *ARGS:
     fi
     exec "${GODOT_BIN:-godot}" --path game "res://$scene" "$@"
 
+[doc("启动 Playtest 场景并在 game/reports/ 下采集隔离证据。")]
+[metadata("usage", "<scene> [-- ARGV...]")]
+[metadata("argument", "<scene>", "game/playtests/ 下的场景名，省略 _playtest.tscn。")]
+[metadata("option", "--seed <int>", "确定性随机种子，默认 1。")]
+[metadata("option", "--timeout <sec>", "进程超时秒数，默认 30。")]
+[metadata("option", "--out-dir <path>", "自定义证据目录，默认写入 game/reports/playtests/。")]
+[metadata("option", "--interactive", "以人工交互模式启动，等待关闭窗口后收尾。")]
+[metadata("example", "just lab capture smoke --seed 42")]
+capture *ARGS:
+    #!/usr/bin/env bash
+    set -eu
+    case "$#:${1:-}" in 1:-h|1:--help) exec just help lab capture ;; esac
+    exec python3 -B scripts/playtest_lab.py capture "$@"
+
+[doc("校验 Playtest 证据目录的截图、日志、输入与候选版本绑定。")]
+[metadata("usage", "<evidence_dir>")]
+[metadata("argument", "<evidence_dir>", "待校验的证据目录路径。")]
+[metadata("option", "--expected-head <sha>", "显式指定预期的 HEAD 提交 SHA。")]
+[metadata("option", "--expected-tree <sha>", "显式指定预期的暂存树 SHA（git write-tree）。")]
+[metadata("example", "just lab verify game/reports/playtests/smoke/<run_id>")]
+verify *ARGS:
+    #!/usr/bin/env bash
+    set -eu
+    case "$#:${1:-}" in 1:-h|1:--help) exec just help lab verify ;; esac
+    exec python3 -B scripts/playtest_lab.py verify "$@"
+
 [doc("将两段录像或两张截图合成左旧右新的 PR 对比媒体，文件不超过 10 MB。需要 FFmpeg 和 ffprobe。")]
 [metadata("usage", "<old> <new>")]
 [metadata("argument", "<old>", "左侧旧版录像（MP4，需 libx264 编码器）或截图（PNG、JPEG，需支持色彩和透明度转换的 FFmpeg，如 9）。")]
