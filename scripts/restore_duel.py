@@ -15,35 +15,79 @@ import assets
 
 MANIFEST = assets.ASSETS / 'duel_assets.json'
 LOCAL = 'duel_local/'
+LEGACY_COMMIT = '9fdbc3038c9379163694734bdc62ceec24108315'
+COMMIT = '3973f50ede0c45dc0dcf444151996e0b8c0b59ae'
+LEGACY_MODELS = ('sponge', 'stapler', 'balloon', 'mug', 'soap', 'rubber_ball', 'paper_ball', 'book')
+EXTRA_MODELS = ('microphone', 'plunger', 'penguin_tumbler', 'piggy_bank', 'poop_plush')
 # 让每处重叠只归一个实体。先保留原始几何和位姿，再从被遮挡件切掉占用体积。
 OCCUPANTS = {
-    'handle': ['body'],
-    'pages': ['cover', 'bookmark'],
-    'star': ['cover'],
-    'pad': ['base'],
-    'anvil': ['base'],
-    'hinge_block': ['base', 'hinge_pin', 'arm_lower'],
-    'channel': ['hinge_block', 'jaw_left', 'jaw_right', 'arm_lower'],
-    'jaw_core': ['channel', 'jaw_left', 'jaw_right', 'arm_lower'],
-    'jaw_left': ['arm_lower'],
-    'jaw_right': ['arm_lower'],
-    'arm_upper': ['arm_lower'],
+    'mug': {'handle': ['body']},
+    'book': {'pages': ['cover', 'bookmark'], 'star': ['cover']},
+    'stapler': {
+        'pad': ['base'],
+        'anvil': ['base'],
+        'hinge_block': ['base', 'hinge_pin', 'arm_lower'],
+        'channel': ['hinge_block', 'jaw_left', 'jaw_right', 'arm_lower'],
+        'jaw_core': ['channel', 'jaw_left', 'jaw_right', 'arm_lower'],
+        'jaw_left': ['arm_lower'],
+        'jaw_right': ['arm_lower'],
+        'arm_upper': ['arm_lower'],
+    },
+    'microphone': {'grille': ['collar'], 'band': ['grille'], 'handle': ['collar', 'base_cap']},
+    'plunger': {'handle': ['rubber_cup']},
+    'penguin_tumbler': {'body': ['belly', 'eyes', 'beak'], 'belly': ['eyes', 'beak'], 'eyes': ['highlights']},
+    'piggy_bank': {
+        'shell': ['snout', 'ear_fold', 'details', 'cheeks', 'highlights'],
+        'details': ['highlights'],
+        'snout': ['details'],
+    },
+    'poop_plush': {'body': ['face', 'smile', 'cheeks'], 'face': ['smile', 'cheeks']},
 }
 # 仅处理此版本带 flat + mat 的命名实体，私有中间体和位置表达式原样保留。
 PART = re.compile(r'^([a-z][a-z_]*)\s*=\s*((?:(?!^\w+\s*=).)*?)\s*\|\s*flat\(\)\s*\|\s*(mat\([^\n]*\))', re.M | re.S)
 
 
-def adapt(source):
+def paired(shape):
+    # 双侧零件在 x=0 两边彼此分离，按对称面拆成两个闭壳。
+    return [f'{shape} | intersect(box(1,1,1) | move({x},0,0))' for x in (-0.5, 0.5)]
+
+
+SHELLS = {
+    'penguin_tumbler': {
+        # 双鳍与躯干使用同一材质，在白肚皮和五官切除前并为一体。
+        'body': ['_raw_body | add(_raw_left_flipper) | add(_raw_right_flipper)'],
+        'left_flipper': [],
+        'right_flipper': [],
+        'eyes': paired('_raw_eyes'),
+        'highlights': paired('_raw_highlights'),
+    },
+    'piggy_bank': {
+        'cheeks': paired('_raw_cheeks'),
+        'ear_fold': paired('_raw_ear_fold'),
+        'highlights': paired('_raw_highlights'),
+        'details': [*paired('_eyes'), *paired('_nostrils'), '_slot'],
+    },
+    'poop_plush': {'cheeks': paired('_raw_cheeks'), 'face': ['_mouth', *paired('_eyes')]},
+}
+
+
+def adapt(key, source):
     if source.count('units("m")') != 1:
         raise assets.AssetError('模型缺少米制单位。')
     solids = []
 
     def reserve(match):
         name, shape, material = match.groups()
-        cuts = ''.join(f' | cut(_raw_{other})' for other in OCCUPANTS.get(name, ()))
-        solids.append(f'{name} = _raw_{name}{cuts} | flat() | {material} | unwrap()')
+        cuts = ''.join(f' | cut(_raw_{other})' for other in OCCUPANTS.get(key, {}).get(name, ()))
+        shells = SHELLS.get(key, {}).get(name, [f'_raw_{name}'])
+        for index, shell in enumerate(shells, 1):
+            part = name if index == 1 else f'{name}_{index}'
+            solids.append(f'{part} = {shell}{cuts} | flat() | {material} | unwrap()')
         return f'_raw_{name} = {shape}'
 
+    if key == 'poop_plush':
+        # 本体已有 UV，布尔切除后与其余零件一起重新展开。
+        source = source.replace(' | unwrap(angle=60, margin=0.015)', '')
     raw = PART.sub(reserve, source.replace('units("m")', ''))
     if not solids:
         raise assets.AssetError('没有可导出的命名零件。')
@@ -56,8 +100,9 @@ def read_inventory():
     if data.get('repository') != 'nantas/slide-duel':
         raise assets.AssetError('来源仓库须为 nantas/slide-duel。')
     commit = data['commit']
-    if not re.fullmatch('[0-9a-f]{40}', commit):
-        raise assets.AssetError('须锁定完整的提交 SHA。')
+    if commit not in (LEGACY_COMMIT, COMMIT) or data.get('sculta') != '0.4.6':
+        raise assets.AssetError('须锁定已核对的完整提交 SHA 和 Sculta 0.4.6。')
+    model_ids = LEGACY_MODELS if commit == LEGACY_COMMIT else LEGACY_MODELS + EXTRA_MODELS
     files = {}
     groups = {}
     for entry in data['files']:
@@ -70,11 +115,22 @@ def read_inventory():
         if not source.startswith(LOCAL):
             root, name = source.split('/', 1)
             groups.setdefault(root, {})[path] = assets.Asset(name, path, digest)
-    if len(files) != 43:
-        raise assets.AssetError('清单不完整，需 27 个来源和 16 个派生文件。')
-    model_ids = {Path(path).stem for path in files if path.startswith(LOCAL + 'models/') and path.endswith('.glb')}
-    if len(model_ids) != 8:
-        raise assets.AssetError('模型依赖不完整，需八件 GLB。')
+    resources = [
+        'public/textures/sponge-pores.png', 'public/fonts/OFL.txt',
+        'src/assets/ui/title-zh.webp', 'src/assets/ui/goal-title-zh.webp',
+        'public/fonts/fredoka-latin.woff2', 'public/fonts/fredoka-latin-ext.woff2',
+        'public/fonts/rubik-latin.woff2', 'public/fonts/rubik-latin-ext.woff2',
+        'public/audio/champion-now.mp3', 'public/audio/game-over.mp3', 'public/audio/victory-lap.mp3',
+    ]
+    if commit == COMMIT:
+        resources += ['public/textures/mic-grille.png', 'public/textures/plunger-wood.png',
+                      'public/textures/poop-plush.png']
+    if len(files) != 4 * len(model_ids) + len(resources):
+        raise assets.AssetError('清单不完整，请核对模型、贴图、字体、艺术字与音乐。')
+    for source in resources:
+        target = LOCAL + '/'.join(source.split('/')[-2:]).lower().replace('-', '_')
+        if target not in files or files[target].source != source:
+            raise assets.AssetError(f'资源依赖不符，{target} 须来自 {source}。')
     for key in model_ids:
         original = f'{LOCAL}originals/{key}'
         model = f'{LOCAL}models/{key}'
@@ -104,7 +160,7 @@ def prepare(lock, groups, stage):
         if not target.endswith('.sculta'):
             continue
         source = stage / Path(target).name
-        source.write_text(adapt(sources[asset.source].read_text()))
+        source.write_text(adapt(source.stem, sources[asset.source].read_text()))
         subprocess.run([sys.executable, '-B', str(assets.ROOT / 'scripts/sculta.py'), 'build', str(source)],
                        cwd=assets.ROOT, check=True, timeout=30)
         sources[target] = source

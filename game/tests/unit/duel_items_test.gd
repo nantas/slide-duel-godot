@@ -1,6 +1,6 @@
 extends GdUnitTestSuite
 
-# 原型 65a772d 的实战姿态，依次取三个比例、四元数 xyzw、初始角速度 xyz。
+# 原型 3973f50 的实战姿态，依次取三个比例、四元数 xyzw、初始角速度 xyz。
 # 每分量乘 10000 后取整，用逗号连接全部 16 组后取 SHA-256。
 const RELEASES := {
 	"sponge": "4a0709ea685da86ad899e52867885ed39e18d498e60e169c7f2415a4b5776648",
@@ -11,12 +11,47 @@ const RELEASES := {
 	"rubber_ball": "382b42577738662434c4a232a1df6ff30d353853ab07692d3e3282419e9e5f73",
 	"paper_ball": "55a732a3e8f0d043273ba4475f074b9564058168c64c5c65325a8bad73d7e980",
 	"book": "8f7fe63e6c9a0627fd80f35d04467e8aa98f30e28e44e1c9e53eb813e9e63ce1",
+	"microphone": "88be2458b858259343e94e7454f7a3f5b8002be7f279c5dbd31ddacef56eda33",
+	"plunger": "1421133d4141422ac5daec6945e23d7a20277c679702d71c0f4de2a41b75ec89",
+	"penguin_tumbler": "aaeff5ab840c744167d1b329d65abc648cc5766158b4f738e945460db3db9ae0",
+	"piggy_bank": "5236a25367fd5bf88c1e57c62f298cc7e892f11ca069f88be5bedd3f15ee9582",
+	"poop_plush": "3f9befe7a96ee3b9e09693533bf554d93f6af83eec0c121d7149e56c47781103",
 }
 
 
-func test_all_releases_match_prototype() -> void:
+func test_only_the_current_eight_can_start_a_match() -> void:
+	var official := [
+		"sponge",
+		"stapler",
+		"balloon",
+		"mug",
+		"soap",
+		"rubber_ball",
+		"paper_ball",
+		"book",
+	]
+	assert_array(DuelItems.IDS).is_equal(RELEASES.keys())
+	assert_array(DuelItems.DISPLAY_IDS).is_equal(RELEASES.keys())
+	assert_array(DuelItems.SIMULATION_IDS).is_equal(RELEASES.keys())
+	assert_array(DuelItems.PLAYABLE_IDS).is_equal(official)
+	assert_array(DuelItems.PHYSICS_CONFIRMED_IDS).is_empty()
 	var pool := DuelItems.validated_fixture_ids()
 	assert_int(pool.size()).is_equal(8)
+	assert_array(pool.keys()).is_equal(official)
+	var simulation := DuelItems.simulation_fixture_ids()
+	for id: String in official:
+		assert_array(pool[id]).is_equal(simulation[id])
+	assert_bool(DuelPool.accepts_fixtures(pool)).is_true()
+	assert_bool(DuelPool.accepts_fixtures(simulation)).is_false()
+	var duel := DuelMatch.new(pool, 42)
+	assert_bool(duel.start_match()).is_true()
+	assert_array(duel.snapshot().player_remaining).is_equal(official.slice(0, 6))
+	assert_bool(DuelMatch.new(simulation, 42).start_match()).is_false()
+
+
+func test_all_releases_match_prototype() -> void:
+	var pool := DuelItems.simulation_fixture_ids()
+	assert_int(pool.size()).is_equal(13)
 	for id: String in RELEASES:
 		assert_int(pool[id].size()).is_equal(16)
 		var values := PackedStringArray()
@@ -50,7 +85,10 @@ func test_baseline_is_separate_and_foreign_or_unknown_releases_are_rejected() ->
 	assert_int(DuelItems.validated_fixture_ids()["book"].size()).is_equal(16)
 	for id: String in RELEASES:
 		var baseline := DuelItems.baseline_fixture(id)
+		assert_str(baseline.id).is_equal(id + "_baseline")
 		assert_float(baseline.s_ratio).is_equal(0.5)
+		assert_float(baseline.lateral_ratio).is_equal(0.0)
+		assert_float(baseline.lift_ratio).is_equal(0.0)
 		assert_vector(baseline.initial_angvel).is_equal(Vector3.ZERO)
 		assert_bool(baseline.quaternion == Quaternion.IDENTITY).is_true()
 		assert_object(DuelItems.gameplay_fixture(id, baseline.id)).is_null()
@@ -69,6 +107,11 @@ func test_units_origins_mass_centers_and_parts() -> void:
 		"rubber_ball": [Vector3.ONE * 163.2, Vector3.ZERO, 1],
 		"paper_ball": [Vector3(174.8, 165.6, 170.2), Vector3(6.9, -4.6, 4.6), 2],
 		"book": [Vector3(240, 48, 336), Vector3(0, -3.2, 0), 1],
+		"microphone": [Vector3(96, 310, 96), Vector3(2, 18, 1), 4],
+		"plunger": [Vector3(190, 420, 190), Vector3(0, -115, 0), 4],
+		"penguin_tumbler": [Vector3(220, 240, 185), Vector3(0, -78, 0), 5],
+		"piggy_bank": [Vector3(236, 196, 248), Vector3(0, -8, 4), 11],
+		"poop_plush": [Vector3(236, 215, 220), Vector3(-4, -8, 3), 8],
 	}
 	for id: String in reference:
 		var item := DuelItems.get_item(id)
@@ -84,6 +127,79 @@ func test_units_origins_mass_centers_and_parts() -> void:
 	assert_vector(DuelItems.get_item("paper_ball").colliders[1].rotation).is_equal(
 		Vector3(0.45, 0.55, 0.3)
 	)
+
+
+func test_compound_mass_preserves_total_and_local_rotation() -> void:
+	var weighted := {
+		"microphone": [0.32, "mic_metal", [1.8, 2.0, 1.6, 0.4]],
+		"plunger": [0.34, "rubber_cup", [4.5, 2.0, 1.5, 0.5]],
+		"penguin_tumbler": [0.38, "smooth_toy_plastic", [5.0, 5.0, 0.7, 0.3, 0.3]],
+		"piggy_bank": [
+			0.4,
+			"piggy_ceramic",
+			[5.0, 1.5, 1.5, 0.8, 0.2, 0.35, 0.35, 0.35, 0.35, 0.2, 0.2],
+		],
+		"poop_plush": [0.08, "plush_fabric", [2.0, 0.55, 0.55, 0.55, 0.55, 2.0, 1.0, 0.3]],
+	}
+	for id: String in RELEASES:
+		var item := DuelItems.get_item(id)
+		assert_bool(item.ccd).is_false()
+		if weighted.has(id):
+			assert_float(item.mass).is_equal(weighted[id][0])
+			assert_str(item.material).is_equal(weighted[id][1])
+		var kg := 0.0
+		for index: int in item.colliders.size():
+			var part := item.colliders[index]
+			var weight: float = weighted[id][2][index] if weighted.has(id) else 1.0
+			assert_float(part.mass_weight).is_equal(weight)
+			assert_float(item.collider_mass(part)).is_greater(0.0)
+			kg += item.collider_mass(part)
+		assert_float(kg).is_equal_approx(item.mass, 0.000001)
+	var penguin := DuelItems.get_item("penguin_tumbler")
+	assert_float(penguin.collider_mass(penguin.colliders[0])).is_equal_approx(
+		0.38 * 5 / 11.3,
+		0.000001,
+	)
+	assert_vector(penguin.colliders[3].rotation).is_equal(Vector3(0, 0, -0.25))
+	assert_vector(penguin.colliders[4].rotation).is_equal(Vector3(0, 0, 0.25))
+	var pig := DuelItems.get_item("piggy_bank")
+	var nose := pig.colliders[3]
+	assert_str(nose.shape).is_equal("cylinder")
+	assert_float(nose.bounds().end.z).is_equal_approx(0.122, 0.000001)
+	var tip := nose.local_transform() * Vector3(0, 0.024, 0)
+	assert_bool(tip.is_equal_approx(Vector3(0, -0.024, 0.122))).is_true()
+	var ear := pig.colliders[9]
+	var expected := Basis(Vector3.RIGHT, 0.3) * Basis(Vector3.BACK, 0.35)
+	assert_bool(ear.local_transform().basis.is_equal_approx(expected)).is_true()
+	assert_vector(pig.colliders[10].rotation).is_equal(Vector3(0.3, 0, -0.35))
+
+
+func test_texture_bindings_target_material_names_and_fail_if_missing() -> void:
+	var bindings := {
+		"sponge": ["sponge_pores", "", 0.14],
+		"microphone": ["mic_grille", "grille", 0.045],
+		"plunger": ["plunger_wood", "handle", 0.14],
+		"poop_plush": ["poop_plush", "plush_pink", 0.11],
+	}
+	for id: String in bindings:
+		var spec := DuelItems.get_item(id)
+		assert_str(spec.texture_path).is_equal(DuelItems.ROOT + "textures/%s.png" % bindings[id][0])
+		assert_str(spec.texture_material).is_equal(bindings[id][1])
+		assert_float(spec.tile_meters).is_equal(bindings[id][2])
+	var item := DuelItems.get_item("microphone")
+	item.model_path = "res://shared/models/prototype_block.glb"
+	item.texture_path = "res://assets/ui/duel_controls.svg"
+	assert_object(DuelItemModel.create(item)).is_null()
+	item.texture_material = "top_cap"
+	var model := auto_free(DuelItemModel.create(item)) as Node3D
+	for mesh: MeshInstance3D in DuelItemModel.meshes(model):
+		var mat := mesh.get_active_material(0) as StandardMaterial3D
+		if mat.resource_name == "top_cap":
+			assert_str(mat.albedo_texture.resource_path).is_equal(item.texture_path)
+			assert_bool(mat.uv1_triplanar).is_true()
+			assert_vector(mat.uv1_scale).is_equal(Vector3.ONE / 0.045)
+		else:
+			assert_object(mat.albedo_texture).is_null()
 
 
 func test_model_import_and_missing_references_use_the_same_loader() -> void:

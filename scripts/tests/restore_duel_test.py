@@ -1,5 +1,6 @@
 """用公开清单核对本地恢复边界。受限模型及其字节在 items 展示入口另行核对。"""
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -20,8 +21,15 @@ import restore_duel
 class RestoreDuelTest(unittest.TestCase):
     def test_sources_and_generated_models_are_local_only(self):
         lock, groups = restore_duel.read_inventory()
-        self.assertEqual(sum(len(entries) for entries in groups.values()), 27)
-        for key in 'sponge stapler balloon mug soap rubber_ball paper_ball book'.split():
+        self.assertEqual(lock.commit, '3973f50ede0c45dc0dcf444151996e0b8c0b59ae')
+        self.assertEqual(len(lock.files), 66)
+        self.assertEqual(sum(len(entries) for entries in groups.values()), 40)
+        for name in ('mic-grille', 'plunger-wood', 'poop-plush', 'sponge-pores'):
+            path = 'duel_local/textures/' + name.replace('-', '_') + '.png'
+            self.assertEqual(lock.files[path].source, f'public/textures/{name}.png')
+        keys = ('sponge stapler balloon mug soap rubber_ball paper_ball book '
+                'microphone plunger penguin_tumbler piggy_bank poop_plush')
+        for key in keys.split():
             generated = f'duel_local/models/{key}'
             original = f'duel_local/originals/{key}'
             self.assertEqual(lock.files[generated + '.glb'].source, generated + '.sculta')
@@ -32,6 +40,21 @@ class RestoreDuelTest(unittest.TestCase):
         result = subprocess.run(['git', 'check-ignore', '--no-index', '--stdin'], cwd=ROOT, text=True,
                                 input='\n'.join(paths + sidecars) + '\n', capture_output=True, check=True, timeout=10)
         self.assertEqual(set(result.stdout.splitlines()), set(paths))
+
+    def test_legacy_manifest_is_unchanged_and_still_accepted(self):
+        data = json.loads(restore_duel.MANIFEST.read_text())
+        data['commit'] = '9fdbc3038c9379163694734bdc62ceec24108315'
+        additions = ('microphone', 'plunger', 'penguin_tumbler', 'piggy_bank', 'poop_plush', 'mic_grille')
+        data['files'] = [row for row in data['files'] if not any(name in row['target'] for name in additions)]
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'legacy.json'
+            path.write_text(json.dumps(data, indent=2) + '\n')
+            with patch.object(restore_duel, 'MANIFEST', path):
+                lock, groups = restore_duel.read_inventory()
+            self.assertEqual(len(lock.files), 43)
+            self.assertEqual(sum(len(entries) for entries in groups.values()), 27)
+            self.assertEqual(hashlib.sha256(lock.raw).hexdigest(),
+                             'af5e72eb4a324ed4f3a32440ed89dde7e3762a3420034995b79286983d4f7be4')
 
     def test_incomplete_or_escaping_inventory_is_rejected(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -61,6 +84,13 @@ class RestoreDuelTest(unittest.TestCase):
             cases = [
                 ('repository', None),
                 ('repository', 'unknown'),
+                ('commit', '0' * 40),
+                ('sculta', '0.4.5'),
+                ('textures/mic_grille.png', 'public/textures/plunger-wood.png'),
+                ('textures/plunger_wood.png', 'duel_local/models/plunger.glb'),
+                ('textures/poop_plush.png', 'public/textures/sponge-pores.png'),
+                ('originals/penguin_tumbler.glb.raw', 'public/models/piggy_bank.glb'),
+                ('models/piggy_bank.sculta', 'duel_local/originals/mug.sculta.raw'),
                 ('originals/sponge.sculta.raw', 'assets/sculta/book.sculta'),
                 ('originals/sponge.glb.raw', 'public/models/book.glb'),
                 ('models/sponge.sculta', 'duel_local/originals/book.sculta.raw'),
@@ -69,10 +99,10 @@ class RestoreDuelTest(unittest.TestCase):
             ]
             for target, source in cases:
                 data = json.loads(restore_duel.MANIFEST.read_text())
-                if target == 'repository':
-                    data.pop('repository')
+                if target in ('repository', 'commit', 'sculta'):
+                    data.pop(target)
                     if source is not None:
-                        data['repository'] = source
+                        data[target] = source
                 else:
                     entry = next(row for row in data['files'] if row['target'] == 'duel_local/' + target)
                     entry['source'] = source
@@ -82,7 +112,8 @@ class RestoreDuelTest(unittest.TestCase):
                         result = subprocess.run([sys.executable, '-B', 'scripts/restore_duel.py', action],
                                                 cwd=root, env=env, capture_output=True, text=True, timeout=10)
                         self.assertEqual(result.returncode, 1)
-                        self.assertIn('来源仓库' if target == 'repository' else '模型依赖', result.stderr)
+                        errors = {'repository': '来源仓库', 'sculta': 'Sculta', 'commit': '提交 SHA', 'textures': '资源依赖'}
+                        self.assertIn(errors.get(target.split('/')[0], '模型依赖'), result.stderr)
                         self.assertEqual(list(manifest.parent.iterdir()), [manifest])
 
     def test_missing_original_is_diagnosed_even_if_a_model_is_present(self):

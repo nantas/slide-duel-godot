@@ -127,7 +127,8 @@ func show_item(
 	var pivot := Node3D.new()
 	_viewport.add_child(pivot)
 	pivot.add_child(model)
-	var depth := 70.0 * (_shadows.size() - 2)
+	# 对照页有多行，限制前后错层的深度，避免后排越过相机。
+	var depth := 70.0 * (mini(_shadows.size(), 5) - 2)
 	pivot.position = Vector3(point.x - size.x * 0.5, size.y * 0.5 - point.y, depth)
 	pivot.basis = Basis.from_euler(angles, EULER_ORDER_XYZ).scaled(Vector3.ONE * scale_px)
 	var box := DuelItemModel.bounds(model)
@@ -210,16 +211,13 @@ func _draw_colliders() -> void:
 		return
 	for part: DuelItems.Collider in _spec.colliders:
 		var half := part.half_extents
+		var frame := part.local_transform()
 		if part.shape == "cuboid":
 			var box := AABB(-half, half * 2)
-			var frame := Basis.from_euler(part.rotation, EULER_ORDER_XYZ)
 			for i: int in 8:
 				for axis: int in [1, 2, 4]:
 					if (i & axis) == 0:
-						_edge(
-							part.offset + frame * box.get_endpoint(i),
-							part.offset + frame * box.get_endpoint(i | axis),
-						)
+						_edge(frame * box.get_endpoint(i), frame * box.get_endpoint(i | axis))
 		else:
 			for axis: int in range(3 if part.shape == "ball" else 2):
 				var ring := PackedVector2Array()
@@ -233,14 +231,12 @@ func _draw_colliders() -> void:
 					else:
 						local.y = half.y * (axis * 2 - 1)
 						if axis == 0 and step % 8 == 0:
-							_edge(
-								local + part.offset,
-								local + part.offset + Vector3.UP * 2 * half.y,
-							)
-					ring.append(_project(local + part.offset))
+							_edge(frame * local, frame * (local + Vector3.UP * 2 * half.y))
+					ring.append(_project(frame * local))
 				_overlay.draw_polyline(ring, PALETTE.SKY, 1.6, true)
 	_overlay.draw_circle(_project(_spec.scoring_anchor), 7, PALETTE.INK)
 	_overlay.draw_circle(_project(_spec.scoring_anchor), 5, PALETTE.YELLOW)
+	_overlay.draw_circle(_project(_spec.center_of_mass), 4, PALETTE.INK)
 	_overlay.draw_circle(_project(_spec.center_of_mass), 3, PALETTE.UPSET)
 
 

@@ -1,6 +1,6 @@
 {
   "repository": "nantas/slide-duel",
-  "commit": "9fdbc3038c9379163694734bdc62ceec24108315",
+  "commit": "3973f50ede0c45dc0dcf444151996e0b8c0b59ae",
   "sculta": "0.4.6",
   "files": [
     {
@@ -162,6 +162,121 @@
       "source": "duel_local/models/book.sculta",
       "target": "duel_local/models/book.glb",
       "sha256": "0c7c305a10a480f1186e6fb70192de9334934debd5fe6cd0dd683444661905de"
+    },
+    {
+      "source": "assets/sculta/microphone.sculta",
+      "target": "duel_local/originals/microphone.sculta.raw",
+      "sha256": "39202cefc45222fa29d9e18ff3fd2f24fae85b1bdfba083e52c46b0150865e47"
+    },
+    {
+      "source": "public/models/microphone.glb",
+      "target": "duel_local/originals/microphone.glb.raw",
+      "sha256": "4ff07ed7c459428dd449702b5dcd1808e4cba8f4a3c66cdeb1ebdea279445b56"
+    },
+    {
+      "source": "duel_local/originals/microphone.sculta.raw",
+      "target": "duel_local/models/microphone.sculta",
+      "sha256": "5f08a5b5725afda5fa47104dcda9483cec20f4271777c499dd41fc779ae4b5c5"
+    },
+    {
+      "source": "duel_local/models/microphone.sculta",
+      "target": "duel_local/models/microphone.glb",
+      "sha256": "e947ce393e65a4ea6f43aa5423fe2046f3088efe97657815d6d30e73d36130d1"
+    },
+    {
+      "source": "assets/sculta/plunger.sculta",
+      "target": "duel_local/originals/plunger.sculta.raw",
+      "sha256": "0d7f103d34c207f830348bcc5b4bda52248550d410c89907334a36659e972d9a"
+    },
+    {
+      "source": "public/models/plunger.glb",
+      "target": "duel_local/originals/plunger.glb.raw",
+      "sha256": "4a06980bbe72a1927f1d58b3d11e0469eb876b843423d8aa6c9444bc23147fa8"
+    },
+    {
+      "source": "duel_local/originals/plunger.sculta.raw",
+      "target": "duel_local/models/plunger.sculta",
+      "sha256": "32d9c0c07b9d54edd8aaf10ceffc2b5ed27cb1a8a36ce5090108dc540c2be9f5"
+    },
+    {
+      "source": "duel_local/models/plunger.sculta",
+      "target": "duel_local/models/plunger.glb",
+      "sha256": "99613f7504f3ac43d209338d9ab92cbb33de2945f2dd6a3fc015958da1784bdc"
+    },
+    {
+      "source": "assets/sculta/penguin_tumbler.sculta",
+      "target": "duel_local/originals/penguin_tumbler.sculta.raw",
+      "sha256": "c50c295ead9b57297aa580ee696ae943049d9ff45d4b450fd22969fe7f82c617"
+    },
+    {
+      "source": "public/models/penguin_tumbler.glb",
+      "target": "duel_local/originals/penguin_tumbler.glb.raw",
+      "sha256": "7b3b23914fcea0e66798de63e8705a5fde9a8bf586515641e1f4c53b5617eb7f"
+    },
+    {
+      "source": "duel_local/originals/penguin_tumbler.sculta.raw",
+      "target": "duel_local/models/penguin_tumbler.sculta",
+      "sha256": "6ddbdcdb6f53190fba999ca2baca2a78f195ce6a677fbf8a36cd3f18f8a62250"
+    },
+    {
+      "source": "duel_local/models/penguin_tumbler.sculta",
+      "target": "duel_local/models/penguin_tumbler.glb",
+      "sha256": "f43b4c5a5d207e339a5ed2bb3a187d8a76e06d499161953675165ae23a1f892d"
+    },
+    {
+      "source": "assets/sculta/piggy_bank.sculta",
+      "target": "duel_local/originals/piggy_bank.sculta.raw",
+      "sha256": "e3b02b56efffb2d1f8269ed754fcfd1df7c3d0cb4de319df523d7c61cff0917d"
+    },
+    {
+      "source": "public/models/piggy_bank.glb",
+      "target": "duel_local/originals/piggy_bank.glb.raw",
+      "sha256": "839c2c60f83ca39019ed386afd778ecf53ead44e38987ff3f6487106efa939e2"
+    },
+    {
+      "source": "duel_local/originals/piggy_bank.sculta.raw",
+      "target": "duel_local/models/piggy_bank.sculta",
+      "sha256": "9a71c5629628939baa82818de06209e9497f3cbbb98048fd1cad012dd31437e9"
+    },
+    {
+      "source": "duel_local/models/piggy_bank.sculta",
+      "target": "duel_local/models/piggy_bank.glb",
+      "sha256": "40c02fdd32cd608441c969b4a4c98a41aa3910d05ccdb9c16a686f3e88200b9e"
+    },
+    {
+      "source": "assets/sculta/poop_plush.sculta",
+      "target": "duel_local/originals/poop_plush.sculta.raw",
+      "sha256": "c5a7eb0085ea35d9448cd1e9d651bd17a2d23bcdf8c498427f7c76d546c3fbdb"
+    },
+    {
+      "source": "public/models/poop_plush.glb",
+      "target": "duel_local/originals/poop_plush.glb.raw",
+      "sha256": "61a7430a21cabceedd46a186f39af67b828a1e1941abb43cfe2e9aa1a96045e2"
+    },
+    {
+      "source": "duel_local/originals/poop_plush.sculta.raw",
+      "target": "duel_local/models/poop_plush.sculta",
+      "sha256": "7d37a0ef8d7c88734201757d7e26bab32fefd5187b256396687b619adf920a73"
+    },
+    {
+      "source": "duel_local/models/poop_plush.sculta",
+      "target": "duel_local/models/poop_plush.glb",
+      "sha256": "90d13c6b41ce43d5a0232c8062cc60cf689172ec1a5b7eb963c2a518ba455166"
+    },
+    {
+      "source": "public/textures/mic-grille.png",
+      "target": "duel_local/textures/mic_grille.png",
+      "sha256": "df1efa1627ee5712e1bd60b861b89f267e6d44646e0a6ca7f062561c72c6f2fa"
+    },
+    {
+      "source": "public/textures/plunger-wood.png",
+      "target": "duel_local/textures/plunger_wood.png",
+      "sha256": "1f1ca09aa6989988029ac1b6c82660f0d396fcc8cd12db9fed29f4d294e0a121"
+    },
+    {
+      "source": "public/textures/poop-plush.png",
+      "target": "duel_local/textures/poop_plush.png",
+      "sha256": "f3051598032e0f259f0b2c7540ece60bedd7be405d805785ea7fa8561a18a963"
     },
     {
       "source": "public/textures/sponge-pores.png",

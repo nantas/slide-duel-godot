@@ -4,7 +4,7 @@
 
 ## 当前架构
 
-- 入口场景加载时设置 1280×720 设计视口，并按屏幕缩放配置窗口。[入口场景](../game/scenes/main.tscn) · [入口脚本](../game/scenes/main.gd)
+- [双轨回合与投放记录](duel-round.md)说明 360×640 竖屏入口的操作、Jolt 刚体装配、判停和复跑。[入口场景](../game/scenes/main.tscn) · [入口脚本](../game/scenes/main.gd)
 - gdUnit4 烟雾测试从项目设置读取入口场景，加载并实例化。[单测脚本](../game/tests/unit/main_test.gd)
 - [原型占位块](../game/shared/models/prototype_block.sculta)由 Sculta 编译为 glTF，Godot 导入为 `Node3D` 根节点和 `base`、`top_cap` 两个 `MeshInstance3D` 子节点。[单测脚本](../game/tests/unit/prototype_block_test.gd)、[资产规范](../specs/assets.md#原型-3d-占位模型sculta)
 - [对决物品与竖屏展示](duel-assets.md)说明八件模型的本地恢复、投放姿态接口和十个 HUD 画面的核对方法。
