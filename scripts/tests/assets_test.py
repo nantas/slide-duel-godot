@@ -37,18 +37,20 @@ class AssetsTest(unittest.TestCase):
 
         self.repo = self.directory / "asset repository"
         self.repo.mkdir()
-        self.git("init", "--quiet")
+        self.git_env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
         self.env = {
-            **os.environ, "GODOT_ASSETS_DIR": str(self.repo),
+            **self.git_env,
+            "GODOT_ASSETS_DIR": str(self.repo),
             "GODOT_BIN": str(self.directory / "fake godot"),
         }
+        self.git("init", "--quiet")
         godot = Path(self.env["GODOT_BIN"])
         godot.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n', encoding="utf-8")
         godot.chmod(0o755)
 
     def git(self, *args):
         return subprocess.run(
-            ["git", "-C", str(self.repo), *args], capture_output=True, check=True, text=True, timeout=10,
+            ["git", "-C", str(self.repo), *args], env=self.git_env, capture_output=True, check=True, text=True, timeout=10,
         ).stdout.strip()
 
     def delivery(self, version, entries):
@@ -112,7 +114,7 @@ class AssetsTest(unittest.TestCase):
         self.assertNotIn("--headless", self.just("import", success=False, asset_repo=False).stdout)
 
     def test_sync_and_checkout_ignore_development_git_environment(self):
-        subprocess.run(["git", "init", "--quiet", str(self.root)], check=True, timeout=10)
+        subprocess.run(["git", "init", "--quiet", str(self.root)], env=self.git_env, check=True, timeout=10)
         index = self.directory / "temporary development index"
         self.env.update(
             GIT_DIR=str(self.root / ".git"), GIT_WORK_TREE=str(self.root),

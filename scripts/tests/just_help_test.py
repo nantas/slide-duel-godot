@@ -27,7 +27,7 @@ class JustHelpTest(unittest.TestCase):
             ("help",), ("init",), ("import",), ("play",), ("fmt",),
             *(("check", name) for name in ("fmt", "lint", "unit", "unit-review", "affected", "assets", "punctuation", "scripts", "pre-commit", "sculta", "all")),
             *(("assets", name) for name in ("sync", "checkout", "verify", "import", "sculta")),
-            ("lab", "playtest"), ("lab", "compare"), ("lab", "window"),
+            ("lab", "playtest"), ("lab", "capture"), ("lab", "verify"), ("lab", "compare"), ("lab", "window"),
             *(("wt", name) for name in ("add", "list", "path", "remove", "test")),
         )
         for command in commands:
@@ -35,6 +35,7 @@ class JustHelpTest(unittest.TestCase):
                 expected = self.run_just("help", *command)
                 self.assertEqual(expected.returncode, 0, expected.stderr)
                 self.assertIn(f"Usage: just {' '.join(command)}", expected.stdout)
+                self.assertLessEqual(expected.stdout.count("[OPTIONS]"), 1)
                 for flag in ("-h", "--help"):
                     actual = self.run_just(*command, flag)
                     self.assertEqual(actual.returncode, 0, actual.stderr)
