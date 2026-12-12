@@ -1,0 +1,607 @@
+extends GdUnitTestSuite
+
+const PHASE := DuelMatch.Phase
+const SIZES := [Vector2(360, 640), Vector2(390, 844), Vector2(768, 844), Vector2(1280, 720)]
+
+
+func test_all_ten_stages_keep_touch_targets_separate_inside_safe_edges() -> void:
+	for size: Vector2 in SIZES:
+		var game := _game()
+		var hud := _hud(size)
+		var ball := hud.trackball_slot()
+		var drop := hud.drop_zone_slot()
+		_check_layout(hud, game, PHASE.MENU)
+		assert_bool(_node(hud, "Start").disabled).is_true()
+		hud.present(game.snapshot(), { }, true)
+		assert_bool(_node(hud, "Start").disabled).is_false()
+		game.start_match()
+		_check_layout(hud, game, PHASE.VS)
+		hud.advance_time(2.90)
+		_check_layout(hud, game, PHASE.VS)
+		hud.advance_time(0.40)
+		_check_layout(hud, game, PHASE.VS)
+		game.advance()
+		_check_layout(hud, game, PHASE.TABLETOP)
+		var tutorial := _node(hud, "Tutorial") as Control
+		if size.x >= 1200:
+			assert_float(tutorial.get_global_rect().end.x).is_less(size.x / 2 - 280)
+		_pick(game)
+		_check_layout(hud, game, PHASE.CONFIRM)
+		game.confirm()
+		_check_layout(hud, game, PHASE.CONFIRM)
+		assert_bool(_text(hud).contains("已确认")).is_true()
+		game.advance_tabletop(8)
+		_check_layout(hud, game, PHASE.REVEAL)
+		assert_bool(_text(hud).contains("胜率")).is_false()
+		game.advance()
+		_check_layout(hud, game, PHASE.PREPARE)
+		hud.set_countdown(2.7)
+		assert_str(_node(hud, "Countdown").text).is_equal("3 s")
+		assert_object(ball).is_same(hud.trackball_slot())
+		assert_object(drop).is_same(hud.drop_zone_slot())
+		game.release()
+		_check_layout(hud, game, PHASE.RACING)
+		game.settle(33.24, 27.31, true)
+		_check_layout(hud, game, PHASE.ROUND_RESULT)
+		assert_bool(_text(hud).contains("1.8u")).is_true()
+		assert_bool(_text(hud).contains("撞板反弹")).is_true()
+		assert_bool(_text(hud).contains("爆冷")).is_false()
+		for i: int in 4:
+			game.advance()
+			_check_layout(hud, game, PHASE.TABLETOP)
+			var used := _node(hud, "Used") as ScrollContainer
+			assert_int(used.get_child(0).get_child_count()).is_equal(i + 1)
+			if size.x >= 1200:
+				assert_float(used.position.x).is_greater(size.x / 2 + 280)
+			_race(game)
+			if i < 3:
+				game.settle(24 if i == 1 else 12, 20)
+			else:
+				game.settle(30.72, 30.11)
+		_check_layout(hud, game, PHASE.SAME_CELL)
+		assert_str(_node(hud, "Advance").text).is_equal("对手 30.11u    玩家 30.72u")
+		assert_bool(_text(hud).contains("3 : 2")).is_true()
+		assert_bool(_text(hud).contains("距板")).is_false()
+		game.advance()
+		_check_layout(hud, game, PHASE.MATCH_RESULT)
+		assert_int(_node(hud, "History").get_child(0).get_child_count()).is_equal(5)
+		assert_bool(_text(hud).contains("同格")).is_true()
+		assert_bool(_text(hud).contains("撞板")).is_true()
+		assert_bool(_text(hud).contains("爆冷")).is_false()
+
+
+func test_vs_roll_reveals_name_and_goal_together_then_sends_each_cue_once() -> void:
+	var game := _game()
+	game.start_match()
+	for replay: bool in [false, true]:
+		var hud := _hud()
+		hud.reduced_motion = replay
+		var events: Array[String] = []
+		hud.vs_cue.connect(
+			func(cue: String) -> void:
+				events.append(cue),
+		)
+		hud.action.connect(
+			func(key: String) -> void:
+				events.append(key),
+		)
+		hud.present(game.snapshot())
+		assert_int(_node(hud, "Reel").get_child_count()).is_equal(3 if replay else 14)
+		hud.advance_time(1.19 if replay else 2.19)
+		assert_bool(_node(hud, "Opponent").visible).is_false()
+		assert_bool(_node(hud, "Goal").visible).is_false()
+		hud.advance_time(0.02)
+		assert_bool(_node(hud, "Opponent").visible).is_true()
+		assert_bool(_node(hud, "Goal").visible).is_true()
+		assert_array(events).is_equal(["goal_line", "vs_roll"])
+		hud.present(game.snapshot())
+		hud.advance_time(2.78 if replay else 5.78)
+		assert_array(events).is_equal(["goal_line", "vs_roll", "vs_slam"])
+		hud.advance_time(0.02)
+		hud.advance_time(5.0)
+		assert_array(events).is_equal(["goal_line", "vs_roll", "vs_slam", "advance"])
+		for round_index: int in 3:
+			game.advance()
+			_race(game)
+			game.settle(31, 25)
+		assert_bool(game.rematch()).is_true()
+
+
+func test_exact_sixty_hz_cutoffs_and_button_signals() -> void:
+	var hud := _hud()
+	var game := _game()
+	var events: Array = []
+	hud.action.connect(
+		func(key: String) -> void:
+			events.append(key),
+	)
+	hud.ui_tapped.connect(
+		func() -> void:
+			events.append("tap"),
+	)
+	hud.mute_toggled.connect(
+		func(enabled: bool) -> void:
+			events.append(enabled),
+	)
+	hud.vs_cue.connect(
+		func(key: String) -> void:
+			events.append(key),
+	)
+	hud.tutorial_advanced.connect(
+		func(manual: bool, index: int) -> void:
+			events.append([manual, index]),
+	)
+	hud.present(game.snapshot(), { }, true)
+	_node(hud, "Mute").pressed.emit()
+	_node(hud, "Start").pressed.emit()
+	assert_array(events).is_equal(["tap", true, "tap", "start"])
+	events.clear()
+	game.start_match()
+	hud.present(game.snapshot())
+	for step: int in 480:
+		hud.advance_time(DuelRace.STEP)
+		if step == 131:
+			assert_bool(_node(hud, "Goal").visible).is_true()
+			assert_array(events).is_equal(["goal_line", "vs_roll"])
+		if step == 170:
+			assert_array(events).is_equal(["goal_line", "vs_roll", "vs_slam"])
+		if step == 478:
+			assert_int(events.size()).is_equal(3)
+	assert_array(events).is_equal(["goal_line", "vs_roll", "vs_slam", "advance"])
+	events.clear()
+	game.advance()
+	hud.present(game.snapshot())
+	for step: int in 660:
+		hud.advance_time(DuelRace.STEP)
+	assert_array(events).is_equal([[false, 0]])
+	_race(game)
+	game.settle(31, 27)
+	hud.present(game.snapshot())
+	_node(hud, "Advance").pressed.emit()
+	hud.advance_time(2.5)
+	assert_array(events).is_equal([[false, 0], "tap", "advance"])
+
+
+func test_auto_advance_routes_exact_tie_then_same_cell_including_decider() -> void:
+	var hud := _hud()
+	var game := _tabletop()
+	hud.action.connect(
+		func(key: String) -> void:
+			assert_str(key).is_equal("advance")
+			assert_bool(game.advance()).is_true(),
+	)
+	var initial := game.snapshot()
+	for i: int in 4:
+		_pick(game)
+		game.confirm()
+		game.advance_tabletop(8)
+		hud.present(game.snapshot())
+		hud.advance_time(1.09)
+		assert_int(game.snapshot().phase).is_equal(PHASE.REVEAL)
+		hud.advance_time(0.02)
+		assert_bool(game.release()).is_true()
+		if i == 0:
+			game.settle(31.23, 31.23)
+		elif i == 1:
+			game.settle(31.23, 30)
+		else:
+			game.settle(31.23, 31.22)
+		hud.present(game.snapshot())
+		if i == 0:
+			assert_str(_node(hud, "Verdict").text).is_equal("平局，重新投放")
+			assert_bool(_text(hud).contains("3.8u")).is_true()
+		hud.advance_time(2.49 if i <= 1 else 3.19)
+		var expected := PHASE.ROUND_RESULT if i <= 1 else PHASE.SAME_CELL
+		assert_int(game.snapshot().phase).is_equal(expected)
+		hud.advance_time(0.02)
+		assert_int(game.snapshot().phase).is_equal(PHASE.MATCH_RESULT if i == 3 else PHASE.TABLETOP)
+		if i == 0:
+			assert_int(game.snapshot().round_number).is_equal(1)
+			assert_array(game.snapshot().history).is_empty()
+			assert_array(game.snapshot().player_remaining).is_equal(initial.player_remaining)
+
+
+func test_four_nonblocking_tips_distinguish_manual_from_timed_and_never_return() -> void:
+	var game := _tabletop()
+	var hud := _hud()
+	var events: Array = []
+	hud.tutorial_advanced.connect(
+		func(manual: bool, step: int) -> void:
+			events.append([manual, step]),
+	)
+	hud.ui_tapped.connect(
+		func() -> void:
+			events.append("tap"),
+	)
+	hud.present(game.snapshot())
+	assert_int(_node(hud, "Tutorial").mouse_filter).is_equal(Control.MOUSE_FILTER_IGNORE)
+	hud.advance_time(10.99)
+	assert_array(events).is_empty()
+	hud.advance_time(0.01)
+	assert_array(events).is_equal([[false, 0]])
+	_node(hud, "Next").pressed.emit()
+	assert_array(events).is_equal([[false, 0], "tap", [true, 1]])
+	hud.advance_time(11)
+	assert_str(_node(hud, "Next").text).is_equal("知道了")
+	hud.advance_time(11)
+	assert_array(events).is_equal([[false, 0], "tap", [true, 1], [false, 2], [false, 3]])
+	assert_bool(_node(hud, "Tutorial").visible).is_false()
+	var early := _hud()
+	early.present(game.snapshot())
+	_pick(game)
+	early.present(game.snapshot(), game.player_selection())
+	game.cancel_confirmation()
+	early.present(game.snapshot(), game.player_selection())
+	assert_object(early.find_child("Tutorial", true, false)).is_null()
+
+
+func test_valid_table_is_required_for_reveal_and_upset() -> void:
+	var game := _tabletop()
+	_pick(game)
+	game.confirm()
+	game.advance_tabletop(8)
+	if game.snapshot().revealed.player == game.snapshot().revealed.ai:
+		game = _tabletop()
+		assert_bool(game.pick_up(game.snapshot().player_remaining[1])).is_true()
+		assert_bool(game.drag(true) and game.drop() and game.confirm()).is_true()
+		game.advance_tabletop(8)
+	var view := game.snapshot()
+	var key: String = view.revealed.player + "__" + view.revealed.ai
+	var absent := _hud()
+	var corrupt := _hud()
+	var verified := _hud()
+	corrupt.winrate_table[key] = NAN
+	verified.winrate_table[key] = 0.30
+	assert_str(view.revealed.player).is_not_equal(view.revealed.ai)
+	for hud: DuelStageHud in [absent, corrupt, verified]:
+		hud.present(view)
+		assert_bool(_text(hud).contains("胜率")).is_equal(hud == verified)
+	game.advance()
+	game.release()
+	game.settle(30, 20)
+	for hud: DuelStageHud in [absent, corrupt, verified]:
+		hud.present(game.snapshot())
+		assert_bool(_text(hud).contains("爆冷")).is_equal(hud == verified)
+
+
+func test_only_changed_portrait_pulses_and_reduced_motion_skips_scaling() -> void:
+	for reduced: bool in [false, true]:
+		var game := _tabletop()
+		var hud := _hud()
+		hud.reduced_motion = reduced
+		hud.present(game.snapshot())
+		hud.advance_time(0.1)
+		assert_vector(_face(hud, 0).scale).is_equal(Vector2.ONE)
+		assert_vector(_face(hud, 1).scale).is_equal(Vector2.ONE)
+		game.advance_tabletop(8)
+		hud.present(game.snapshot())
+		hud.advance_time(0.1)
+		assert_vector(_face(hud, 0).scale).is_equal(Vector2.ONE)
+		assert_vector(_face(hud, 1).scale).is_equal(Vector2.ONE * (1.0 if reduced else 1.25))
+		hud.present(game.snapshot())
+		hud.advance_time(0.18)
+		assert_vector(_face(hud, 1).scale).is_equal(Vector2.ONE)
+
+
+func test_integer_scale_uses_even_low_height_and_native_overlay() -> void:
+	var pixels := _pixels(Vector2(1280, 720))
+	assert_vector(pixels.views[0].size).is_equal(Vector2i(640, 360))
+	assert_int(pixels.pixel_scale).is_equal(2)
+	assert_int(pixels.views[0].msaa_3d).is_equal(Viewport.MSAA_DISABLED)
+	assert_int(pixels.views[0].screen_space_aa).is_equal(Viewport.SCREEN_SPACE_AA_DISABLED)
+	assert_bool(pixels.views[0].use_taa).is_false()
+	assert_object(pixels.views[0].world_3d).is_same(pixels.views[1].world_3d)
+	pixels.size = Vector2(391, 845)
+	pixels.configure(true, 1.6)
+	assert_int(pixels.pixel_scale).is_equal(3)
+	assert_vector(pixels.views[0].size).is_equal(Vector2i(131, 141))
+	assert_vector(pixels.views[1].size).is_equal(Vector2i(131, 141))
+	assert_vector(pixels.camera_point(Vector2(30, 453))).is_equal(Vector2(10, 10))
+	var screens := pixels.find_children("*", "TextureRect", false, false)
+	assert_int(screens.size()).is_equal(2)
+	for screen: TextureRect in screens:
+		assert_int(screen.texture_filter).is_equal(CanvasItem.TEXTURE_FILTER_NEAREST)
+		assert_vector(screen.size).is_equal(Vector2(393, 423))
+	assert_float(screens[0].position.y).is_equal(423.0)
+	assert_float(screens[1].position.y).is_equal(0.0)
+	pixels.configure(false, 0.2)
+	assert_vector(pixels.views[0].size).is_equal(Vector2i(391, 846))
+	assert_bool(screens[1].visible).is_false()
+	var shader := DuelVisuals.toon_material(Color.WHITE)
+	assert_int(shader.shader.get_shader_uniform_list().size()).is_equal(4)
+	assert_vector(shader.get_shader_parameter("bands")).is_equal(Vector4(72, 150, 214, 255))
+
+
+func test_menu_hard_cuts_and_continuous_time_reset_on_exit() -> void:
+	var pixels := _pixels(Vector2(360, 640))
+	var rig := auto_free(DuelCameraRig.new()) as DuelCameraRig
+	var game := _game()
+	rig.update(pixels, game.snapshot(), 0)
+	rig.update(pixels, game.snapshot(), 14.9)
+	assert_float(rig.menu_clock).is_equal(14.9)
+	game.start_match()
+	rig.update(pixels, game.snapshot(), 0.05)
+	assert_float(rig.menu_clock).is_zero()
+	assert_float(DuelCameraRig.menu_shot(0).azimuth).is_equal(-28.0)
+	assert_float(DuelCameraRig.menu_shot(2.999).azimuth).is_greater(28.9)
+	assert_float(DuelCameraRig.menu_shot(3).target.z).is_equal(3.5)
+	assert_float(DuelCameraRig.menu_shot(5.999).target.z).is_greater(7.49)
+	for i: int in 3:
+		assert_str(DuelCameraRig.menu_shot(i + 6).solo).is_equal(
+			["mug", "stapler", "rubber_ball"][i]
+		)
+	for time: float in [9.0, 11.999, 12.0, 13.499, 13.5, 14.99]:
+		var shot := DuelCameraRig.menu_shot(time)
+		assert_float(shot.playback).is_equal_approx(time - 8.2, 0.0001)
+	assert_dict(DuelCameraRig.menu_shot(15)).is_equal(DuelCameraRig.menu_shot(0))
+
+
+func test_camera_turnaround_near_corners_and_opponent_cull() -> void:
+	var start := DuelCameraRig.turnaround(0)
+	assert_vector(start.target).is_equal(Vector3(-1.18, 0.78, -2.38))
+	assert_float(start.azimuth).is_equal(-90.0)
+	assert_float(start.pitch).is_equal(60.0)
+	var mid := DuelCameraRig.turnaround(0.475)
+	assert_float(mid.azimuth).is_equal_approx(0, 0.0001)
+	assert_float(mid.pitch).is_equal_approx(80, 0.0001)
+	assert_bool(mid.hide_opponent).is_false()
+	assert_bool(DuelCameraRig.turnaround(0.7).hide_opponent).is_true()
+	var end := DuelCameraRig.turnaround(0.95)
+	assert_float(end.azimuth).is_equal(90.0)
+	assert_float(end.pitch).is_equal_approx(44, 0.0001)
+	for size: Vector2 in SIZES:
+		var pixels := _pixels(size)
+		var rig := auto_free(DuelCameraRig.new()) as DuelCameraRig
+		rig.table_center = DuelArena.TABLE
+		var game := _tabletop()
+		rig.update(pixels, game.snapshot(), 0)
+		var camera := pixels.cameras[0]
+		var table_pose := camera.transform
+		for x: float in [-0.99, 0.99]:
+			for z: float in [-0.905, 0.905]:
+				var corner := DuelArena.TABLE + Vector3(x, 0, z)
+				assert_bool(camera.is_position_in_frustum(corner)).is_true()
+		_pick(game)
+		rig.update(pixels, game.snapshot(), 0)
+		assert_bool(camera.transform.is_equal_approx(table_pose)).is_true()
+		game.confirm()
+		game.advance_tabletop(8)
+		rig.update(pixels, game.snapshot(), 0)
+		assert_bool(camera.transform.is_equal_approx(table_pose)).is_true()
+		rig.update(pixels, game.snapshot(), 0.95)
+		assert_bool(camera.get_cull_mask_value(3)).is_false()
+		assert_bool(camera.get_cull_mask_value(2)).is_true()
+		var pose := camera.transform
+		game.advance()
+		rig.update(pixels, game.snapshot(), 0)
+		assert_bool(camera.transform.is_equal_approx(pose)).is_true()
+		var race := auto_free(DuelRace.new()) as DuelRace
+		add_child(race)
+		assert_bool(race.prepare(723, 1, game.placement())).is_true()
+		var lanes := [race.telemetry(0), race.telemetry(1)]
+		rig.update(pixels, game.snapshot(), 8.0, lanes)
+		var release_pose := camera.transform
+		game.release()
+		rig.update(pixels, game.snapshot(), 0, lanes)
+		assert_bool(camera.transform.is_equal_approx(release_pose)).is_true()
+		for lane: Dictionary in lanes:
+			assert_bool(camera.is_position_in_frustum(lane.transform.origin)).is_true()
+
+
+func test_race_and_split_project_real_lane_telemetry_with_right_stop_aligned() -> void:
+	var game := _tabletop()
+	_pick(game)
+	game.confirm()
+	game.advance_tabletop(8)
+	var race := auto_free(DuelRace.new()) as DuelRace
+	add_child(race)
+	assert_bool(race.prepare(723, 1, game.placement())).is_true()
+	game.advance()
+	game.release()
+	var lanes := [race.telemetry(0), race.telemetry(1)]
+	var hud := _hud()
+	hud.present(game.snapshot())
+	hud.update_race(lanes[0], lanes[1])
+	assert_str(_node(hud, "Lane0").text).is_equal("%.1fu" % (35.0 - lanes[0].s))
+	assert_str(_node(hud, "Lane1").text).is_equal("%.1fu" % (35.0 - lanes[1].s))
+	var rig := auto_free(DuelCameraRig.new()) as DuelCameraRig
+	var pixels := _pixels(Vector2(360, 640))
+	rig.update(pixels, game.snapshot(), 0, lanes)
+	rig.update(pixels, game.snapshot(), 0.60, lanes)
+	var follow := DuelCameraRig.follow(lanes, 0.60)
+	assert_float(follow.pitch).is_equal(62.0)
+	assert_float(pixels.cameras[0].fov).is_equal(38.0)
+	var camera := pixels.cameras[0]
+	var player: Vector3 = lanes[0].transform.origin
+	var ai: Vector3 = lanes[1].transform.origin
+	assert_bool(camera.is_position_in_frustum(player)).is_true()
+	assert_bool(camera.is_position_in_frustum(ai)).is_true()
+	assert_float(camera.unproject_position(player).y).is_greater(camera.unproject_position(ai).y)
+	var result := DuelCameraRig.follow(lanes, 0.5, DuelMatch.Side.AI, true)
+	assert_float(result.width).is_equal_approx(follow.width * 0.92, 0.0001)
+	assert_bool(result.target.distance_to(ai) < follow.target.distance_to(ai)).is_true()
+	assert_bool(game.settle(30.2, 30.5)).is_true()
+	# 使用真实遥测结构，沿正式赛道转到本次判定的格内锚点。
+	for i: int in 2:
+		var lane: Dictionary = lanes[i]
+		lane.transform.origin = Vector3(
+			DuelTrack.CENTERS[i],
+			-DuelTrack.DROP,
+			[30.2, 30.5][i] * 0.25,
+		)
+	for size: Vector2 in SIZES:
+		pixels.size = size
+		rig.update(pixels, game.snapshot(), 0, lanes)
+		assert_bool(pixels.split).is_true()
+		assert_float(pixels.cameras[0].size).is_equal(pixels.cameras[1].size)
+		var stop_x := PackedFloat32Array()
+		for i: int in 2:
+			var split := pixels.cameras[i]
+			assert_int(split.projection).is_equal(Camera3D.PROJECTION_ORTHOGONAL)
+			var point: Vector3 = lanes[i].transform.origin
+			assert_bool(split.is_position_in_frustum(point)).is_true()
+			var item := split.unproject_position(point)
+			point.z = 8.75
+			var stop := split.unproject_position(point)
+			assert_float(stop.x).is_greater(item.x)
+			assert_float(stop.x).is_less(pixels.views[i].size.x)
+			stop_x.append(stop.x)
+		assert_float(stop_x[0]).is_equal_approx(stop_x[1], 0.001)
+	assert_int(pixels.find_children("*", "Line2D", true, false).size()).is_equal(2)
+	assert_int(pixels.find_children("*", "Polygon2D", true, false).size()).is_equal(2)
+	assert_int(race.state).is_equal(DuelRace.State.READY)
+
+
+func test_montage_records_in_isolated_world_and_reuses_immutable_frames() -> void:
+	var menu := auto_free(DuelMenuMontage.new()) as DuelMenuMontage
+	add_child(menu)
+	var visible := 0
+	for child: Node in menu.get_children():
+		if child is Node3D and child.visible:
+			visible += 1
+	assert_int(visible).is_equal(13)
+	var recorders := menu.find_children("*", "SubViewport", false, false)
+	assert_int(recorders.size()).is_equal(2)
+	for recorder: SubViewport in recorders:
+		assert_object(recorder.find_world_3d()).is_not_same(menu.get_world_3d())
+	var isolated := auto_free(SubViewport.new()) as SubViewport
+	isolated.own_world_3d = true
+	add_child(isolated)
+	var reference := auto_free(DuelRace.new()) as DuelRace
+	isolated.add_child(reference)
+	var book := DuelItems.gameplay_fixture("book", "book_gp_3")
+	assert_bool(reference.prepare_pair(0, 1, "book", book, "mug", "mug_gp_1")).is_true()
+	assert_bool(reference.release()).is_true()
+	var initial := menu.seek(6)
+	assert_int(initial.size()).is_equal(1)
+	var expected: Array[Vector3] = []
+	for step: int in 68:
+		await get_tree().physics_frame
+		if reference.steps == 48:
+			var lanes := [reference.telemetry(0), reference.telemetry(1)]
+			var center: Vector3 = (lanes[0].transform.origin + lanes[1].transform.origin) * 0.5
+			var speed: Vector3 = (lanes[0].velocity + lanes[1].velocity) * 0.5
+			var target: Vector3 = DuelCameraRig.follow(lanes, 0.6).target
+			assert_bool(target.is_equal_approx(center + speed * 0.075)).is_true()
+			for lane: Dictionary in lanes:
+				expected.append(lane.transform.origin)
+	var moved := menu.seek(6.5)
+	assert_float(initial[0].distance_to(moved[0])).is_greater(0.1)
+	assert_array(menu.seek(6.5)).is_equal(moved)
+	assert_int(menu.seek(7.5).size()).is_equal(1)
+	assert_int(menu.seek(8.5).size()).is_equal(1)
+	var replay := menu.seek(9.0)
+	assert_int(replay.size()).is_equal(2)
+	assert_int(expected.size()).is_equal(2)
+	for lane: int in 2:
+		var info := "lane %d: %s != %s" % [lane, replay[lane], expected[lane]]
+		var aligned := replay[lane].is_equal_approx(expected[lane])
+		assert_bool(aligned).override_failure_message(info).is_true()
+	assert_array(menu.seek(21.5)).is_equal(moved)
+
+
+func _pixels(size: Vector2) -> DuelPixelViewport:
+	var pixels := auto_free(DuelPixelViewport.new()) as DuelPixelViewport
+	pixels.size = size
+	add_child(pixels)
+	return pixels
+
+
+func _face(hud: DuelStageHud, lane: int) -> Control:
+	var layer := _node(hud, "Mute").get_parent()
+	var faces: Array[Control] = []
+	for child: Control in layer.get_children():
+		if child.size == Vector2(64, 64) and child.get_child_count() == 1:
+			faces.append(child.get_child(0))
+	return faces[lane]
+
+
+func _check_layout(hud: DuelStageHud, game: DuelMatch, phase: int) -> void:
+	var view := game.snapshot()
+	assert_int(view.phase).is_equal(phase)
+	hud.present(view, game.player_selection())
+	var targets: Array[Rect2] = []
+	var margin := 8 if hud.size.x < 375 else 16
+	var safe := Rect2(margin, 12, hud.size.x - margin * 2, hud.size.y - 28)
+	var show_ball := phase in [PHASE.TABLETOP, PHASE.PREPARE]
+	assert_bool(hud.trackball_slot().visible).is_equal(show_ball)
+	assert_bool(hud.drop_zone_slot().visible).is_equal(phase == PHASE.TABLETOP)
+	if show_ball:
+		targets.append(hud.trackball_slot().get_global_rect())
+		assert_bool(safe.encloses(targets[0])).is_true()
+	var mute := false
+	for button: Button in hud.find_children("*", "Button", true, false):
+		if not button.is_visible_in_tree():
+			continue
+		var rect := button.get_global_rect()
+		var failure := "%s 越界 %s" % [button.name, rect]
+		assert_bool(safe.encloses(rect)).override_failure_message(failure).is_true()
+		assert_bool(rect.size.x >= 44 and rect.size.y >= 44).is_true()
+		for other: Rect2 in targets:
+			assert_bool(rect.intersects(other)).is_false()
+		targets.append(rect)
+		if button.name == "Mute":
+			mute = true
+			assert_vector(rect.size).is_equal(Vector2(44, 44))
+			assert_float(rect.position.x).is_equal(
+				safe.end.x - 44 if phase == PHASE.MENU else safe.position.x
+			)
+	assert_bool(mute).is_equal(phase not in [PHASE.VS, PHASE.MATCH_RESULT])
+	for label: Label in hud.find_children("*", "Label", true, false):
+		if not label.is_visible_in_tree() or label.text.is_empty():
+			continue
+		var font := label.get_theme_font("font")
+		var px := label.get_theme_font_size("font_size")
+		var ink := font.get_multiline_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, px)
+		var info := "%s %s 阶段 %d，文字 %s 超出 %s" % [hud.size, label.text, phase, ink, label.size]
+		assert_bool(ink.x <= label.size.x).override_failure_message(info).is_true()
+		if label.get_parent().get_parent() is BoxContainer:
+			continue
+		var left := 0.0 if label.horizontal_alignment == HORIZONTAL_ALIGNMENT_LEFT else 0.5
+		var offset := (label.size - ink) * Vector2(left, 0.5)
+		var bounds := label.get_global_transform() * Rect2(offset, ink)
+		assert_bool(safe.encloses(bounds)).override_failure_message(info).is_true()
+		for other: Rect2 in targets:
+			var hit := "%s %s 与 %s 重叠" % [label.text, bounds, other]
+			assert_bool(bounds.intersects(other)).override_failure_message(hit).is_false()
+		targets.append(bounds)
+
+
+func _hud(size: Vector2 = Vector2(360, 640)) -> DuelStageHud:
+	var hud := auto_free(DuelStageHud.new()) as DuelStageHud
+	hud.size = size
+	add_child(hud)
+	return hud
+
+
+func _game() -> DuelMatch:
+	return DuelMatch.new(DuelItems.validated_fixture_ids(), 723)
+
+
+func _tabletop() -> DuelMatch:
+	var game := _game()
+	assert_bool(game.start_match() and game.advance()).is_true()
+	return game
+
+
+func _pick(game: DuelMatch) -> void:
+	assert_bool(game.pick_up(game.snapshot().player_remaining[0])).is_true()
+	assert_bool(game.drag(true) and game.drop()).is_true()
+
+
+func _race(game: DuelMatch) -> void:
+	_pick(game)
+	assert_bool(game.confirm() and game.advance_tabletop(8)).is_true()
+	assert_bool(game.advance() and game.release()).is_true()
+
+
+func _node(root: Node, key: String) -> Node:
+	return root.find_child(key, true, false)
+
+
+func _text(root: Node) -> String:
+	var values := PackedStringArray()
+	for label: Label in root.find_children("*", "Label", true, false):
+		if label.is_visible_in_tree():
+			values.append(label.text)
+	return " ".join(values)
