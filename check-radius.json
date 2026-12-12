@@ -47,7 +47,8 @@
       "!game/reports/**",
       "game/",
       "just/check/mod.just",
-      "scripts/run-gdunit.sh"
+      "scripts/run-gdunit.sh",
+      "scripts/run-godot.sh"
     ]
   },
   {
@@ -77,6 +78,7 @@
       "scripts/comparison_labels/",
       "scripts/punctuation_exceptions.json",
       "scripts/run-gdunit.sh",
+      "scripts/run-godot.sh",
       "specs/writing/punctuation.md"
     ]
   }

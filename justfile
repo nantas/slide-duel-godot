@@ -30,14 +30,14 @@ init ARG="":
 
 # 建立 Godot 资源和脚本类缓存。
 import ARG="":
-    @case "${1:-}" in -h|--help) exec just help import ;; '') exec "${GODOT_BIN:-godot}" --headless --path game --import ;; *) echo 'Usage: just import' >&2; exit 2 ;; esac
+    @case "${1:-}" in -h|--help) exec just help import ;; '') exec bash scripts/run-godot.sh --headless --path game --import ;; *) echo 'Usage: just import' >&2; exit 2 ;; esac
 
 # 启动项目。可把 Godot 参数放在命令末尾。
 [metadata("usage", "[ARGV]...")]
 [metadata("argument", "[ARGV]...", "转发给 Godot 的参数。")]
 play *ARGS:
     @case "$#:${1:-}" in 1:-h|1:--help) exec just help play ;; esac; \
-      exec "${GODOT_BIN:-godot}" --path game "$@"
+      exec bash scripts/run-godot.sh --path game "$@"
 
 # 格式化项目 GDScript。
 fmt ARG="":
