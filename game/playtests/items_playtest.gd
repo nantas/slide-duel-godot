@@ -134,8 +134,14 @@ func _automate() -> void:
 		if not await _record_frame():
 			get_tree().quit(1)
 			return
-		if index >= 10 and index < SHEET.SOUNDBOARD:
+		if index >= SHEET.FIRST_ITEM and index < SHEET.SOUNDBOARD:
 			_sheet.toggle_structure()
+			if not await _record_frame():
+				get_tree().quit(1)
+				return
+			# 从基准裸放切到第 4 个实战姿态，检查旋转后的碰撞轮廓与质心。
+			for step: int in 5:
+				_sheet.advance_pose()
 			if not await _record_frame():
 				get_tree().quit(1)
 				return

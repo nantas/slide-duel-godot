@@ -3,7 +3,6 @@ extends RefCounted
 
 const SIZE_TOLERANCE := 0.004
 const CENTER_TOLERANCE := 0.006
-const TILE_METERS := 0.14
 
 
 static func missing_reference(item: DuelItems.Item) -> String:
@@ -32,7 +31,14 @@ static func create(item: DuelItems.Item) -> Node3D:
 		if texture == null:
 			root.free()
 			return null
-	for mesh: MeshInstance3D in meshes(root):
+	var parts := meshes(root)
+	if (
+		not item.texture_material.is_empty()
+		and (texture == null or not _has_material(parts, item.texture_material))
+	):
+		root.free()
+		return null
+	for mesh: MeshInstance3D in parts:
 		for surface: int in mesh.mesh.get_surface_count():
 			var source := mesh.mesh.surface_get_material(surface) as StandardMaterial3D
 			if source == null:
@@ -41,13 +47,19 @@ static func create(item: DuelItems.Item) -> Node3D:
 			var material := source.duplicate() as StandardMaterial3D
 			material.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT
 			material.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-			if texture != null:
+			if (
+				texture != null
+				and (
+					item.texture_material.is_empty()
+					or source.resource_name == item.texture_material
+				)
+			):
 				material.albedo_texture = texture
 				material.albedo_color = Color.WHITE
 				material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 				material.uv1_triplanar = true
 				material.uv1_triplanar_sharpness = 64.0
-				material.uv1_scale = Vector3.ONE / TILE_METERS
+				material.uv1_scale = Vector3.ONE / item.tile_meters
 			mesh.set_surface_override_material(surface, material)
 	return root
 
@@ -60,17 +72,22 @@ static func meshes(root: Node3D) -> Array[MeshInstance3D]:
 	return result
 
 
+static func mesh_transform(root: Node3D, part: MeshInstance3D) -> Transform3D:
+	var frame := part.transform
+	var parent := part.get_parent()
+	while parent != root.get_parent():
+		if parent is Node3D:
+			frame = parent.transform * frame
+		parent = parent.get_parent()
+	return frame
+
+
 # 用每个表面的实际顶点求并集。旋转过的局部 AABB 会放大不规则零件的包围盒。
 static func bounds(root: Node3D) -> AABB:
 	var box := AABB()
 	var started := false
 	for part: MeshInstance3D in meshes(root):
-		var frame := part.transform
-		var parent := part.get_parent()
-		while parent != root.get_parent():
-			if parent is Node3D:
-				frame = parent.transform * frame
-			parent = parent.get_parent()
+		var frame := mesh_transform(root, part)
 		for surface: int in part.mesh.get_surface_count():
 			var vertices: PackedVector3Array = part.mesh.surface_get_arrays(surface)[
 				Mesh.ARRAY_VERTEX
@@ -95,3 +112,12 @@ static func alignment_error(item: DuelItems.Item, box: AABB) -> String:
 	if offset[offset.max_axis_index()] > CENTER_TOLERANCE:
 		return "%s 中心错位，模型 %s，碰撞并集 %s" % [item.id, box.get_center(), center]
 	return ""
+
+
+static func _has_material(parts: Array[MeshInstance3D], name: String) -> bool:
+	for part: MeshInstance3D in parts:
+		for index: int in part.mesh.get_surface_count():
+			var material := part.mesh.surface_get_material(index)
+			if material != null and material.resource_name == name:
+				return true
+	return false

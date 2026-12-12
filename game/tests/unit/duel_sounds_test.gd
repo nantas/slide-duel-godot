@@ -3,7 +3,11 @@ extends GdUnitTestSuite
 
 func test_material_and_cue_auditions_have_distinct_pcm() -> void:
 	var samples := { }
-	for id: String in DuelItems.IDS:
+	for id: String in DuelItems.DISPLAY_IDS:
+		if id in ["microphone", "plunger", "penguin_tumbler", "piggy_bank", "poop_plush"]:
+			assert_object(DuelSounds.impact(id)).is_null()
+			assert_object(DuelSounds.impact(id, true)).is_null()
+			continue
 		for sliding: bool in [true, false]:
 			var stream := DuelSounds.impact(id, sliding)
 			assert_bool(stream.get_length() > 0.08).is_true()

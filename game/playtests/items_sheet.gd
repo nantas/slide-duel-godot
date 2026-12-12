@@ -10,8 +10,10 @@ const STAGE := preload("res://playtests/items_stage.gd")
 const UI := preload("res://shared/duel_visuals.gd")
 const ICONS := preload("res://assets/ui/duel_controls.svg")
 const PHASES := ["主菜单", "对阵", "桌面", "确认", "亮牌", "准备", "滑行", "小局", "同格", "终局"]
-const SOUNDBOARD := 18
-const PAGES := 19
+const LINEUP := len(PHASES)
+const FIRST_ITEM := LINEUP + 1
+const SOUNDBOARD := FIRST_ITEM + len(DuelItems.DISPLAY_IDS)
+const PAGES := SOUNDBOARD + 1
 const OPPONENT := "BitRunner007"
 
 var body: Font
@@ -24,6 +26,7 @@ var _h: float
 var _fixture := -1
 var _inspect := false
 var _details: Label
+var _center_label: Label
 var _speaker: Button
 
 
@@ -46,10 +49,12 @@ func present(index: int) -> void:
 			_race()
 		9:
 			_results()
+		LINEUP:
+			_lineup()
 		SOUNDBOARD:
 			_audio()
 		_:
-			_item(DuelItems.get_item(DuelItems.IDS[page - 10]))
+			_item(DuelItems.get_item(DuelItems.DISPLAY_IDS[page - FIRST_ITEM]))
 	_footer()
 
 
@@ -62,8 +67,20 @@ func set_muted(enabled: bool) -> void:
 func toggle_structure() -> void:
 	_inspect = not _inspect
 	stage.inspect(_inspect)
+	_center_label.visible = _inspect
 	inspected.emit(_inspect)
 	_details.text = "蓝线  碰撞包围    黄点  计分    红点  质心" if _inspect else "拖动模型查看各面"
+
+
+func advance_pose() -> void:
+	var id: String = DuelItems.DISPLAY_IDS[page - FIRST_ITEM]
+	_fixture = (_fixture + 1) % (DuelItems.GAMEPLAY_COUNT + 1)
+	var fixture := DuelItems.baseline_fixture(id)
+	if _fixture > 0:
+		fixture = DuelItems.gameplay_fixture(id, "%s_gp_%d" % [id, _fixture])
+	stage.pose(fixture.quaternion)
+	pose_selected.emit(fixture.id)
+	_details.text = "%s    ω %s" % [fixture.id, fixture.initial_angvel]
 
 
 func _style(background: Color, edge: Color, radius: int, lip := 0) -> StyleBoxFlat:
@@ -183,12 +200,15 @@ func _footer() -> void:
 	var y := _h - 60
 	var section := "音画  /  回到菜单"
 	var next := 0
-	if page < 10:
+	if page < LINEUP:
 		section = "%02d   %s   ·   看物品" % [page + 1, PHASES[page]]
-		next = 10
-	elif page < SOUNDBOARD:
-		section = "%02d / 08   ·   听音效" % (page - 9)
+		next = LINEUP
+	elif page == LINEUP:
+		section = "表情与音效"
 		next = SOUNDBOARD
+	elif page < SOUNDBOARD:
+		section = "%02d / %02d   ·   比例对照" % [page - FIRST_ITEM + 1, DuelItems.DISPLAY_IDS.size()]
+		next = LINEUP
 	_button(Rect2(16, y, 48, 44), "", _nav(posmod(page - 1, PAGES)), false, 0).tooltip_text = "上一页"
 	_button(Rect2(70, y, _w - 140, 44), section, _nav(next))
 	_button(Rect2(_w - 64, y, 48, 44), "", _nav((page + 1) % PAGES), false, 1).tooltip_text = "下一页"
@@ -386,15 +406,47 @@ func _results() -> void:
 	_button(Rect2(_w * 0.5 + 6, _h - 128, _w * 0.5 - 22, 50), "返回主菜单", _nav(0))
 
 
+func _lineup() -> void:
+	_text("物品比例对照", 12, 26, UI.YELLOW)
+	_text("同一比例   ·   点选查看特写   ·   黄字暂未入池", 56, 14)
+	var step := (_h - 156) / 4.0
+	var scale_px := minf((_w - 32) / 1.72, (step - 30.0) / 0.48)
+	var index := 0
+	for row: int in 4:
+		var columns: int = [4, 4, 3, 2][row]
+		var span := (_w - 24) / columns
+		for column: int in columns:
+			var item := DuelItems.get_item(DuelItems.DISPLAY_IDS[index])
+			var x := 12 + column * span
+			var y := 84 + row * step
+			var center := Vector2(x + span * 0.5, y + step * 0.4)
+			stage.show_item(item.id, center, scale_px, Vector3(0.3, -0.38, 0))
+			var tint := Color.WHITE if item.id in DuelItems.PLAYABLE_IDS else UI.YELLOW
+			_text(item.display_name, y + step - 26, 13, tint, x, span)
+			var target := Button.new()
+			target.flat = true
+			target.position = Vector2(x, y)
+			target.size = Vector2(span, step)
+			target.accessibility_name = item.display_name
+			target.pressed.connect(_nav(FIRST_ITEM + index))
+			add_child(target)
+			index += 1
+
+
 func _item(item: DuelItems.Item) -> void:
 	_mute()
 	_text(item.id.to_upper().replace("_", "  "), 26, 14, UI.SKY)
 	_text(item.display_name, 58, 36, UI.YELLOW)
+	var com := item.center_of_mass * 1000
+	_center_label = _text("质心偏移  (%.1f, %.1f, %.1f) mm" % [com.x, com.y, com.z], 109, 13)
+	_center_label.hide()
 	var center := Vector2(_w * 0.5, _h * 0.41)
 	var extent := item.dimensions.length()
 	stage.deck(Rect2(22, center.y + 25, _w - 44, 78))
 	var angle := Vector3(0.5, -0.86 if item.id == "stapler" else -0.48, 0)
-	stage.show_item(item.id, center, (_w - 115) / extent, angle, true)
+	if item.id in ["penguin_tumbler", "piggy_bank", "poop_plush"]:
+		angle = Vector3(0.2, -0.32, 0)
+	stage.show_item(item.id, center, minf(_w - 58, _h - 370) / extent, angle, true)
 	_panel(Rect2(16, _h - 236, _w - 32, 93))
 	var mm := item.dimensions * 1000
 	_text("%.1f × %.1f × %.1f mm" % [mm.x, mm.y, mm.z], _h - 229, 16)
@@ -408,7 +460,10 @@ func _item(item: DuelItems.Item) -> void:
 	_details = _text("拖动模型查看各面", _h - 174, 12, UI.SKY)
 	var span := (_w - 50) / 4
 	_button(Rect2(16, _h - 130, span, 50), "结构", toggle_structure)
-	_button(Rect2(22 + span, _h - 130, span, 50), "姿态", _pose.bind(item))
+	_button(Rect2(22 + span, _h - 130, span, 50), "姿态", advance_pose)
+	if not DuelSounds.TIMBRES.has(item.id):
+		_text("音色暂未接入", _h - 117, 14, UI.MUTED, 28 + span * 2, span * 2 + 6)
+		return
 	_button(
 		Rect2(28 + span * 2, _h - 130, span, 50),
 		"撞击",
@@ -421,15 +476,6 @@ func _item(item: DuelItems.Item) -> void:
 		listen.emit.bind(item.id, "slide"),
 		true,
 	)
-
-
-func _pose(item: DuelItems.Item) -> void:
-	_fixture = (_fixture + 1) % DuelItems.GAMEPLAY_COUNT
-	var key := DuelItems.validated_fixture_ids()[item.id][_fixture]
-	var fixture := DuelItems.gameplay_fixture(item.id, key)
-	stage.pose(fixture.quaternion)
-	pose_selected.emit(key)
-	_details.text = "%s    ω %s" % [key, fixture.initial_angvel]
 
 
 func _audio() -> void:

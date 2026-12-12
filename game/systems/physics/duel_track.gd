@@ -1,0 +1,202 @@
+class_name DuelTrack
+extends Node3D
+
+const UNIT := 0.25
+const WIDTH := 5.0 * UNIT
+const CENTERS := [-3.0 * UNIT, 3.0 * UNIT]
+const END := DuelMatch.FINISH * UNIT
+const RADIUS := 12.2 * UNIT
+const ANGLE := 84.0 * PI / 180.0
+const ARC := RADIUS * ANGLE
+const FLAT_Z := RADIUS * sin(ANGLE)
+const DROP := RADIUS * (1.0 - cos(ANGLE))
+# 圆弧弦高误差小于 0.64 mm。过密的接触面会让薄底在多条接缝上持续下陷。
+const SEGMENTS := 36
+const THICKNESS := 0.14
+const WALL := 0.06
+const WALL_HEIGHT := 1.2
+const STOP_SIZE := Vector3(WIDTH + 6.0 * UNIT + WALL * 2.0, 0.7 + THICKNESS, 0.5)
+const STOP_CENTER := Vector3(0, -DROP + STOP_SIZE.y / 2.0 - THICKNESS, END + STOP_SIZE.z / 2.0)
+const BOX_MIN := Vector3(-WIDTH / 2.0 + 0.015, 0.014 + 0.002, 0.02 + 0.015)
+const BOX_MAX := Vector3(WIDTH / 2.0 - 0.015, 0.514, 0.66 - 0.015)
+
+static var _deck_planes := _build_deck_planes()
+
+var backstop: StaticBody3D
+var decks: Array[StaticBody3D] = []
+
+
+# 坡面距离以米计。局部 +Y 为法线，+Z 为下坡切线。
+static func frame(distance: float) -> Transform3D:
+	var angle := maxf(0.0, ANGLE - distance / RADIUS)
+	var y := RADIUS * (1.0 - cos(angle)) - DROP
+	var z := FLAT_Z - RADIUS * sin(angle) + maxf(0, distance - ARC)
+	return Transform3D(Basis(Vector3.RIGHT, angle), Vector3(0, y, z))
+
+
+static func distance_at(z: float) -> float:
+	if z >= FLAT_Z:
+		return ARC + z - FLAT_Z
+	return ARC - RADIUS * asin((FLAT_Z - maxf(z, 0.0)) / RADIUS)
+
+
+static func score(anchor: Vector3) -> float:
+	return clampf(anchor.z / UNIT, 0.0, DuelMatch.FINISH)
+
+
+# 沿碰撞网格的实际弦面消除交叠。曲率恒定，圆心到球心的方向决定最近的弦。
+static func sphere_recovery(center: Vector3, radius: float) -> Vector3:
+	const CLEARANCE := 0.002
+	if absf(center.x) > WIDTH * 0.5 or center.z < 0.0 or center.z > END or center.y > radius:
+		return Vector3.ZERO
+	var normal := Vector3.UP
+	var gap := center.y + DROP
+	if center.z < FLAT_Z:
+		var radial := Vector3(0, RADIUS - DROP - center.y, FLAT_Z - center.z)
+		var step := ANGLE / SEGMENTS
+		var angle := atan2(radial.z, radial.y)
+		if angle > ANGLE:
+			return Vector3.ZERO
+		var middle := (floorf(angle / step) + 0.5) * step
+		normal = Vector3(0, cos(middle), sin(middle))
+		gap = RADIUS * cos(step * 0.5) - radial.dot(normal)
+	if gap < -THICKNESS:
+		return Vector3.ZERO
+	return normal * maxf(0.0, radius - gap - CLEARANCE)
+
+
+# 圆柱的支撑点可能在端面边缘。按每个弦面的法向找极值，再由实际落点核对有限滑面。
+static func cylinder_recovery(center: Vector3, axis: Vector3, half: Vector3) -> Vector3:
+	var result := Vector3.ZERO
+	var bound := Vector2(half.x, half.y).length()
+	for plane: Plane in _deck_planes:
+		if plane.distance_to(center) > bound:
+			continue
+		var cap := center - axis * signf(plane.normal.dot(axis)) * half.y
+		var radial := plane.normal.slide(axis)
+		if not radial.is_zero_approx():
+			cap -= radial.normalized() * half.x
+		var recovery := sphere_recovery(cap, 0.0)
+		if recovery.length_squared() > result.length_squared():
+			result = recovery
+	return result
+
+
+static func placement(item: DuelItems.Item, lane: int, pose: DuelItems.Fixture) -> Transform3D:
+	var orientation := Basis(pose.quaternion)
+	var half := item.dimensions * 0.5
+	var center := item.collision_bounds().get_center()
+	var visual := Transform3D(orientation, Vector3.ZERO) * AABB(center - half, item.dimensions)
+	if item.colliders.size() == 1 and item.colliders[0].shape == "ball":
+		var radius := half[half.max_axis_index()] * 1.02
+		visual = AABB(-Vector3.ONE * radius, Vector3.ONE * radius * 2.0)
+	var bounds := visual
+	for part: DuelItems.Collider in item.colliders:
+		var local := orientation * Basis.from_euler(part.rotation, EULER_ORDER_XYZ)
+		var shape_basis := Basis.IDENTITY if part.shape == "ball" else local
+		var part_frame := Transform3D(shape_basis, orientation * part.offset)
+		bounds = bounds.merge(part_frame * AABB(-part.half_extents, part.half_extents * 2.0))
+	var ratios := Vector3((pose.lateral_ratio + 1.0) * 0.5, pose.lift_ratio, pose.s_ratio)
+	var point := BOX_MIN - bounds.position + (BOX_MAX - BOX_MIN - bounds.size) * ratios
+	point.x += CENTERS[lane]
+	return Transform3D(orientation, point)
+
+
+# 断面沿环绕顺序连接，首尾封口。渲染自行决定采样数。
+static func faces(width: float, bottom: float, top: float, samples: int) -> PackedVector3Array:
+	var result := PackedVector3Array()
+	var previous := PackedVector3Array()
+	var half := width * 0.5
+	for i: int in samples + 2:
+		var distance := ARC * i / samples if i <= samples else distance_at(END)
+		var section := frame(distance) * PackedVector3Array(
+			[
+				Vector3(-half, bottom, 0),
+				Vector3(half, bottom, 0),
+				Vector3(half, top, 0),
+				Vector3(-half, top, 0),
+			]
+		)
+		if i == 0:
+			_quad(result, section[0], section[1], section[2], section[3])
+		else:
+			for j: int in 4:
+				var next := (j + 1) % 4
+				_quad(result, previous[j], section[j], section[next], previous[next])
+		previous = section
+	_quad(result, previous[3], previous[2], previous[1], previous[0])
+	return result
+
+
+static func _build_deck_planes() -> Array[Plane]:
+	var planes: Array[Plane] = []
+	for i: int in SEGMENTS:
+		var middle := frame(ARC * (i + 0.5) / SEGMENTS)
+		planes.append(Plane(middle.basis.y, frame(ARC * i / SEGMENTS).origin))
+	planes.append(Plane(Vector3.UP, -DROP))
+	return planes
+
+
+static func _quad(
+	vertices: PackedVector3Array,
+	a: Vector3,
+	b: Vector3,
+	c: Vector3,
+	d: Vector3,
+) -> void:
+	vertices.append_array(PackedVector3Array([a, b, c, a, c, d]))
+
+
+func _ready() -> void:
+	var deck := ConcavePolygonShape3D.new()
+	deck.set_faces(faces(WIDTH, -THICKNESS, 0.0, SEGMENTS))
+	var wall := ConcavePolygonShape3D.new()
+	wall.set_faces(faces(WALL, 0.0, WALL_HEIGHT, SEGMENTS))
+	for center: float in CENTERS:
+		var surface := _static_body(deck, Vector3.RIGHT * center, 1.0, 0.0)
+		_add_backing(surface)
+		decks.append(surface)
+		for side: float in [-1.0, 1.0]:
+			var x := center + side * (WIDTH + WALL) * 0.5
+			_static_body(wall, Vector3.RIGHT * x, 0.05, 0.02)
+	var shape := BoxShape3D.new()
+	shape.size = STOP_SIZE
+	backstop = _static_body(shape, STOP_CENTER, 0.06, 0.86)
+	backstop.name = "Backstop"
+
+
+# 闭合三角网格仍是薄壳。沿坡内缩的相交实心段承托离散步内陷入壳面的薄底物品。
+func _add_backing(deck: StaticBody3D) -> void:
+	const RECESS := 0.006
+	const OVERLAP := 0.10
+	for i: int in SEGMENTS + 1:
+		var start := ARC * i / SEGMENTS
+		var end := ARC * (i + 1) / SEGMENTS if i < SEGMENTS else distance_at(END)
+		var center := frame((start + end) * 0.5)
+		var before := OVERLAP if i > 0 else 0.0
+		# 直道上游端过长会在接平处额外阻挡滚动物品。
+		if i == SEGMENTS:
+			before = 0.02
+		var after := OVERLAP if i < SEGMENTS else 0.0
+		var shape := BoxShape3D.new()
+		shape.margin = 0.0
+		shape.size = Vector3(WIDTH, THICKNESS - RECESS, end - start + before + after)
+		var collision := CollisionShape3D.new()
+		collision.shape = shape
+		var offset := Vector3(0, -RECESS - shape.size.y * 0.5, (after - before) * 0.5)
+		collision.transform = center.translated_local(offset)
+		deck.add_child(collision)
+
+
+func _static_body(shape: Shape3D, point: Vector3, friction: float, bounce: float) -> StaticBody3D:
+	var body := StaticBody3D.new()
+	body.position = point
+	var surface := PhysicsMaterial.new()
+	surface.friction = friction
+	surface.bounce = bounce
+	body.physics_material_override = surface
+	var collision := CollisionShape3D.new()
+	collision.shape = shape
+	body.add_child(collision)
+	add_child(body)
+	return body

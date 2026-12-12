@@ -1,0 +1,144 @@
+extends GdUnitTestSuite
+
+
+func test_arc_and_horizontal_ruler_use_different_distances() -> void:
+	var crest := DuelTrack.frame(0.0)
+	assert_bool(crest.origin.is_zero_approx()).is_true()
+	assert_float(crest.basis.z.angle_to(Vector3.BACK)).is_equal_approx(deg_to_rad(84), 0.00001)
+	var tangent := DuelTrack.frame(12.2 * 0.25 * deg_to_rad(84))
+	assert_float(tangent.origin.y).is_equal_approx(-2.731188, 0.00001)
+	assert_float(tangent.origin.z).is_equal_approx(3.033292, 0.00001)
+	assert_vector(tangent.basis.z).is_equal(Vector3.BACK)
+	assert_float(DuelTrack.score(tangent.origin)).is_equal_approx(12.13317, 0.00001)
+	for i: int in 36:
+		var point := DuelTrack.frame(DuelTrack.distance_at(i * 0.25)).origin
+		assert_float(DuelTrack.score(point)).is_equal_approx(i, 0.00001)
+	assert_float(DuelTrack.score(Vector3(1.5, 6, 8.8))).is_equal(35.0)
+	assert_float(DuelTrack.score(Vector3(-2.0, 0, -0.2))).is_zero()
+
+
+func test_collision_shells_are_closed_and_backstop_starts_at_35u() -> void:
+	var track := auto_free(DuelTrack.new()) as DuelTrack
+	add_child(track)
+	var decks := 0
+	var walls := 0
+	var supports := 0
+	for body: StaticBody3D in track.get_children():
+		var shape := (body.get_child(0) as CollisionShape3D).shape
+		if body == track.backstop:
+			var box := shape as BoxShape3D
+			assert_float(body.position.z - box.size.z * 0.5).is_equal(8.75)
+			continue
+		if body in track.decks:
+			supports += 1
+			var inner := body.get_children().slice(1)
+			assert_int(inner.size()).is_equal(DuelTrack.SEGMENTS + 1)
+			for segment: CollisionShape3D in inner:
+				var box := segment.shape as BoxShape3D
+				var top := segment.transform * (Vector3.UP * box.size.y * 0.5)
+				var frame := DuelTrack.frame(DuelTrack.distance_at(top.z))
+				assert_float((top - frame.origin).dot(frame.basis.y)).is_less(0.0)
+		var faces := (shape as ConcavePolygonShape3D).get_faces()
+		var edges := { }
+		for offset: int in range(0, faces.size(), 3):
+			for i: int in 3:
+				var a := faces[offset + i]
+				var b := faces[offset + (i + 1) % 3]
+				edges[[a, b]] = edges.get([a, b], 0) + 1
+		for edge: Array in edges:
+			if edges[edge] != 1 or not edges.has([edge[1], edge[0]]):
+				fail("未成对的网格边 %s" % [edge])
+				return
+		var width := faces[0].distance_to(faces[1])
+		if is_equal_approx(width, 1.25):
+			decks += 1
+		else:
+			walls += 1
+			assert_float(width).is_equal_approx(0.06, 0.00001)
+			assert_float(faces[1].distance_to(faces[2])).is_equal_approx(1.2, 0.00001)
+	assert_int(decks).is_equal(2)
+	assert_int(walls).is_equal(4)
+	assert_int(supports).is_equal(2)
+
+
+func test_deep_overlap_is_recovered_along_each_mesh_face_normal_only() -> void:
+	for i: int in DuelTrack.SEGMENTS:
+		var start := DuelTrack.frame(DuelTrack.ARC * i / DuelTrack.SEGMENTS).origin
+		var end := DuelTrack.frame(DuelTrack.ARC * (i + 1) / DuelTrack.SEGMENTS).origin
+		var normal := (end - start).cross(Vector3.RIGHT).normalized()
+		for fraction: float in [0.02, 0.5, 0.98]:
+			var point := start.lerp(end, fraction)
+			var move := DuelTrack.sphere_recovery(point + normal * 0.010, 0.020)
+			assert_float(move.dot(normal)).is_equal_approx(0.008, 0.000001)
+			assert_float(move.dot((end - start).normalized())).is_equal_approx(0.0, 0.000001)
+			assert_float(move.x).is_zero()
+			assert_vector(DuelTrack.sphere_recovery(point + normal * 0.025, 0.020)).is_equal(
+				Vector3.ZERO
+			)
+
+
+func test_no_slide_recovery_for_caps_walls_and_shallow_contacts() -> void:
+	var surface := Vector3(0, -DuelTrack.DROP, 5.0)
+	var edge := Vector3(0, -DuelTrack.DROP, DuelTrack.END)
+	for point: Vector3 in [
+		surface + Vector3.RIGHT * 0.626,
+		surface + Vector3.LEFT * 0.626,
+		surface + Vector3.DOWN * 0.141,
+		surface + Vector3.UP * 0.019,
+		edge + Vector3.BACK * 0.001,
+		edge + Vector3.UP * 0.021,
+		Vector3.FORWARD * 0.001,
+		Vector3.UP * 0.05,
+	]:
+		assert_vector(DuelTrack.sphere_recovery(point, 0.02)).is_equal(Vector3.ZERO)
+	var near_wall := edge + Vector3.FORWARD * 0.021
+	var correction := DuelTrack.sphere_recovery(near_wall, 0.02)
+	assert_float(correction.y).is_equal_approx(0.018, 0.000001)
+	assert_float(correction.z).is_zero()
+
+
+func test_cylinder_recovers_along_deck_normal_for_axial_and_side_contacts() -> void:
+	var surface := Vector3(0, -DuelTrack.DROP, 5.0)
+	var half := Vector3(0.094, 0.03, 0.094)
+	for axis: Vector3 in [Vector3.UP, Vector3.DOWN, Vector3.RIGHT, Vector3(1, 0.000001, 0)]:
+		var height := half.y if absf(axis.y) > 0.99 else half.x
+		var center := surface + Vector3.UP * (height - 0.012)
+		var correction := DuelTrack.cylinder_recovery(center, axis.normalized(), half)
+		assert_bool(correction.is_finite()).is_true()
+		assert_float(correction.x).is_zero()
+		assert_float(correction.z).is_zero()
+		assert_float(correction.y).is_equal_approx(0.010, 0.000001)
+		var clear := center + Vector3.UP * 0.02
+		assert_vector(DuelTrack.cylinder_recovery(clear, axis.normalized(), half)).is_equal(
+			Vector3.ZERO
+		)
+
+
+func test_rotated_parts_fit_both_extremes_of_the_horizontal_drop_box() -> void:
+	var catalog := DuelItems.validated_fixture_ids()
+	for id: String in catalog:
+		var spec := DuelItems.get_item(id)
+		for key: String in catalog[id]:
+			var pose := DuelItems.gameplay_fixture(id, key)
+			for lane: int in 2:
+				pose.quaternion = (
+					Quaternion(Vector3.FORWARD, PI / 4) * pose.quaternion
+				).normalized()
+				pose.s_ratio = lane
+				pose.lift_ratio = 1 - lane
+				pose.lateral_ratio = 2 * lane - 1
+				var launch := DuelTrack.placement(spec, lane, pose)
+				launch.origin.x -= -0.75 if lane == 0 else 0.75
+				for part: DuelItems.Collider in spec.colliders:
+					var orientation := launch.basis * Basis.from_euler(
+						part.rotation,
+						EULER_ORDER_XYZ,
+					)
+					if part.shape == "ball":
+						orientation = Basis.IDENTITY
+					var frame := Transform3D(orientation, launch * part.offset)
+					var box := frame * AABB(-part.half_extents, 2 * part.half_extents)
+					var safe := AABB(Vector3(-0.61, 0.016, 0.035), Vector3(1.22, 0.498, 0.61))
+					assert_bool(safe.grow(0.000001).encloses(box)) \
+							.override_failure_message(key) \
+							.is_true()

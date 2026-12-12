@@ -11,7 +11,25 @@ const IDS: Array[String] = [
 	"rubber_ball",
 	"paper_ball",
 	"book",
+	"microphone",
+	"plunger",
+	"penguin_tumbler",
+	"piggy_bank",
+	"poop_plush",
 ]
+const DISPLAY_IDS := IDS
+const SIMULATION_IDS := IDS
+const PLAYABLE_IDS: Array[String] = [
+	"sponge",
+	"stapler",
+	"balloon",
+	"mug",
+	"soap",
+	"rubber_ball",
+	"paper_ball",
+	"book",
+]
+const PHYSICS_CONFIRMED_IDS: Array[String] = []
 const GAMEPLAY_COUNT := 16
 const RELEASE_DEPTH := [0.15, 0.65, 0.35, 0.85, 0.5]
 const RELEASE_SIDE := [-0.6, 0.0, 0.6, -0.25, 0.25]
@@ -162,11 +180,168 @@ static func get_item(id: String) -> Item:
 				[Collider.new("cuboid", Vector3(0.12, 0.024, 0.168), Vector3.ZERO, 0.0096)],
 				poses,
 			)
+		"microphone":
+			return Item.new(
+				id,
+				"动圈麦克风",
+				Vector3(0.096, 0.31, 0.096),
+				Vector3(0.002, 0.018, 0.001),
+				"mic_metal",
+				0.32,
+				[
+					_ball(0.046, Vector3(0, 0.109, 0), 1.8),
+					_cylinder(0.025, 0.052, Vector3(0, 0.012, 0), 2.0),
+					_cylinder(0.02, 0.048, Vector3(0, -0.088, 0), 1.6),
+					_ball(0.02, Vector3(0, -0.135, 0), 0.4),
+				],
+				[
+					Vector3.ZERO,
+					Vector3(PI / 2, 0, 0),
+					Vector3(0, 0, PI / 2),
+					Vector3(PI / 2, 0.45, 0),
+					Vector3(0.4, 0.3, PI / 2),
+					Vector3(-0.5, 0.2, 0.4),
+				],
+			)
+		"plunger":
+			return Item.new(
+				id,
+				"马桶搋子",
+				Vector3(0.19, 0.42, 0.19),
+				Vector3(0, -0.115, 0),
+				"rubber_cup",
+				0.34,
+				[
+					_cylinder(0.094, 0.03, Vector3(0, -0.18, 0), 4.5),
+					_cylinder(0.064, 0.028, Vector3(0, -0.125, 0), 2.0),
+					_cylinder(0.02, 0.145, Vector3(0, 0.045, 0), 1.5),
+					_ball(0.022, Vector3(0, 0.188, 0), 0.5),
+				],
+				[
+					Vector3.ZERO,
+					Vector3(0.35, 0.2, 0),
+					Vector3(PI / 2, 0, 0),
+					Vector3(0, 0, PI / 2),
+					Vector3(PI / 2, 0.5, 0),
+					Vector3(0.7, 0.4, 0.6),
+				],
+			)
+		"penguin_tumbler":
+			var fin := Vector3(0.018, 0.044, 0.019)
+			return Item.new(
+				id,
+				"企鹅不倒翁",
+				Vector3(0.22, 0.24, 0.185),
+				Vector3(0, -0.078, 0),
+				"smooth_toy_plastic",
+				0.38,
+				[
+					_ball(0.08, Vector3(0, -0.04, 0.0125), 5.0),
+					_ball(0.08, Vector3(0, -0.04, -0.0125), 5.0),
+					_ball(0.072, Vector3(0, 0.048, 0), 0.7),
+					Collider.new(
+						"cuboid",
+						fin,
+						Vector3(-0.084, 0.007, 0),
+						0.006,
+						Vector3(0, 0, -0.25),
+						0.3,
+					),
+					Collider.new(
+						"cuboid",
+						fin,
+						Vector3(0.084, 0.007, 0),
+						0.006,
+						Vector3(0, 0, 0.25),
+						0.3,
+					),
+				],
+				[
+					Vector3.ZERO,
+					Vector3(0, PI / 2, 0),
+					Vector3(0.7, 0.3, 0),
+					Vector3(0, 0.4, 1.0),
+					Vector3(PI / 2, PI / 2, 0),
+					Vector3(2.3, 0.5, 0.6),
+					Vector3(-0.9, 0.8, 0.4),
+				],
+			)
+		"piggy_bank":
+			var ear := Vector3(0.02, 0.015, 0.018)
+			return Item.new(
+				id,
+				"小猪存钱罐",
+				Vector3(0.236, 0.196, 0.248),
+				Vector3(0, -0.008, 0.004),
+				"piggy_ceramic",
+				0.4,
+				[
+					_ball(0.093, Vector3(0, 0.0045, 0), 5.0),
+					_ball(0.084, Vector3(-0.032, 0.0045, 0), 1.5),
+					_ball(0.084, Vector3(0.032, 0.0045, 0), 1.5),
+					_cylinder(0.04, 0.024, Vector3(0, -0.024, 0.098), 0.8, Vector3(PI / 2, 0, 0)),
+					_ball(0.016, Vector3(0, -0.004, -0.106), 0.2),
+					_cylinder(0.02, 0.0185, Vector3(-0.038, -0.079, 0.033), 0.35),
+					_cylinder(0.02, 0.0185, Vector3(0.038, -0.079, 0.033), 0.35),
+					_cylinder(0.02, 0.0185, Vector3(-0.039, -0.079, -0.037), 0.35),
+					_cylinder(0.02, 0.0185, Vector3(0.039, -0.079, -0.037), 0.35),
+					Collider.new(
+						"cuboid",
+						ear,
+						Vector3(-0.072, 0.071, 0.046),
+						0.005,
+						Vector3(0.3, 0, 0.35),
+						0.2,
+					),
+					Collider.new(
+						"cuboid",
+						ear,
+						Vector3(0.072, 0.071, 0.046),
+						0.005,
+						Vector3(0.3, 0, -0.35),
+						0.2,
+					),
+				],
+				[
+					Vector3.ZERO,
+					Vector3(0, PI / 2, 0),
+					Vector3(0, 0, PI / 2),
+					Vector3(PI / 2, 0, 0),
+					Vector3(0.45, 0.6, 0.85),
+					Vector3(PI, 0.3, 0.2),
+				],
+			)
+		"poop_plush":
+			return Item.new(
+				id,
+				"粉色便便毛绒玩具",
+				Vector3(0.236, 0.215, 0.22),
+				Vector3(-0.004, -0.008, 0.003),
+				"plush_fabric",
+				0.08,
+				[
+					_ball(0.075, Vector3(0, -0.0325, 0), 2.0),
+					_ball(0.048, Vector3(0.066, -0.035, 0), 0.55),
+					_ball(0.048, Vector3(-0.066, -0.035, 0), 0.55),
+					_ball(0.048, Vector3(0, -0.035, 0.066), 0.55),
+					_ball(0.048, Vector3(0, -0.035, -0.066), 0.55),
+					_cylinder(0.092, 0.034, Vector3(0, -0.004, 0), 2.0),
+					_cylinder(0.068, 0.026, Vector3(0, 0.052, 0), 1.0),
+					_ball(0.02, Vector3(0, 0.0875, 0), 0.3),
+				],
+				[
+					Vector3.ZERO,
+					Vector3(0, 0.5, 0),
+					Vector3(0, -0.5, 0),
+					Vector3(0.25, 0.4, 0),
+					Vector3(0, PI / 2, 0.2),
+				],
+			)
 	return null
 
 
 static func baseline_fixture(id: String) -> Fixture:
-	if id not in IDS:
+	if id not in SIMULATION_IDS:
 		return null
 	var fixture := Fixture.new(id + "_baseline")
 	fixture.validated = true
@@ -174,6 +349,8 @@ static func baseline_fixture(id: String) -> Fixture:
 
 
 static func gameplay_fixture(id: String, fixture_id: String) -> Fixture:
+	if id not in SIMULATION_IDS:
+		return null
 	var item := get_item(id)
 	if item == null:
 		return null
@@ -184,8 +361,37 @@ static func gameplay_fixture(id: String, fixture_id: String) -> Fixture:
 
 
 static func validated_fixture_ids() -> Dictionary[String, PackedStringArray]:
+	return _fixture_ids(PLAYABLE_IDS)
+
+
+static func simulation_fixture_ids() -> Dictionary[String, PackedStringArray]:
+	return _fixture_ids(SIMULATION_IDS)
+
+
+static func _ball(radius: float, center: Vector3, weight: float) -> Collider:
+	return Collider.new("ball", Vector3.ONE * radius, center, 0.0, Vector3.ZERO, weight)
+
+
+static func _cylinder(
+	radius: float,
+	half_height: float,
+	center: Vector3,
+	weight: float,
+	angles := Vector3.ZERO,
+) -> Collider:
+	return Collider.new(
+		"cylinder",
+		Vector3(radius, half_height, radius),
+		center,
+		0.0,
+		angles,
+		weight,
+	)
+
+
+static func _fixture_ids(keys: Array[String]) -> Dictionary[String, PackedStringArray]:
 	var ids: Dictionary[String, PackedStringArray] = { }
-	for id: String in IDS:
+	for id: String in keys:
 		var item := get_item(id)
 		var valid := PackedStringArray()
 		for index: int in GAMEPLAY_COUNT:
@@ -223,6 +429,7 @@ class Collider:
 	var half_extents: Vector3
 	var rotation: Vector3
 	var border_radius: float
+	var mass_weight: float
 
 
 	# 球的三个半长均为半径，圆柱半长为（半径、半高、半径）。
@@ -232,17 +439,22 @@ class Collider:
 		center := Vector3.ZERO,
 		bevel := 0.0,
 		angles := Vector3.ZERO,
+		weight := 1.0,
 	) -> void:
 		shape = kind
 		half_extents = half
 		offset = center
 		border_radius = bevel
 		rotation = angles
+		mass_weight = weight
+
+
+	func local_transform() -> Transform3D:
+		return Transform3D(Basis.from_euler(rotation, EULER_ORDER_XYZ), offset)
 
 
 	func bounds() -> AABB:
-		var frame := Transform3D(Basis.from_euler(rotation, EULER_ORDER_XYZ), offset)
-		return frame * AABB(-half_extents, 2.0 * half_extents)
+		return local_transform() * AABB(-half_extents, 2.0 * half_extents)
 
 
 class Item:
@@ -258,6 +470,8 @@ class Item:
 	var poses: Array[Vector3]
 	var model_path: String
 	var texture_path: String
+	var texture_material: String
+	var tile_meters := 0.14
 
 
 	func _init(
@@ -279,8 +493,27 @@ class Item:
 		colliders = parts
 		poses = angles
 		model_path = ROOT + "models/" + key + ".glb"
-		if key == "sponge":
-			texture_path = ROOT + "textures/sponge_pores.png"
+		match key:
+			"sponge":
+				texture_path = ROOT + "textures/sponge_pores.png"
+			"microphone":
+				texture_path = ROOT + "textures/mic_grille.png"
+				texture_material = "grille"
+				tile_meters = 0.045
+			"plunger":
+				texture_path = ROOT + "textures/plunger_wood.png"
+				texture_material = "handle"
+			"poop_plush":
+				texture_path = ROOT + "textures/poop_plush.png"
+				texture_material = "plush_pink"
+				tile_meters = 0.11
+
+
+	func collider_mass(part: Collider) -> float:
+		var total := 0.0
+		for collider: Collider in colliders:
+			total += collider.mass_weight
+		return mass * part.mass_weight / total
 
 
 	func collision_bounds() -> AABB:
