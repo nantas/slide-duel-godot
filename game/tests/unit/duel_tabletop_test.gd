@@ -1,0 +1,421 @@
+extends GdUnitTestSuite
+
+const DT := 1.0 / 60.0
+const POOL := ["sponge", "stapler", "mug", "book", "soap", "rubber_ball"]
+
+var _table: DuelTabletopController
+var _camera: Camera3D
+var _resets: Array[String] = []
+var _contacts: Array[String] = []
+var _confirmed: Array[Quaternion] = []
+
+
+func before_test() -> void:
+	_resets.clear()
+	_contacts.clear()
+	_confirmed.clear()
+	_table = auto_free(DuelTabletopController.new()) as DuelTabletopController
+	add_child(_table)
+	_camera = auto_free(Camera3D.new()) as Camera3D
+	add_child(_camera)
+	_camera.position = Vector3(0, 3, 0)
+	_camera.rotation.x = -PI * 0.5
+	_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	_camera.size = 2.0
+	_table.tabletop_reset.connect(
+		func(id: String, reason: String) -> void:
+			_resets.append(id + "/" + reason),
+	)
+	_table.tabletop_contact.connect(
+		func(id: String, kind: String, speed: float, source: String) -> void:
+			if speed > 0.0 and is_finite(speed):
+				_contacts.append("%s/%s/%s" % [id, kind, source]),
+	)
+	_table.drag_confirm.connect(
+		func(_id: String, rotation: Quaternion) -> void:
+			_confirmed.append(rotation),
+	)
+
+
+func test_push_brake_arrival_and_lift_obey_mass_and_speed_limits() -> void:
+	for mass: float in [0.06, 0.36]:
+		var push := DuelTabletopController.drag_velocity(
+			Vector3.ZERO,
+			Vector3.RIGHT,
+			Vector3.ZERO,
+			mass,
+			DT,
+		)
+		assert_float(push.x).is_equal_approx(1.5 * DT / mass, 0.00001)
+		var brake := DuelTabletopController.drag_velocity(
+			Vector3.ZERO,
+			Vector3.LEFT,
+			Vector3.RIGHT,
+			mass,
+			DT,
+		)
+		assert_float(brake.x).is_equal_approx(1.0 - 2.05 * DT / mass, 0.00001)
+		var lift := DuelTabletopController.drag_velocity(
+			Vector3.ZERO,
+			Vector3.ONE,
+			Vector3.RIGHT * 8,
+			mass,
+			DT,
+		)
+		assert_float(lift.length()).is_less_equal(3.0)
+		var close := DuelTabletopController.drag_velocity(
+			Vector3.ZERO,
+			Vector3.RIGHT * 0.005,
+			Vector3.ZERO,
+			mass,
+			DT,
+		)
+		assert_float(close.x * DT).is_less_equal(0.005 * 0.8)
+		var stop := DuelTabletopController.drag_velocity(
+			Vector3.ZERO,
+			Vector3.RIGHT * 0.003,
+			Vector3.RIGHT * 0.02,
+			mass,
+			DT,
+		)
+		assert_float(stop.x).is_zero()
+
+
+func test_six_slots_dynamic_jolt_gravity_and_legal_drop_preserve_both_velocities() -> void:
+	await _setup()
+	assert_int(_resets.size()).is_equal(6)
+	for i: int in 6:
+		var prop := _table.body_for(POOL[i])
+		assert_bool(prop.freeze).is_false()
+		assert_float(prop.gravity_scale).is_equal(1.0)
+		assert_float(prop.position.x).is_equal_approx((i % 3 - 1) * 0.56, 0.00001)
+		assert_float(prop.position.z).is_equal_approx(-0.26 if i < 3 else 0.26, 0.00001)
+	var body := _table.body_for("sponge")
+	_pick(body)
+	var velocity := Vector3(1.13, 0.21, -0.14)
+	var spin := Vector3(-2.4, 1.6, 3.0)
+	body.linear_velocity = velocity
+	body.angular_velocity = spin
+	_drag(0.92)
+	_up(0.79)
+	assert_vector(body.linear_velocity).is_equal(velocity)
+	assert_vector(body.angular_velocity).is_equal(spin)
+	assert_bool(body.sleeping).is_false()
+	assert_array(_confirmed).is_empty()
+	assert_int(_resets.size()).is_equal(6)
+
+
+func test_drag_confirm_glides_from_world_pose_and_cancel_releases_for_a_second_pick() -> void:
+	await _setup()
+	var body := _table.body_for("stapler")
+	_pick(body)
+	var rotation := Quaternion(Vector3(0.1, 0.9, -0.6).normalized(), 0.91)
+	body.quaternion = rotation
+	body.linear_velocity = Vector3.ONE
+	body.angular_velocity = Vector3.UP
+	body.position = Vector3(0.26, 1.03, 0.88)
+	var released := body.position
+	_drag(0.83)
+	_up(0.80)
+	assert_int(_confirmed.size()).is_equal(1)
+	assert_bool(_confirmed[0].is_equal_approx(rotation)).is_true()
+	assert_bool(body.freeze).is_true()
+	assert_str(_table.pending).is_equal("stapler")
+	assert_str(_table.selected).is_empty()
+	assert_vector(body.position).is_equal(released)
+	var height := DuelPrepController.half_extents(body.item, Basis(rotation), DuelItemModel.bounds(
+		body.get_child(-1)
+	)).y
+	var destination := Vector3(0, 0.78 + height + 0.05, -0.26)
+	await _frames(3)
+	var progress := smoothstep(0.0, 0.22, 3.0 * DT)
+	assert_bool(body.position.is_equal_approx(released.lerp(destination, progress))).is_true()
+	await _frames(11)
+	assert_bool(body.position.is_equal_approx(destination)).is_true()
+	assert_bool(body.global_basis.is_equal_approx(Basis(rotation))).is_true()
+	var prep := auto_free(DuelPrepController.new()) as DuelPrepController
+	prep.begin(1, 1, "stapler", _confirmed[0])
+	assert_bool(prep.orientation == _confirmed[0]).is_true()
+	assert_vector(prep.pose().initial_angvel).is_equal(Vector3.ZERO)
+	assert_bool(_table.cancel_confirmation()).is_true()
+	assert_bool(_table.cancel_confirmation()).is_false()
+	assert_bool(body.freeze).is_false()
+	assert_vector(body.linear_velocity).is_equal(Vector3.ZERO)
+	assert_vector(body.angular_velocity).is_equal(Vector3.ZERO)
+	assert_array(_resets).contains(["stapler/cancel_reset"])
+	await _frames(4)
+	_pick(body)
+	_up(0.90)
+	assert_int(_confirmed.size()).is_equal(2)
+
+
+func test_pointer_cancel_attempt_change_and_blank_click_clear_selection_without_confirm() -> void:
+	await _setup()
+	var body := _table.body_for("mug")
+	_pick(body)
+	_drag(0.9)
+	_up(0.9, true)
+	assert_array(_confirmed).is_empty()
+	assert_str(_table.selected).is_empty()
+	_pick(body)
+	_table.set_attempt(2)
+	assert_bool(_table.handle_input(_touch(_pixel(0.95), false), _camera)).is_false()
+	assert_str(_table.held).is_empty()
+	assert_array(_confirmed).is_empty()
+	_pick(body)
+	_up(0.3)
+	assert_str(_table.selected).is_equal("mug")
+	_table.handle_input(_touch(Vector2.ZERO, true), _camera)
+	assert_str(_table.selected).is_empty()
+
+
+func test_rotation_starts_at_current_orientation_lifts_and_clears_spin_on_exit() -> void:
+	await _setup()
+	var body := _table.body_for("book")
+	_pick(body)
+	_up(0.6)
+	var initial := Quaternion(Vector3.RIGHT, 0.64)
+	var delta := Quaternion(Vector3.UP, 0.3)
+	body.quaternion = initial
+	_table.apply_rotation(delta, Vector3.UP, "outer")
+	assert_bool(body.global_basis.is_equal_approx(Basis(delta * initial))).is_true()
+	await get_tree().create_timer(0.0, true, true).timeout
+	assert_float(body.linear_velocity.y).is_greater(0.0)
+	body.angular_velocity = Vector3.BACK
+	_table.end_rotation(false)
+	assert_vector(body.angular_velocity).is_equal(Vector3.ZERO)
+
+
+func test_oob_keeps_body_dynamic_and_lifted_then_returns_inside_rotated_margin() -> void:
+	await _setup(["sponge"])
+	var body := _table.body_for("sponge")
+	_pick(body)
+	body.quaternion = Quaternion(Vector3.UP, PI * 0.5)
+	body.position = Vector3(0.2, 0.925, 0.89)
+	body.linear_velocity = Vector3.ZERO
+	body.angular_velocity = Vector3.ZERO
+	_up(0.79, true)
+	assert_array(_resets).is_equal(["sponge/init", "sponge/oob_return"])
+	assert_bool(body.freeze).is_false()
+	assert_float(body.position.z).is_equal_approx(0.89, 0.0001)
+	await _frames(4)
+	assert_float(body.position.z).is_less(0.89)
+	assert_float(body.position.z).is_greater(0.72)
+	assert_float(body.position.y).is_greater(0.90)
+	await _frames(64)
+	assert_float(body.position.z).is_less_equal(0.72 - 0.11 - 0.02 + 0.004)
+	assert_float(body.position.y).is_less(0.84)
+	assert_float(body.position.x).is_equal_approx(0.2, 0.01)
+	assert_array(_contacts).contains(["sponge/table/oob_return"])
+	assert_array(_resets).not_contains(["sponge/fall_reset"])
+
+
+func test_drag_target_allows_overhang_and_ordinary_release_slides_back_without_hard_reset() -> void:
+	await _setup(["sponge"])
+	var body := _table.body_for("sponge")
+	_pick(body)
+	_drag(1.2)
+	await _frames(55)
+	assert_float(body.position.z).is_equal_approx(0.72 - 0.075 - 0.02 + 0.38, 0.005)
+	assert_float(body.position.y).is_equal_approx(0.78 + 0.045 + 0.10, 0.005)
+	_up(0.79)
+	assert_array(_confirmed).is_empty()
+	assert_array(_resets).is_equal(["sponge/init", "sponge/oob_return"])
+	await _frames(55)
+	assert_float(body.position.z).is_less_equal(0.72 - 0.075 - 0.02 + 0.004)
+	assert_array(_resets).is_equal(["sponge/init", "sponge/oob_return"])
+
+
+func test_repeated_rotation_events_cannot_accelerate_horizontal_drag_between_steps() -> void:
+	await _setup(["sponge"])
+	var body := _table.body_for("sponge")
+	_pick(body)
+	_drag(0.75)
+	body.linear_velocity = Vector3.ZERO
+	for i: int in 5:
+		_table.apply_rotation(Quaternion(Vector3.UP, 0.02), Vector3.UP, "outer")
+	await get_tree().create_timer(0.0, true, true).timeout
+	var speed := Vector2(body.linear_velocity.x, body.linear_velocity.z).length()
+	assert_float(speed).is_equal_approx(1.5 * DT / 0.06, 0.0001)
+
+
+func test_falling_held_prop_only_emits_one_reset_and_cannot_be_confirmed() -> void:
+	await _setup(["sponge"])
+	var body := _table.body_for("sponge")
+	_pick(body)
+	body.position = Vector3(0.4, 0.57, 0.88)
+	await get_tree().create_timer(0.0, true, true).timeout
+	assert_array(_resets).is_equal(["sponge/init", "sponge/fall_reset"])
+	assert_bool(_table.handle_input(_touch(_pixel(0.95), false), _camera)).is_false()
+	assert_array(_confirmed).is_empty()
+
+
+func test_true_fall_hard_resets_at_original_slot_and_clears_velocities() -> void:
+	await _setup(["sponge"])
+	var body := _table.body_for("sponge")
+	body.position = Vector3(0.8, 0.581, 0.8)
+	await get_tree().create_timer(0.0, true, true).timeout
+	assert_int(_resets.size()).is_equal(1)
+	await _frames(1)
+	body.position.y = 0.579
+	body.quaternion = Quaternion(Vector3.RIGHT, PI * 0.5)
+	body.linear_velocity = Vector3.DOWN * 2
+	body.angular_velocity = Vector3.ONE
+	await get_tree().create_timer(0.0, true, true).timeout
+	assert_vector(body.linear_velocity).is_equal(Vector3.ZERO)
+	assert_vector(body.angular_velocity).is_equal(Vector3.ZERO)
+	assert_bool(body.position.is_equal_approx(Vector3(-0.56, 0.855, -0.26))).is_true()
+	assert_array(_resets).is_equal(["sponge/init", "sponge/fall_reset"])
+	await _frames(6)
+	assert_array(_contacts).contains(["sponge/table/fall_reset"])
+
+
+func test_jolt_table_and_rail_emit_impulse_sources_and_exclude_item_collisions() -> void:
+	await _setup(["sponge", "soap"])
+	await _frames(15)
+	assert_array(_contacts).contains(["sponge/table/init"])
+	var first := _table.body_for("sponge")
+	var second := _table.body_for("soap")
+	first.position = Vector3(-0.12, 1.6, 0)
+	second.position = Vector3(0.12, 1.6, 0)
+	first.linear_velocity = Vector3.RIGHT * 2
+	second.linear_velocity = Vector3.LEFT * 2
+	await _frames(1)
+	_contacts.clear()
+	await _frames(5)
+	assert_float(first.linear_velocity.x).is_less(1.0)
+	assert_array(_contacts).is_empty()
+	first.position = Vector3(0.79, 0.83, 0.2)
+	first.linear_velocity = Vector3.RIGHT * 2
+	await _frames(10)
+	assert_array(_contacts).contains(["sponge/rail/real", "sponge/table/real"])
+	_pick(first)
+	_up(0.9)
+	assert_bool(_table.cancel_confirmation()).is_true()
+	await _frames(8)
+	assert_array(_contacts).contains(["sponge/table/cancel_reset"])
+
+
+func test_used_item_keeps_original_slot_and_match_result_without_a_pickable_body() -> void:
+	var duel := _match()
+	var initial: PackedStringArray = duel.snapshot().player_remaining
+	var id := initial[2]
+	duel.pick_up(id)
+	duel.drag(true)
+	duel.drop()
+	duel.confirm()
+	duel.advance_tabletop(10.0)
+	duel.advance()
+	duel.release()
+	duel.settle(31.24, 31.10)
+	duel.advance()
+	var snapshot := duel.snapshot()
+	_table.setup(
+		snapshot.attempt,
+		initial,
+		snapshot.player_remaining,
+		snapshot.history,
+		_spec_model,
+	)
+	await _frames(2)
+	var display := _table.used_display(id)
+	assert_object(display).is_not_null()
+	assert_float(display.position.x).is_equal_approx(0.56, 0.0001)
+	assert_float(display.get_meta("remaining")).is_equal_approx(3.76, 0.0001)
+	assert_int(display.get_meta("display_precision")).is_equal(2)
+	assert_object(_table.body_for(id)).is_null()
+	var touch := _touch(_camera.unproject_position(display.global_position), true)
+	assert_bool(_table.handle_input(touch, _camera)).is_false()
+	assert_str(_table.selected).is_empty()
+
+
+func test_private_handling_does_not_change_public_snapshot_or_opponent_placement() -> void:
+	var duel := _match()
+	var control := _match()
+	var initial: PackedStringArray = duel.snapshot().player_remaining
+	await _setup(Array(initial))
+	_table.pickup.connect(duel.pick_up)
+	_table.dropped.connect(
+		func(_id: String) -> void:
+			duel.drag(false)
+			duel.drop(),
+	)
+	_table.drag_confirm.connect(
+		func(_id: String, q: Quaternion) -> void:
+			duel.drag(true)
+			duel.drop(q),
+	)
+	_pick(_table.body_for(initial[1]))
+	_drag(0.91)
+	_table.apply_rotation(Quaternion(Vector3.UP, 0.23), Vector3.UP, "outer")
+	_table.end_rotation(false)
+	assert_dict(duel.snapshot()).is_equal(control.snapshot())
+	_up(0.52)
+	assert_dict(duel.snapshot()).is_equal(control.snapshot())
+	_pick(_table.body_for(initial[0]))
+	_up(0.9)
+	control.pick_up(initial[0])
+	control.drag(true)
+	control.drop()
+	for game: DuelMatch in [duel, control]:
+		game.confirm()
+		game.advance_tabletop(10.0)
+	assert_str(duel.placement().ai_item).is_equal(control.placement().ai_item)
+	assert_str(duel.placement().ai_fixture_id).is_equal(control.placement().ai_fixture_id)
+
+
+func _match() -> DuelMatch:
+	var duel := DuelMatch.new(DuelItems.validated_fixture_ids(), 42)
+	assert_bool(duel.start_match()).is_true()
+	assert_bool(duel.advance()).is_true()
+	return duel
+
+
+func _frames(count: int) -> void:
+	for i: int in count:
+		await get_tree().physics_frame
+
+
+func _spec_model(item: DuelItems.Item) -> Node3D:
+	var visual := MeshInstance3D.new()
+	var mesh := BoxMesh.new()
+	mesh.size = item.dimensions
+	visual.mesh = mesh
+	visual.position = item.collision_bounds().get_center()
+	return visual
+
+
+func _setup(ids: Array = POOL) -> void:
+	_table.setup(1, PackedStringArray(ids), PackedStringArray(ids), [], _spec_model)
+	await _frames(2)
+
+
+func _pick(body: DuelBody) -> void:
+	var point := _camera.unproject_position(body.global_position)
+	assert_bool(_table.handle_input(_touch(point, true), _camera)).is_true()
+	assert_str(_table.held).is_equal(body.item.id)
+
+
+func _pixel(ratio: float) -> Vector2:
+	return get_viewport().get_visible_rect().size * Vector2(0.5, ratio)
+
+
+func _drag(ratio: float) -> void:
+	var event := InputEventScreenDrag.new()
+	event.index = 2
+	event.position = _pixel(ratio)
+	assert_bool(_table.handle_input(event, _camera)).is_true()
+
+
+func _up(ratio: float, canceled := false) -> void:
+	var event := _touch(_pixel(ratio), false)
+	event.canceled = canceled
+	assert_bool(_table.handle_input(event, _camera)).is_true()
+
+
+func _touch(point: Vector2, pressed: bool) -> InputEventScreenTouch:
+	var event := InputEventScreenTouch.new()
+	event.index = 2
+	event.position = point
+	event.pressed = pressed
+	return event
