@@ -137,6 +137,7 @@ class PlaytestLabTest(unittest.TestCase):
         shutil.copy(ROOT / "justfile", self.repo / "justfile")
         shutil.copytree(ROOT / "just", self.repo / "just")
         shutil.copy(ROOT / "scripts" / "playtest_lab.py", self.repo / "scripts" / "playtest_lab.py")
+        shutil.copy(ROOT / "scripts" / "run-godot.sh", self.repo / "scripts" / "run-godot.sh")
         shutil.copy(ROOT / "game" / "playtests" / "smoke_playtest.tscn", self.repo / "game" / "playtests" / "smoke_playtest.tscn")
         (self.repo / ".gitignore").write_text("/game/reports/\n", encoding="utf-8")
 

@@ -21,7 +21,7 @@ playtest SCENE *ARGS:
         printf '找不到体验场景：%s\n' "$scene" >&2
         exit 1
     fi
-    exec "${GODOT_BIN:-godot}" --path game "res://$scene" "$@"
+    exec bash scripts/run-godot.sh --path game "res://$scene" "$@"
 
 [doc("启动 Playtest 场景并在 game/reports/ 下采集隔离证据。")]
 [metadata("usage", "<scene> [-- ARGV...]")]

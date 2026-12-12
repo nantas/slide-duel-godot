@@ -3,6 +3,7 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -37,11 +38,13 @@ class RunGdunitTest(unittest.TestCase):
                 text=True,
                 timeout=10,
             )
-            invocations = [
-                json.loads(line)
-                for line in args_log.read_text(encoding="utf-8").splitlines()
-                if line.strip()
-            ]
+            invocations = []
+            if args_log.exists():
+                invocations = [
+                    json.loads(line)
+                    for line in args_log.read_text(encoding="utf-8").splitlines()
+                    if line.strip()
+                ]
         return result, invocations
 
     def test_zero_test_cases_aborted_is_rejected(self):
@@ -110,8 +113,63 @@ class RunGdunitTest(unittest.TestCase):
         self.assertEqual(len(invocations), 2)
         self.assertEqual(
             invocations[1],
-            ["--path", "game", "-s", "-d", "res://addons/gdUnit4/bin/GdUnitCmdTool.gd", "--add", "res://tests/unit/main_test.gd", "-c", "my suite", ""],
+            ["--path", "game", "-s", "res://addons/gdUnit4/bin/GdUnitCmdTool.gd", "--add", "res://tests/unit/main_test.gd", "-c", "my suite", ""],
         )
+
+    def test_rejects_debugger_and_forced_quit_flags(self):
+        for flag in ("-d", "--debug", "--quit", "--quit-after", "--quit-after=1"):
+            with self.subTest(flag=flag):
+                result, _ = self.run_wrapper(
+                    "headless",
+                    "tests/unit/",
+                    flag,
+                    godot_script="sys.exit(0)\n",
+                )
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertTrue(result.stderr.strip())
+
+    def test_forwards_forced_quit_flags_after_double_dash(self):
+        result, invocations = self.run_wrapper(
+            "headless",
+            "tests/unit/main_test.gd",
+            "--",
+            "-d",
+            "--quit-after",
+            "1",
+            godot_script="print('Executed test cases : (1/1)')\nsys.exit(0)\n",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("-d", invocations[1])
+        self.assertIn("--quit-after", invocations[1])
+
+    @unittest.skipIf(shutil.which(os.environ.get("GODOT_BIN", "godot")) is None, "需要真实的 Godot 可执行文件")
+    def test_runtime_error_fails_cleanly_without_crash_signal(self):
+        reports = ROOT / "game/reports"
+        reports.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="gdunit-err-", dir=reports) as directory:
+            tmp_dir = Path(directory)
+            suite = tmp_dir / "runtime_error_test.gd"
+            suite.write_text(
+                "extends GdUnitTestSuite\n"
+                "\n"
+                "\n"
+                "func test_hits_runtime_error() -> void:\n"
+                "\tvar d := {}\n"
+                "\tvar x = d.missing_key\n"
+                "\tassert_that(x).is_not_null()\n",
+                encoding="utf-8",
+            )
+            result = subprocess.run(
+                ["bash", str(SCRIPT), "headless", f"reports/{tmp_dir.name}/runtime_error_test.gd"],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+                timeout=180,
+            )
+        combined = result.stdout + result.stderr
+        self.assertEqual(result.returncode, 100, combined[-2000:])
+        self.assertIn("Godot Runtime Error", combined)
+        self.assertNotIn("handle_crash", combined)
 
 
 if __name__ == "__main__":

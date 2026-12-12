@@ -32,6 +32,7 @@ class AssetsTest(unittest.TestCase):
         self.local.mkdir(parents=True)
         (self.root / "scripts").mkdir()
         shutil.copy(ROOT / "scripts/assets.py", self.root / "scripts/assets.py")
+        shutil.copy(ROOT / "scripts/run-godot.sh", self.root / "scripts/run-godot.sh")
         shutil.copy(ROOT / "justfile", self.root / "justfile")
         shutil.copytree(ROOT / "just", self.root / "just")
 
