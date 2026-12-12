@@ -1,6 +1,10 @@
 class_name DuelRace
 extends Node3D
 
+signal contact(lane: int, item_id: String, speed: float)
+signal wall_bounce(lane: int)
+signal motion(lane: int, item_id: String, speed: float)
+signal lane_settled(lane: int)
 signal finished(record: Dictionary)
 
 enum State {
@@ -54,12 +58,20 @@ func _physics_process(_delta: float) -> void:
 			continue
 		var body := _bodies[lane]
 		body.respond_to_deck(stop.wrapping_up)
-		stop.advance(body.linear_velocity.length(), body.angular_velocity.length())
+		var speed := body.linear_velocity.length()
+		stop.advance(speed, body.angular_velocity.length())
+		if body.impact_speed > 0.0:
+			contact.emit(lane, body.item.id, body.impact_speed)
+		if body.hit_wall and not stop.bounced:
+			stop.bounced = true
+			wall_bounce.emit(lane)
 		if stop.settled:
 			body.linear_velocity = Vector3.ZERO
 			body.angular_velocity = Vector3.ZERO
 			body.freeze = true
+			lane_settled.emit(lane)
 		else:
+			motion.emit(lane, body.item.id, speed)
 			body.apply_resistance(stop.wrapping_up, STEP)
 	if _stops[0].settled and _stops[1].settled:
 		state = State.FINISHED
@@ -195,6 +207,7 @@ func _load(match_seed: int, attempt: int, initial: Array) -> void:
 
 class Stop:
 	var elapsed := 0
+	var bounced := false
 	var quiet := 0
 	var settled := false
 	var wrapping_up := false

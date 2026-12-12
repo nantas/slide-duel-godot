@@ -1,40 +1,54 @@
 extends GdUnitTestSuite
 
 
-func test_tiers_and_opening_are_fixed() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 43
-	assert_array(DuelPool.build(false, rng)).is_equal(
-		["sponge", "stapler", "balloon", "mug", "soap", "rubber_ball"],
-	)
-	for item: String in ["sponge", "stapler", "paper_ball"]:
-		assert_int(DuelPool.TIERS[item]).is_equal(DuelPool.Tier.WEAK)
-	for item: String in ["balloon", "mug", "book"]:
-		assert_int(DuelPool.TIERS[item]).is_equal(DuelPool.Tier.MEDIUM)
-	for item: String in ["soap", "rubber_ball"]:
-		assert_int(DuelPool.TIERS[item]).is_equal(DuelPool.Tier.STRONG)
+func test_tiered_draw_is_deterministic_and_covers_all_items() -> void:
+	var seen: Dictionary[String, bool] = { }
+	for seed_value: int in 256:
+		var a := RandomNumberGenerator.new()
+		var b := RandomNumberGenerator.new()
+		a.seed = seed_value
+		b.seed = seed_value
+		var pool := DuelPool.build(false, a)
+		assert_array(pool).is_equal(DuelPool.build(false, b))
+		assert_int(pool.size()).is_equal(6)
+		var unique: Dictionary[String, bool] = { }
+		for i: int in 6:
+			assert_int(DuelPool.TIERS[pool[i]]).is_equal(1 + i / 2)
+			unique[pool[i]] = true
+			seen[pool[i]] = true
+		assert_int(unique.size()).is_equal(6)
+	assert_int(seen.size()).is_equal(13)
 
 
-func test_four_equally_likely_rematch_combinations() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 857
-	var counts: Dictionary[String, int] = {
-		"sponge balloon": 0,
-		"sponge mug": 0,
-		"stapler balloon": 0,
-		"stapler mug": 0,
-	}
-	for trial: int in 4096:
-		var pool := DuelPool.build(true, rng)
-		for fixed: String in ["paper_ball", "book", "soap", "rubber_ball"]:
-			if not pool.has(fixed):
-				fail("重赛缺少必选物品 " + fixed)
-				return
-			pool.remove_at(pool.find(fixed))
-		var pair := " ".join(pool)
-		if not counts.has(pair):
-			fail("首发保留物品不符合弱中各一件的要求 " + pair)
-			return
-		counts[pair] += 1
-	for count: int in counts.values():
-		assert_int(count).is_between(880, 1170)
+func test_rematch_equal_unordered_set_replaces_one_in_same_tier() -> void:
+	for seed_value: int in 256:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = seed_value
+		var original := DuelPool.build(false, rng)
+		var reversed := original.duplicate()
+		reversed.reverse()
+		rng.seed = seed_value
+		var replacement := DuelPool.build(true, rng, reversed)
+		var changed := 0
+		for i: int in 6:
+			if replacement[i] != original[i]:
+				changed += 1
+				assert_bool(replacement[i] in original).is_false()
+				assert_int(DuelPool.TIERS[replacement[i]]).is_equal(DuelPool.TIERS[original[i]])
+		assert_int(changed).is_equal(1)
+		rng.seed = seed_value
+		assert_array(DuelPool.build(true, rng, PackedStringArray(["sponge"]))).is_equal(original)
+
+
+func test_fixture_map_requires_exact_keys_and_valid_ids() -> void:
+	var fixtures := DuelItems.validated_fixture_ids()
+	assert_bool(DuelPool.accepts_fixtures(fixtures)).is_true()
+	fixtures.erase("piggy_bank")
+	assert_bool(DuelPool.accepts_fixtures(fixtures)).is_false()
+	fixtures = DuelItems.validated_fixture_ids()
+	fixtures["foreign"] = PackedStringArray(["foreign_gp_1"])
+	assert_bool(DuelPool.accepts_fixtures(fixtures)).is_false()
+	fixtures.erase("foreign")
+	for invalid: String in ["", "piggy_bank_baseline", "mug_gp_1", "piggy_bank_gp_17"]:
+		fixtures["piggy_bank"] = PackedStringArray([invalid])
+		assert_bool(DuelPool.accepts_fixtures(fixtures)).is_false()

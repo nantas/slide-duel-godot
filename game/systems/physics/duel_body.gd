@@ -26,6 +26,7 @@ var backstop: StaticBody3D
 var deck: StaticBody3D
 var hit_wall := false
 var contacts := 0
+var impact_speed := 0.0
 var _membrane: DuelMembrane
 var _impact := false
 var _drag: Vector3
@@ -81,6 +82,7 @@ func clear() -> void:
 	angular_velocity = Vector3.ZERO
 	hit_wall = false
 	contacts = 0
+	impact_speed = 0.0
 	_impact = false
 	_membrane = null
 	item = null
@@ -201,10 +203,15 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 		if not recovery.is_zero_approx():
 			state.transform = state.transform.translated(deck.global_basis * recovery)
 	contacts = state.get_contact_count()
+	impact_speed = 0.0
 	_impact = false
 	for i: int in contacts:
 		if state.get_contact_impulse(i).length_squared() <= 0.0:
 			continue
+		# 只取法向相对速度，沿台面滑动不会反复触发撞击声。
+		var relative := state.get_contact_local_velocity_at_position(i)
+		relative -= state.get_contact_collider_velocity_at_position(i)
+		impact_speed = maxf(impact_speed, absf(relative.dot(state.get_contact_local_normal(i))))
 		var other := state.get_contact_collider_object(i)
 		if backstop != null and other == backstop:
 			hit_wall = true

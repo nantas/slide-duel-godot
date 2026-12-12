@@ -29,6 +29,8 @@ var _presentation: DuelPresentation
 var _opponent: DuelAi
 var _phase := Phase.MENU
 var _rematch := false
+var _initial_pool := PackedStringArray()
+var _match_id := 0
 var _attempt := 0
 var _round_number := 1
 var _player_score := 0
@@ -66,6 +68,8 @@ func snapshot() -> Dictionary:
 	return {
 		"phase": _phase,
 		"is_rematch": _rematch,
+		"initial_pool": _initial_pool.duplicate(),
+		"match_id": _match_id,
 		"round_number": _round_number,
 		"attempt": _attempt,
 		"nickname": "" if _phase == Phase.MENU else _presentation.nickname,
@@ -125,6 +129,7 @@ func return_to_menu() -> bool:
 	if _phase != Phase.MATCH_RESULT:
 		return false
 	_clear_match()
+	_initial_pool.clear()
 	_opponent = null
 	_rematch = false
 	_phase = Phase.MENU
@@ -254,10 +259,13 @@ func settle(
 
 
 func _start(is_rematch: bool) -> void:
+	var previous_pool := _initial_pool.duplicate() if is_rematch else PackedStringArray()
 	_clear_match()
+	_match_id += 1
 	_rematch = is_rematch
 	_presentation.new_opponent()
-	_player_remaining = DuelPool.build(_rematch, _decision)
+	_initial_pool = DuelPool.build(_rematch, _decision, previous_pool)
+	_player_remaining = _initial_pool.duplicate()
 	_ai_remaining = _player_remaining.duplicate()
 	_phase = Phase.VS
 

@@ -1,15 +1,14 @@
 class_name DuelArena
 extends Node3D
 
-const TABLE := Vector3(0, 0.78, -2.6)
+const TABLE := DuelCameraRig.TABLE
 const RENDER_SEGMENTS := 84
 
-var _props: Dictionary[String, DuelBody] = { }
-var _pads: Dictionary[String, MeshInstance3D] = { }
+var environment := Environment.new()
+var _pads: Dictionary[String, ShaderMaterial] = { }
 
 @onready var race := DuelRace.new()
-@onready var _camera := Camera3D.new()
-@onready var _table := Node3D.new()
+@onready var table := DuelTabletopController.new()
 @onready var _rack := Node3D.new()
 @onready var _doors := Node3D.new()
 
@@ -23,153 +22,153 @@ static func asset_available(path: String) -> bool:
 
 func _ready() -> void:
 	add_child(race)
-	add_child(_camera)
-	_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	_camera.keep_aspect = Camera3D.KEEP_WIDTH
-	_camera.current = true
-	var environment := Environment.new()
+	add_child(_rack)
+	add_child(_doors)
+	add_child(table)
 	environment.background_mode = Environment.BG_COLOR
 	environment.background_color = DuelVisuals.INDIGO
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color("e0eaff")
 	environment.ambient_light_energy = 0.8
-	_camera.environment = environment
-	var key := DirectionalLight3D.new()
-	key.rotation_degrees = Vector3(-54, -36, 0)
-	key.light_color = Color("fff6e8")
-	key.light_energy = 1.2
-	key.shadow_enabled = true
-	key.shadow_bias = 0.18
-	key.shadow_normal_bias = 0.45
-	key.directional_shadow_max_distance = 18
-	add_child(key)
-	add_child(_rack)
-	add_child(_doors)
-	add_child(_table)
-	_table.position = TABLE
 	_build_table()
 	_build_track()
+	show_menu()
 
 
-func show_table(items: PackedStringArray) -> void:
-	_table.show()
+func show_menu() -> void:
+	race.clear()
+	race.hide()
+	_rack.show()
+	_doors.hide()
+	table.hide()
+
+
+func show_table(view: Dictionary, center := TABLE) -> void:
+	race.clear()
+	race.hide()
 	_rack.hide()
 	_doors.hide()
-	_look(TABLE, Vector3(0, 0.8, 0.6), 2.04)
-	_clear_table()
-	for i: int in 6:
-		var pad := _table.get_node("Pad%d" % i) as MeshInstance3D
-		pad.visible = i < items.size()
-		if not pad.visible:
-			continue
-		var id := items[i]
-		var spec := DuelItems.get_item(id)
-		var prop := DuelBody.new()
-		prop.assemble(spec, true)
-		prop.add_child(_model(spec))
-		prop.position = pad.position
-		_table.add_child(prop)
-		_props[id] = prop
-		_pads[id] = pad
-	select("", Quaternion.IDENTITY)
+	table.position = Vector3(center.x, 0, center.z)
+	table.show()
+	table.setup(view.attempt, view.initial_pool, view.player_remaining, view.history, _model)
+	_pads.clear()
+	for index: int in view.initial_pool.size():
+		var id: String = view.initial_pool[index]
+		var pad := table.get_node("Pad%d" % index) as MeshInstance3D
+		var surface := pad.material_override as ShaderMaterial
+		var used := table.used_display(id)
+		if used == null:
+			_pads[id] = surface
+		else:
+			surface.set_shader_parameter("tint", DuelVisuals.INK)
+			for mesh: MeshInstance3D in DuelItemModel.meshes(used):
+				mesh.transparency = 0.65
+			var marker := _box(used, Vector3(0.32, 0.012, 0.034), Vector3.ZERO, DuelVisuals.MUTED)
+			marker.position.y = 0.006 - used.position.y + DuelTabletopController.TOP
+			marker.rotation.y = PI / 4.0
+	select("")
 
 
-func select(chosen: String, orientation: Quaternion) -> void:
-	for id: String in _props:
-		var prop := _props[id]
-		var selected := chosen == id
-		prop.quaternion = orientation if selected else Quaternion.IDENTITY
-		var hull := Transform3D(prop.basis, Vector3.ZERO) * prop.item.collision_bounds()
-		prop.position.y = 0.027 - hull.position.y + (0.06 if selected else 0.0)
-		var surface := _pads[id].material_override as StandardMaterial3D
-		surface.albedo_color = DuelVisuals.BLUE if selected else Color("334b78")
+func select(chosen: String) -> void:
+	for id: String in _pads:
+		_pads[id].set_shader_parameter(
+			"tint",
+			DuelVisuals.BLUE if chosen == id else DuelVisuals.LINE,
+		)
 
 
-func show_launch(placement: Dictionary) -> void:
-	_clear_table()
-	_table.hide()
+func show_launch(placement: Dictionary) -> AABB:
 	_rack.show()
 	_doors.show()
-	_look(Vector3(-0.29, 0.20, 0.43), Vector3(-0.42, 0.9075, 0), 3.48)
-	race.mount_model(0, _model(DuelItems.get_item(placement.player_item)))
-	race.mount_model(1, _model(DuelItems.get_item(placement.ai_item)))
+	race.show()
+	var player := _model(DuelItems.get_item(placement.player_item))
+	var opponent := _model(DuelItems.get_item(placement.ai_item))
+	_layer(player, 0)
+	_layer(opponent, 1)
+	race.mount_model(0, player)
+	race.mount_model(1, opponent)
+	return DuelItemModel.bounds(player)
 
 
-func follow(player: Vector3, ai: Vector3) -> void:
+func hide_table() -> void:
+	table.clear()
+	table.hide()
+
+
+func start_race() -> void:
 	_doors.hide()
-	var span := absf((player - ai).dot(Vector3(0.88, 0.47, 0))) + 0.64
-	var width := maxf(2.55, maxf(absf(player.z - ai.z) + 0.92, span * 360 / 254))
-	var target := (player + ai) * 0.5
-	target.z = minf(target.z + 0.12, DuelTrack.END - width * 0.25)
-	_look(target, Vector3(-0.47, 0.88, 0), width)
-	_camera.position += _camera.basis.y * width * 0.04
 
 
-func _clear_table() -> void:
-	for body: DuelBody in _props.values():
-		_table.remove_child(body)
-		body.queue_free()
-	_props.clear()
-	_pads.clear()
-
-
-func _look(target: Vector3, direction: Vector3, width: float) -> void:
-	_camera.size = width
-	_camera.position = target + direction * 9.0
-	_camera.look_at(target)
+func _layer(root: Node3D, lane: int) -> void:
+	var mask := DuelCameraRig.PLAYER_LAYER if lane == 0 else DuelCameraRig.OPPONENT_LAYER
+	if root is VisualInstance3D:
+		root.layers = mask
+	for visual: VisualInstance3D in root.find_children("*", "VisualInstance3D", true, false):
+		visual.layers = mask
 
 
 func _build_table() -> void:
-	_box(_table, Vector3(1.98, 0.15, 1.81), Vector3(0, -0.09, 0), DuelVisuals.BLUE)
-	_box(_table, Vector3(1.93, 0.08, 1.76), Vector3(0, -0.04, 0), Color("203761"))
+	var top := Vector3.UP * DuelTabletopController.TOP
+	_box(table, Vector3(1.98, 0.15, 1.54), top - Vector3.UP * 0.08, DuelVisuals.BLUE)
+	_box(table, Vector3(1.88, 0.08, 1.44), top - Vector3.UP * 0.04, Color("203761"))
 	for side: float in [-1.0, 1.0]:
-		_box(_table, Vector3(1.84, 0.012, 0.018), Vector3(0, 0, side * 0.84), DuelVisuals.SKY)
-		for end: float in [-1.0, 1.0]:
-			_box(
-				_table,
-				Vector3(0.08, 0.022, 0.08),
-				Vector3(side * 0.94, 0, end * 0.84),
-				DuelVisuals.YELLOW,
-			)
-	for i: int in 6:
-		var point := Vector3((i % 3 - 1) * 0.616, 0.013, -0.39 if i < 3 else 0.39)
-		var pad := _box(_table, Vector3(0.575, 0.026, 0.73), point, DuelVisuals.LINE)
-		pad.name = "Pad%d" % i
+		_box(
+			table,
+			Vector3(0.05, 0.07, 1.54),
+			top + Vector3(side * 0.965, 0.035, 0),
+			DuelVisuals.SKY,
+		)
+		_box(
+			table,
+			Vector3(1.88, 0.07, 0.05),
+			top + Vector3(0, 0.035, side * 0.745),
+			DuelVisuals.SKY,
+		)
+	for index: int in 6:
+		var point := DuelTabletopController.slot(index)
+		var pad := _box(table, Vector3(0.53, 0.002, 0.49), point, DuelVisuals.LINE)
+		pad.name = "Pad%d" % index
 
 
 func _build_track() -> void:
 	for lane: int in 2:
 		var center: float = DuelTrack.CENTERS[lane]
+		var rail := Node3D.new()
+		var gate := Node3D.new()
+		_rack.add_child(rail)
+		_doors.add_child(gate)
 		var color := DuelVisuals.SKY if lane == 0 else DuelVisuals.ORANGE
-		_strip(center, DuelTrack.WIDTH, -DuelTrack.THICKNESS, 0.0, DuelVisuals.BLUE)
+		_strip(rail, center, DuelTrack.WIDTH, -DuelTrack.THICKNESS, 0.0, DuelVisuals.BLUE)
 		for side: float in [-1.0, 1.0]:
 			var x := center + side * (DuelTrack.WIDTH + DuelTrack.WALL) * 0.5
-			_strip(x, DuelTrack.WALL, -DuelTrack.THICKNESS, 0.075, color)
-			_box(_doors, Vector3(0.026, 0.25, 0.7), Vector3(x, 0.139, 0.33), Color(color, 0.42))
-			_box(_doors, Vector3(0.024, 0.016, 0.7), Vector3(x, 0.264, 0.33), color)
+			_strip(rail, x, DuelTrack.WALL, -DuelTrack.THICKNESS, 0.075, color)
+			_box(gate, Vector3(0.026, 0.25, 0.7), Vector3(x, 0.139, 0.33), Color(color, 0.42))
+			_box(gate, Vector3(0.024, 0.016, 0.7), Vector3(x, 0.264, 0.33), color)
 		_box(
-			_doors,
+			gate,
 			Vector3(DuelTrack.WIDTH, 0.018, 0.7),
 			Vector3(center, 0.005, 0.33),
 			Color(color, 0.48),
 		)
 		for z: float in [-0.02, 0.68]:
 			_box(
-				_doors,
+				gate,
 				Vector3(DuelTrack.WIDTH, 0.25, 0.014),
 				Vector3(center, 0.139, z),
 				Color("d9f2ff38"),
 			)
-			_box(_doors, Vector3(DuelTrack.WIDTH, 0.017, 0.017), Vector3(center, 0.264, z), color)
+			_box(gate, Vector3(DuelTrack.WIDTH, 0.017, 0.017), Vector3(center, 0.264, z), color)
 		for index: int in range(1, int(DuelMatch.FINISH) + 1):
-			_mark(center, index)
+			_mark(rail, center, index)
 		var pad := 1.8 * DuelTrack.UNIT
 		_box(
-			_rack,
+			rail,
 			Vector3(DuelTrack.WIDTH, 0.006, pad),
 			Vector3(center, -DuelTrack.DROP, DuelTrack.END - pad / 2.0),
 			DuelVisuals.YELLOW,
 		)
+		_layer(rail, lane)
+		_layer(gate, lane)
 	_box(_rack, DuelTrack.STOP_SIZE, DuelTrack.STOP_CENTER, DuelVisuals.YELLOW)
 	for index: int in 11:
 		var point := DuelTrack.STOP_CENTER + Vector3(
@@ -180,13 +179,13 @@ func _build_track() -> void:
 		_box(_rack, Vector3(0.12, 0.018, DuelTrack.STOP_SIZE.z), point, DuelVisuals.INK)
 
 
-func _mark(center: float, index: int) -> void:
+func _mark(rail: Node3D, center: float, index: int) -> void:
 	var major := index % 5 == 0
 	var frame := DuelTrack.frame(DuelTrack.distance_at(index * DuelTrack.UNIT))
 	frame.origin.x = center
 	var color := Color.WHITE if major else Color("7ca8ff")
 	var size := Vector3(DuelTrack.WIDTH, 0.007, 0.021 if major else 0.014)
-	var stripe := _box(_rack, size, Vector3.ZERO, color)
+	var stripe := _box(rail, size, Vector3.ZERO, color)
 	stripe.transform = frame.translated_local(Vector3.UP * 0.003)
 	if major:
 		var number := Label3D.new()
@@ -196,10 +195,10 @@ func _mark(center: float, index: int) -> void:
 		number.pixel_size = 0.0035
 		number.transform = frame.translated_local(Vector3(0.41, 0.016, -0.18))
 		number.basis *= Basis(Vector3.BACK, Vector3.RIGHT, Vector3.UP)
-		_rack.add_child(number)
+		rail.add_child(number)
 
 
-func _strip(x: float, width: float, bottom: float, top: float, color: Color) -> void:
+func _strip(rail: Node3D, x: float, width: float, bottom: float, top: float, color: Color) -> void:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for vertex: Vector3 in DuelTrack.faces(width, bottom, top, RENDER_SEGMENTS):
@@ -209,7 +208,7 @@ func _strip(x: float, width: float, bottom: float, top: float, color: Color) -> 
 	strip.position.x = x
 	strip.mesh = surface.commit()
 	strip.material_override = _paint(color)
-	_rack.add_child(strip)
+	rail.add_child(strip)
 
 
 func _model(spec: DuelItems.Item) -> Node3D:
@@ -220,6 +219,7 @@ func _model(spec: DuelItems.Item) -> Node3D:
 	):
 		model = DuelItemModel.create(spec)
 	if model != null:
+		DuelVisuals.shade_model(model)
 		model.tree_exiting.connect(_release_model.bind(model), CONNECT_ONE_SHOT)
 		return model
 	# 公开检出缺少受限的 GLB 时仍可按碰撞规格操作。
@@ -258,11 +258,12 @@ func _box(parent: Node3D, size: Vector3, point: Vector3, color: Color) -> MeshIn
 	return node
 
 
-func _paint(color: Color) -> StandardMaterial3D:
+func _paint(color: Color) -> Material:
+	if color.a == 1.0:
+		return DuelVisuals.toon_material(color)
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
 	material.roughness = 1.0
 	material.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	if color.a < 1.0:
-		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	return material

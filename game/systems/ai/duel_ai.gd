@@ -11,7 +11,7 @@ enum Personality {
 }
 
 const TIER := DuelPool.Tier
-const VOLATILE: Array[String] = ["mug", "book", "rubber_ball"]
+const VOLATILE_IDS: Array[String] = ["mug", "book", "rubber_ball", "penguin_tumbler", "piggy_bank"]
 
 var _personality: Personality
 
@@ -46,7 +46,7 @@ func weight(item: String, player_score: int, ai_score: int, last_tier: DuelPool.
 	if player_score == 2 and ai_score == 2:
 		return { TIER.WEAK: 1.0, TIER.MEDIUM: 1.3, TIER.STRONG: 1.6 }[tier]
 
-	var volatile := item in VOLATILE
+	var volatile := item in VOLATILE_IDS
 	var value := _base_weight(tier, volatile)
 	if tier == TIER.STRONG:
 		if ai_score > player_score:
@@ -62,7 +62,7 @@ func weight(item: String, player_score: int, ai_score: int, last_tier: DuelPool.
 			value *= 0.5
 		value *= 0.6 if volatile else 1.4
 	if predicts() and last_tier != TIER.NONE:
-		value *= _response(tier, volatile, last_tier, ai_score - player_score)
+		value *= _response(tier, volatile, last_tier, ai_score - player_score, player_score == 2)
 	return value
 
 
@@ -85,7 +85,14 @@ func _base_weight(tier: DuelPool.Tier, volatile: bool) -> float:
 	return 1.0
 
 
-func _response(tier: DuelPool.Tier, volatile: bool, last_tier: DuelPool.Tier, lead: int) -> float:
+func _response(
+	tier: DuelPool.Tier,
+	volatile: bool,
+	last_tier: DuelPool.Tier,
+	lead: int,
+	player_match_point: bool,
+) -> float:
+	var must_win := lead < 0 or player_match_point
 	var prediction := last_tier
 	if _personality == Personality.REVERSE:
 		if last_tier == TIER.WEAK:
@@ -97,11 +104,11 @@ func _response(tier: DuelPool.Tier, volatile: bool, last_tier: DuelPool.Tier, le
 			return { TIER.WEAK: 1.4, TIER.MEDIUM: 1.6, TIER.STRONG: 1.0 }[tier]
 		TIER.MEDIUM:
 			if tier == TIER.STRONG:
-				return 1.8 if lead < 0 else 1.2
+				return 1.8 if must_win else 1.2
 			if tier == TIER.MEDIUM:
 				return 1.5
 		TIER.STRONG:
-			if lead < 0:
+			if must_win:
 				if tier == TIER.STRONG:
 					return 1.8
 				if tier == TIER.MEDIUM and not volatile:
