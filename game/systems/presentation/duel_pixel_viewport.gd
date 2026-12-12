@@ -1,0 +1,103 @@
+class_name DuelPixelViewport
+extends Control
+
+const PLAYER := 0
+const OPPONENT := 1
+
+var cameras: Array[Camera3D] = []
+var views: Array[SubViewport] = []
+var pixel_scale := 1
+var split := false
+var _screens: Array[TextureRect] = []
+var _dpr := 1.0
+var _rulers: Array[Line2D] = []
+var _pins: Array[Polygon2D] = []
+
+
+static func resolution(display: Vector2i, dpr: float) -> Dictionary:
+	var k := maxi(1, roundi(2.0 * dpr))
+	return {
+		"scale": k,
+		"low": Vector2i(ceili(float(display.x) / k), 2 * ceili(display.y / (2.0 * k))),
+	}
+
+
+func _ready() -> void:
+	mouse_filter = MOUSE_FILTER_IGNORE
+	clip_contents = true
+	for lane: int in 2:
+		var view := SubViewport.new()
+		view.world_3d = get_viewport().find_world_3d()
+		view.msaa_3d = Viewport.MSAA_DISABLED
+		view.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+		view.use_taa = false
+		view.gui_disable_input = true
+		add_child(view)
+		views.append(view)
+		var camera := Camera3D.new()
+		camera.current = true
+		view.add_child(camera)
+		cameras.append(camera)
+		var screen := TextureRect.new()
+		screen.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		screen.texture_filter = TEXTURE_FILTER_NEAREST
+		screen.mouse_filter = MOUSE_FILTER_IGNORE
+		screen.texture = view.get_texture()
+		add_child(screen)
+		_screens.append(screen)
+		var ruler := Line2D.new()
+		ruler.width = 3
+		ruler.default_color = DuelVisuals.YELLOW
+		screen.add_child(ruler)
+		_rulers.append(ruler)
+		var pin := Polygon2D.new()
+		pin.polygon = PackedVector2Array([Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT])
+		pin.scale = Vector2.ONE * 6
+		pin.color = DuelVisuals.SKY if lane == PLAYER else DuelVisuals.ORANGE
+		ruler.add_child(pin)
+		_pins.append(pin)
+	resized.connect(_resize)
+	_resize()
+
+
+func configure(dual: bool, dpr: float = 1.0) -> void:
+	if split == dual and is_equal_approx(dpr, _dpr):
+		return
+	split = dual
+	_dpr = dpr
+	_resize()
+
+
+## 将 HUD 的逻辑像素坐标换算成投射射线所需的离屏坐标。
+func camera_point(point: Vector2, lane: int = PLAYER) -> Vector2:
+	return (point - _screens[lane].position) / pixel_scale
+
+
+func measure(lane: int, anchor: Vector3) -> void:
+	var start := cameras[lane].unproject_position(anchor) * pixel_scale
+	var stop := anchor
+	stop.z = DuelTrack.END
+	var end := cameras[lane].unproject_position(stop) * pixel_scale
+	_rulers[lane].points = PackedVector2Array(
+		[start, end, end + Vector2.UP * 7, end + Vector2.DOWN * 7]
+	)
+	_pins[lane].position = start
+
+
+func _resize() -> void:
+	if views.is_empty() or size.x < 2 or size.y < 2:
+		return
+	var config := resolution(Vector2i(size.ceil()), _dpr)
+	pixel_scale = config.scale
+	var low: Vector2i = config.low
+	if split:
+		low.y = low.y >> 1
+	for lane: int in 2:
+		var enabled := lane == PLAYER or split
+		views[lane].size = low
+		var mode := SubViewport.UPDATE_ALWAYS if enabled else SubViewport.UPDATE_DISABLED
+		views[lane].render_target_update_mode = mode
+		_screens[lane].visible = enabled
+		_screens[lane].size = Vector2(low * pixel_scale)
+		_screens[lane].position.y = low.y * pixel_scale if split and lane == PLAYER else 0
+		_rulers[lane].visible = split
