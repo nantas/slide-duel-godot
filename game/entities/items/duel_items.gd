@@ -22,12 +22,17 @@ const SIMULATION_IDS := IDS
 const PLAYABLE_IDS: Array[String] = [
 	"sponge",
 	"stapler",
+	"paper_ball",
+	"plunger",
+	"poop_plush",
 	"balloon",
 	"mug",
+	"book",
+	"penguin_tumbler",
 	"soap",
 	"rubber_ball",
-	"paper_ball",
-	"book",
+	"microphone",
+	"piggy_bank",
 ]
 const PHYSICS_CONFIRMED_IDS: Array[String] = []
 const GAMEPLAY_COUNT := 16

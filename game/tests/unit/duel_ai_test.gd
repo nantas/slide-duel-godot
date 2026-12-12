@@ -15,16 +15,7 @@ func test_opening_preferences_and_tilt_when_behind() -> void:
 	assert_float(aggressive.weight("soap", 0, 0, TIER.NONE)).is_equal(1.8)
 	assert_float(tilt.weight("soap", 1, 1, TIER.NONE)).is_equal(0.7)
 	assert_float(tilt.weight("soap", 1, 0, TIER.NONE)).is_equal_approx(2.625, 0.00001)
-	for item: String in [
-		"sponge",
-		"stapler",
-		"paper_ball",
-		"balloon",
-		"mug",
-		"book",
-		"soap",
-		"rubber_ball",
-	]:
+	for item: String in DuelItems.PLAYABLE_IDS:
 		assert_float(balanced.weight(item, 0, 0, TIER.NONE)).is_equal(1.0)
 		for ai: DuelAi in [conservative, aggressive, balanced, tilt]:
 			assert_float(ai.weight(item, 1, 0, TIER.WEAK)).is_equal(
@@ -90,3 +81,32 @@ func test_weighted_draw_uses_only_remaining_items() -> void:
 	assert_int(strong).is_between(650, 790)
 	assert_str(ai.choose(PackedStringArray(), 0, 0, TIER.NONE, rng)).is_empty()
 	assert_str(ai.choose(PackedStringArray(["unknown"]), 0, 0, TIER.NONE, rng)).is_empty()
+
+
+func test_all_personality_base_weights_and_volatile_items() -> void:
+	var expected := {
+		"sponge": [1.6, 0.7, 1.0, 1.5],
+		"stapler": [1.6, 0.7, 1.0, 1.5],
+		"paper_ball": [1.6, 0.7, 1.0, 1.5],
+		"plunger": [1.6, 0.7, 1.0, 1.5],
+		"poop_plush": [1.6, 0.7, 1.0, 1.5],
+		"balloon": [1.3, 1.0, 1.0, 1.2],
+		"mug": [1.1, 1.0, 1.0, 1.0],
+		"book": [1.1, 1.0, 1.0, 1.0],
+		"penguin_tumbler": [1.1, 1.0, 1.0, 1.0],
+		"soap": [0.6, 1.8, 1.0, 0.7],
+		"microphone": [0.6, 1.8, 1.0, 0.7],
+		"rubber_ball": [0.4, 1.8, 1.0, 0.5],
+		"piggy_bank": [0.4, 1.8, 1.0, 0.5],
+	}
+	var rng := RandomNumberGenerator.new()
+	for item: String in expected:
+		for personality: DuelAi.Personality in PERSONALITY.values():
+			var ai := DuelAi.new(personality)
+			var value: float = expected[item][personality] if personality < 4 else 1.0
+			assert_float(ai.weight(item, 0, 0, TIER.NONE)).is_equal(value)
+			assert_str(ai.choose(PackedStringArray([item]), 0, 0, TIER.NONE, rng)).is_equal(item)
+	for item: String in ["mug", "book", "rubber_ball", "penguin_tumbler", "piggy_bank"]:
+		var ai := DuelAi.new(PERSONALITY.BALANCED)
+		var tier_factor := 0.6 if DuelPool.TIERS[item] == TIER.STRONG else 1.0
+		assert_float(ai.weight(item, 1, 2, TIER.NONE)).is_equal_approx(0.4 * tier_factor, 0.00001)

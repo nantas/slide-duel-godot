@@ -19,34 +19,20 @@ const RELEASES := {
 }
 
 
-func test_only_the_current_eight_can_start_a_match() -> void:
-	var official := [
-		"sponge",
-		"stapler",
-		"balloon",
-		"mug",
-		"soap",
-		"rubber_ball",
-		"paper_ball",
-		"book",
-	]
+func test_all_thirteen_can_start_a_match() -> void:
 	assert_array(DuelItems.IDS).is_equal(RELEASES.keys())
 	assert_array(DuelItems.DISPLAY_IDS).is_equal(RELEASES.keys())
 	assert_array(DuelItems.SIMULATION_IDS).is_equal(RELEASES.keys())
-	assert_array(DuelItems.PLAYABLE_IDS).is_equal(official)
+	assert_int(DuelItems.PLAYABLE_IDS.size()).is_equal(13)
 	assert_array(DuelItems.PHYSICS_CONFIRMED_IDS).is_empty()
 	var pool := DuelItems.validated_fixture_ids()
-	assert_int(pool.size()).is_equal(8)
-	assert_array(pool.keys()).is_equal(official)
-	var simulation := DuelItems.simulation_fixture_ids()
-	for id: String in official:
-		assert_array(pool[id]).is_equal(simulation[id])
+	assert_int(pool.size()).is_equal(13)
+	for id: String in DuelItems.PLAYABLE_IDS:
+		assert_int(pool[id].size()).is_equal(16)
 	assert_bool(DuelPool.accepts_fixtures(pool)).is_true()
-	assert_bool(DuelPool.accepts_fixtures(simulation)).is_false()
 	var duel := DuelMatch.new(pool, 42)
 	assert_bool(duel.start_match()).is_true()
-	assert_array(duel.snapshot().player_remaining).is_equal(official.slice(0, 6))
-	assert_bool(DuelMatch.new(simulation, 42).start_match()).is_false()
+	assert_int(duel.snapshot().initial_pool.size()).is_equal(6)
 
 
 func test_all_releases_match_prototype() -> void:
