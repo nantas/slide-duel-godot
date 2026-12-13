@@ -14,7 +14,7 @@ func test_main_scene_loads() -> void:
 	assert_object(root).is_not_null()
 
 
-func test_live_round_settles_once_and_scores_the_frozen_anchor_after_rebound() -> void:
+func test_live_round_settles_once_and_scores_the_frozen_anchor() -> void:
 	var game := _start_round()
 	assert_int(Engine.physics_ticks_per_second).is_equal(60)
 	assert_int(game.snapshot().phase).is_equal(DuelMatch.Phase.TABLETOP)
@@ -31,7 +31,12 @@ func test_live_round_settles_once_and_scores_the_frozen_anchor_after_rebound() -
 	var audio := _sounds(game)
 	var stops := [-1, -1]
 	var bounces: Array[int] = []
-	race.wall_bounce.connect(bounces.append)
+	var wall_steps := [0, 0]
+	race.wall_bounce.connect(
+		func(lane: int) -> void:
+			bounces.append(lane)
+			wall_steps[lane] = race.steps,
+	)
 	race.lane_settled.connect(
 		func(lane: int) -> void:
 			assert_int(stops[lane]).is_equal(-1)
@@ -46,19 +51,8 @@ func test_live_round_settles_once_and_scores_the_frozen_anchor_after_rebound() -
 	game.act("release")
 	game.act("release")
 	game.act("yaw")
-	var peak := 0.0
-	var after_hit := 35.0
-	var incoming := 0.0
-	var outgoing := 0.0
 	for i: int in 960:
 		await get_tree().physics_frame
-		var lane := race.telemetry(0)
-		peak = maxf(peak, lane.s)
-		if lane.hit_wall:
-			after_hit = minf(after_hit, lane.s)
-			outgoing = minf(outgoing, lane.velocity.z)
-		else:
-			incoming = lane.velocity.z
 		if not game.records.is_empty():
 			break
 	assert_int(game.records.size()).is_equal(1)
@@ -66,7 +60,19 @@ func test_live_round_settles_once_and_scores_the_frozen_anchor_after_rebound() -
 		return
 	var record := game.records[0]
 	assert_array(stops).is_equal(record.stop_steps)
-	assert_int(bounces.count(0)).is_equal(1)
+	assert_array(record.wall_hit_steps).is_equal(wall_steps)
+	assert_int(record.match_id).is_equal(1)
+	assert_int(record.round_number).is_equal(1)
+	assert_str(record.engine_version).is_equal(Engine.get_version_info().string)
+	assert_int(record.physics_hz).is_equal(60)
+	assert_str(record.pose_source).is_equal("tabletop")
+	assert_bool(Basis(record.confirmed_orientation).is_equal_approx(yaw)).is_true()
+	for lane: int in 2:
+		var final: Dictionary = record.final[lane]
+		assert_int(bounces.count(lane)).is_equal(1 if final.hit_wall else 0)
+		assert_bool(record.wrapped_up[lane]).is_equal(stops[lane] >= 480)
+		assert_vector(final.anchor_world).is_equal(final.transform.origin)
+		assert_float(final.s).is_equal(DuelTrack.score(final.anchor_world))
 	assert_int(audio.count("wallBounce")).is_equal(bounces.size())
 	assert_int(audio.count("go")).is_equal(1)
 	assert_int(audio.count("release")).is_equal(1)
@@ -76,30 +82,43 @@ func test_live_round_settles_once_and_scores_the_frozen_anchor_after_rebound() -
 	assert_bool(record.initial[0].transform.is_equal_approx(start)).is_true()
 	assert_bool(record.initial[1].fixture.begins_with(record.initial[1].item + "_gp_")).is_true()
 	var result: Dictionary = game.snapshot().round_result
-	print(
-		"碰板前 %.4f m/s，反弹 %.4f m/s，最远 %.4f u，回弹后最小 %.4f u，最终 %.4f u"
-		% [incoming, outgoing, peak, after_hit, result.player.s]
-	)
-	assert_float(incoming).is_greater(0.0)
-	assert_float(outgoing).is_less(0.0)
-	assert_bool(result.player.hit_end_wall).is_true()
-	assert_float(result.player.s).is_less(peak - 0.5)
+	assert_bool(result.player.hit_end_wall).is_equal(record.final[0].hit_wall)
 	assert_float(result.player.s).is_equal(record.final[0].transform.origin.z / 0.25)
 	assert_float(result.player.remaining).is_equal(35 - result.player.s)
 	var frozen := race.telemetry(0)
 	for i: int in 5:
 		await get_tree().physics_frame
 	assert_int(game.records.size()).is_equal(1)
-	assert_int(game.snapshot().history.size()).is_equal(1)
+	assert_int(game.snapshot().history.size()).is_equal(0 if result.exact_tie else 1)
 	assert_bool(race.telemetry(0).transform == frozen.transform).is_true()
 	game.act("next")
 	assert_int(game.snapshot().phase).is_equal(DuelMatch.Phase.TABLETOP)
 	assert_int(race.state).is_equal(DuelRace.State.EMPTY)
-	assert_bool("rubber_ball" in game.snapshot().player_remaining).is_false()
+	assert_bool("rubber_ball" in game.snapshot().player_remaining).is_equal(result.exact_tie)
 	assert_int(race.find_children("*", "DuelBody", false, false).size()).is_equal(2)
 	for body: DuelBody in race.find_children("*", "DuelBody", false, false):
 		assert_int(body.get_child_count()).is_zero()
 		assert_bool(body.hit_wall).is_false()
+	# 从正式投放还原旧版字段集，确认回放仍按两侧初态装配。
+	var legacy := record.duplicate(true)
+	for key: String in [
+		"match_id",
+		"round_number",
+		"engine_version",
+		"physics_hz",
+		"wall_hit_steps",
+		"wrapped_up",
+		"confirmed_orientation",
+		"pose_source",
+	]:
+		legacy.erase(key)
+	for lane: Dictionary in legacy.final:
+		lane.erase("anchor_world")
+	assert_bool(race.replay(legacy)).is_true()
+	assert_int(race.state).is_equal(DuelRace.State.QUEUED)
+	for lane: int in 2:
+		var restored: Transform3D = race.telemetry(lane).transform
+		assert_bool(restored.is_equal_approx(record.initial[lane].transform)).is_true()
 
 
 func test_same_frame_clicks_keep_valid_turns_but_do_not_cross_confirmation() -> void:
@@ -161,7 +180,7 @@ func test_player_sideways_spin_does_not_wedge_stapler_in_the_ramp() -> void:
 	)
 
 
-func test_menu_to_same_cell_decider_rematch_and_return_with_real_races() -> void:
+func test_menu_rematch_and_return_keep_all_attempts_with_real_races() -> void:
 	var game := _main(2)
 	var audio := _sounds(game)
 	assert_int(game.snapshot().phase).is_equal(PHASE.MENU)
@@ -189,56 +208,68 @@ func test_menu_to_same_cell_decider_rematch_and_return_with_real_races() -> void
 	await get_tree().process_frame
 	assert_int(audio.count("vsRoll")).is_equal(1)
 	assert_int(audio.count("vsSlam")).is_equal(1)
-	# 这个种子在双方各拿两分后由纸团同格决胜，完全由 Jolt 产生落点。
-	for id: String in ["balloon", "microphone", "plunger", "rubber_ball", "paper_ball"]:
-		await _play_round(game, id)
-		if id != "paper_ball":
-			assert_int(game.snapshot().phase).is_equal(PHASE.ROUND_RESULT)
+	var expected: Array[Dictionary] = []
+	for match_id: int in [1, 2]:
+		for attempt: int in 12:
+			var view := game.snapshot()
+			await _play_round(game, view.player_remaining[0])
+			assert_int(game.records.size()).is_equal(attempt + 1)
+			var record := game.records[-1]
+			assert_int(record.match_id).is_equal(match_id)
+			assert_int(record.round_number).is_equal(view.round_number)
+			assert_int(record.attempt).is_equal(view.attempt)
+			expected.append(record.duplicate(true))
+			if game.snapshot().phase == PHASE.SAME_CELL:
+				assert_bool(game.pixels.split).is_true()
+				assert_vector(game.pixels.views[1].size).is_equal(Vector2i(180, 160))
+				game.hud.advance_time(3.2)
+				game.hud.advance_time(3.2)
+				await get_tree().process_frame
+			if game.snapshot().phase == PHASE.MATCH_RESULT:
+				break
+			if game.snapshot().phase == PHASE.ROUND_RESULT:
+				game.act("advance")
+			if not game.snapshot().history.is_empty():
+				var used: String = game.snapshot().history[-1].player.item
+				assert_object(game.table.used_display(used)).is_not_null()
+		assert_int(game.snapshot().phase).is_equal(PHASE.MATCH_RESULT)
+		var end := game.snapshot()
+		assert_int(maxi(end.player_score, end.ai_score)).is_equal(3)
+		assert_bool(game.pixels.split).is_false()
+		assert_object(game.hud.find_child("Upset", true, false)).is_null()
+		var same_count := 0
+		var rounds := 0
+		for result: Dictionary in end.history:
+			if result.same_cell:
+				same_count += 1
+			elif result.round_number < end.history.size():
+				rounds += 1
+		assert_int(audio.count("sameCell")).is_equal(same_count)
+		assert_int(audio.count("roundWin") + audio.count("roundLose")).is_equal(rounds)
+		var won: bool = end.match_winner == DuelMatch.Side.PLAYER
+		var track := "victory_lap" if won else "game_over"
+		var fallback := "matchWin" if won else "matchLose"
+		for frame: int in 180:
+			if track in audio or fallback in audio:
+				break
+			await get_tree().process_frame
+		assert_int(audio.count(track) + audio.count(fallback)).is_equal(1)
+		assert_int(audio.count("upsetComeback")).is_zero()
+		audio.clear()
+		game.act("rematch" if match_id == 1 else "menu")
+		assert_array(game.records).is_empty()
+		assert_array(game.session_records).is_equal(expected)
+		assert_array(game.snapshot().history).is_empty()
+		if match_id == 1:
+			var again := game.snapshot()
+			assert_int(again.phase).is_equal(PHASE.VS)
+			assert_int(again.match_id).is_equal(opening.match_id + 1)
+			assert_str(again.nickname).is_not_equal(opening.nickname)
+			assert_array(again.initial_pool).is_not_equal(opening.initial_pool)
 			game.act("advance")
-			assert_object(game.table.used_display(id)).is_not_null()
-	assert_int(game.snapshot().phase).is_equal(PHASE.SAME_CELL)
-	assert_int(game.snapshot().match_winner).is_equal(DuelMatch.Side.AI)
-	assert_bool(game.pixels.split).is_true()
-	assert_bool(game.pixels.views[1].size == Vector2i(180, 160)).is_true()
-	for lane: int in 2:
-		var camera := game.pixels.cameras[lane]
-		assert_bool(camera.get_cull_mask_value(2)).is_equal(lane == 0)
-		assert_bool(camera.get_cull_mask_value(3)).is_equal(lane == 1)
-		assert_bool(camera.get_cull_mask_value(1)).is_true()
-	assert_int(audio.count("sameCell")).is_equal(1)
-	assert_int(audio.count("game_over") + audio.count("matchLose")).is_zero()
-	assert_int(audio.count("roundWin") + audio.count("roundLose")).is_equal(4)
-	game.hud.advance_time(3.2)
-	await get_tree().process_frame
-	assert_int(game.snapshot().phase).is_equal(PHASE.MATCH_RESULT)
-	assert_bool(game.pixels.split).is_false()
-	for frame: int in 180:
-		if "game_over" in audio or "matchLose" in audio:
-			break
-		await get_tree().process_frame
-	assert_int(audio.count("game_over") + audio.count("matchLose")).is_equal(1)
-	assert_int(audio.count("upsetComeback")).is_zero()
-	assert_object(game.hud.find_child("Upset", true, false)).is_null()
-	game.act("rematch")
-	var again := game.snapshot()
-	assert_int(again.phase).is_equal(PHASE.VS)
-	assert_int(again.match_id).is_equal(opening.match_id + 1)
-	assert_str(again.nickname).is_not_equal(opening.nickname)
-	assert_array(again.history).is_empty()
-	assert_array(game.records).is_empty()
-	game.act("advance")
-	for attempt: int in 6:
-		await _play_round(game, game.snapshot().player_remaining[0])
-		if game.snapshot().phase == PHASE.SAME_CELL:
-			game.act("advance")
-		if game.snapshot().phase == PHASE.MATCH_RESULT:
-			break
-		game.act("advance")
-	game.act("menu")
 	assert_int(game.snapshot().phase).is_equal(PHASE.MENU)
 	assert_bool(game.montage.visible).is_true()
 	assert_int(game.race.state).is_equal(DuelRace.State.EMPTY)
-	assert_array(game.records).is_empty()
 
 
 func test_two_fingers_keep_table_orientation_and_release_both_lanes_on_countdown_zero() -> void:

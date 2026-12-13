@@ -62,8 +62,8 @@ func _physics_process(_delta: float) -> void:
 		stop.advance(speed, body.angular_velocity.length())
 		if body.impact_speed > 0.0:
 			contact.emit(lane, body.item.id, body.impact_speed)
-		if body.hit_wall and not stop.bounced:
-			stop.bounced = true
+		if body.hit_wall and _record.wall_hit_steps[lane] == 0:
+			_record.wall_hit_steps[lane] = steps
 			wall_bounce.emit(lane)
 		if stop.settled:
 			body.linear_velocity = Vector3.ZERO
@@ -77,6 +77,7 @@ func _physics_process(_delta: float) -> void:
 		state = State.FINISHED
 		_record.final = [telemetry(0), telemetry(1)]
 		_record.stop_steps = [_stops[0].elapsed, _stops[1].elapsed]
+		_record.wrapped_up = [_stops[0].wrapping_up, _stops[1].wrapping_up]
 		finished.emit(_record.duplicate(true))
 
 
@@ -119,6 +120,8 @@ func prepare_pair(
 		return false
 	var initial := [_launch(player_id, 0, player), _launch(ai_id, 1, ai)]
 	_load(match_seed, attempt, initial)
+	_record.confirmed_orientation = player.quaternion
+	_record.pose_source = "tabletop" if player.id == "player" else "fixture"
 	return true
 
 
@@ -144,6 +147,9 @@ func replay(record: Dictionary) -> bool:
 		return false
 	clear()
 	_load(record.seed, record.attempt, record.initial.duplicate(true))
+	for key: String in ["match_id", "round_number", "confirmed_orientation", "pose_source"]:
+		if record.has(key):
+			_record[key] = record[key]
 	return release()
 
 
@@ -195,7 +201,14 @@ func _launch(id: String, lane: int, pose: DuelItems.Fixture) -> Dictionary:
 
 
 func _load(match_seed: int, attempt: int, initial: Array) -> void:
-	_record = { "seed": match_seed, "attempt": attempt, "initial": initial }
+	_record = {
+		"seed": match_seed,
+		"attempt": attempt,
+		"initial": initial,
+		"engine_version": Engine.get_version_info().string,
+		"physics_hz": Engine.physics_ticks_per_second,
+		"wall_hit_steps": [0, 0],
+	}
 	for lane: int in 2:
 		var launch: Dictionary = initial[lane]
 		var body := _bodies[lane]
@@ -207,7 +220,6 @@ func _load(match_seed: int, attempt: int, initial: Array) -> void:
 
 class Stop:
 	var elapsed := 0
-	var bounced := false
 	var quiet := 0
 	var settled := false
 	var wrapping_up := false

@@ -5,8 +5,13 @@ const DESIGN_SIZE := Vector2i(360, 640)
 const PHASE := DuelMatch.Phase
 
 var match_seed := randi()
-var records: Array[Dictionary] = []
+## 本次运行已结算的全部投放。records 只返回当前场次，重赛和返回菜单均保留原始记录。
+var session_records: Array[Dictionary] = []
+var records: Array[Dictionary]:
+	get:
+		return session_records.slice(_match_start)
 var duel: DuelMatch
+var _match_start := 0
 var _view: Dictionary = { }
 var _pose: DuelItems.Fixture
 var _visual: AABB
@@ -254,7 +259,9 @@ func _settle(record: Dictionary) -> void:
 	var player: Dictionary = record.final[0]
 	var ai: Dictionary = record.final[1]
 	if duel.settle(player.s, ai.s, player.hit_wall, ai.hit_wall):
-		records.append(record)
+		record.match_id = _view.match_id
+		record.round_number = _view.round_number
+		session_records.append(record)
 		_refresh()
 		audio.on_round_settled(_view.round_result, _view.match_winner)
 
@@ -276,7 +283,7 @@ func _refresh() -> void:
 func _enter_stage(previous: int) -> void:
 	match _view.phase:
 		PHASE.MENU, PHASE.VS:
-			records.clear()
+			_match_start = session_records.size()
 			arena.show_menu()
 		PHASE.TABLETOP:
 			if previous != PHASE.CONFIRM:
