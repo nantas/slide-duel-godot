@@ -5,6 +5,7 @@ signal contact(lane: int, item_id: String, speed: float)
 signal wall_bounce(lane: int)
 signal motion(lane: int, item_id: String, speed: float)
 signal lane_settled(lane: int)
+signal sampled(step: int, lanes: Array[Dictionary])
 signal finished(record: Dictionary)
 
 enum State {
@@ -17,6 +18,10 @@ enum State {
 
 const HZ := 60
 const STEP := 1.0 / HZ
+const QUIET_STEPS := 27
+const QUIET_LINEAR := 0.12
+const QUIET_ANGULAR := 0.5
+const WRAP_STEP := 8 * HZ
 
 var state := State.EMPTY
 var steps := 0
@@ -24,7 +29,87 @@ var _bodies: Array[DuelBody] = []
 var _stops: Array[Stop] = []
 var _record: Dictionary = { }
 
-@onready var track := DuelTrack.new()
+@onready var track := DuelTrack.new(false)
+
+
+static func fingerprint() -> String:
+	var config := [
+		Engine.get_version_info().string,
+		Engine.get_version_info().hash,
+		Engine.physics_ticks_per_second,
+		ProjectSettings.get_setting("physics/3d/physics_engine"),
+		ProjectSettings.get_setting("physics/3d/default_gravity"),
+		ProjectSettings.get_setting("physics/3d/default_gravity_vector"),
+		HZ,
+		QUIET_STEPS,
+		QUIET_LINEAR,
+		QUIET_ANGULAR,
+		WRAP_STEP,
+		DuelBody.CONTACT_LIMIT,
+		DuelBody.SLOW_PLANAR,
+		DuelBody.SLOW_VERTICAL,
+		DuelBody.SLOW_DRAG,
+		DuelBody.WRAP_SECONDS,
+		DuelTrack.UNIT,
+		DuelTrack.WIDTH,
+		DuelTrack.CENTERS,
+		DuelTrack.END,
+		DuelTrack.RADIUS,
+		DuelTrack.ANGLE,
+		DuelTrack.SEGMENTS,
+		DuelTrack.THICKNESS,
+		DuelTrack.WALL,
+		DuelTrack.WALL_HEIGHT,
+		DuelTrack.DECK_SURFACE,
+		DuelTrack.WALL_SURFACE,
+		DuelTrack.STOP_SURFACE,
+		DuelTrack.RECESS,
+		DuelTrack.OVERLAP,
+		DuelTrack.FLAT_OVERLAP,
+		DuelTrack.CLEARANCE,
+		DuelTrack.STOP_SIZE,
+		DuelTrack.STOP_CENTER,
+		DuelTrack.BOX_MIN,
+		DuelTrack.BOX_MAX,
+		DuelAssembly.SURFACES,
+		DuelMembrane.MATERIALS,
+		DuelMembrane.AIR_GAP,
+		DuelMembrane.CONTACT_GAP,
+		DuelMembrane.IMPULSE_THRESHOLD,
+		DuelMembrane.MIN_SPEED,
+		DuelMembrane.COOLDOWN,
+		DuelMembrane.LIFT_BIAS,
+		DuelMembrane.RETAINED_SPEED,
+	]
+	for id: String in DuelItems.IDS:
+		var item := DuelItems.get_item(id)
+		var spec := DuelAssembly.spec_for(item)
+		config.append([id, item.dimensions, item.ccd, spec.parts.size(), spec.joints.size()])
+		for part: DuelAssembly.PartSpec in spec.parts:
+			config.append(
+				[
+					part.id,
+					part.local_transform,
+					part.material_id,
+					part.explicit_mass,
+					part.center_of_mass,
+					part.scoring_anchor,
+				]
+			)
+			for shape: DuelItems.Collider in part.colliders:
+				config.append(
+					[
+						shape.shape,
+						shape.half_extents,
+						shape.local_transform(),
+						shape.border_radius,
+						shape.mass_weight,
+					]
+				)
+	var digest := HashingContext.new()
+	digest.start(HashingContext.HASH_SHA256)
+	digest.update(var_to_bytes(config))
+	return digest.finish().hex_encode()
 
 
 func _ready() -> void:
@@ -37,33 +122,41 @@ func _ready() -> void:
 		body.deck = track.decks[lane]
 		_bodies.append(body)
 		add_child(body)
+	# Jolt 按注册顺序求解。新增空气墙排在原有刚体之后，保持历史投放可复跑。
+	track.close_track()
 
 
 func _physics_process(_delta: float) -> void:
 	if state == State.QUEUED:
-		for lane: int in 2:
-			var body := _bodies[lane]
+		for lane: int in _stops.size():
 			var launch: Dictionary = _record.initial[lane]
-			body.freeze = false
-			body.linear_velocity = launch.velocity
-			body.angular_velocity = launch.spin
+			_bodies[lane].launch(launch.velocity, launch.spin)
 		state = State.RUNNING
+		_sample()
 		return
 	if state != State.RUNNING:
 		return
 	steps += 1
-	for lane: int in 2:
+	# 两轨先完成本步接触响应和判停，再一起采样。此时速度尚未施加下一步的阻力。
+	var active: Array[int] = []
+	for lane: int in _stops.size():
 		var stop := _stops[lane]
 		if stop.settled:
 			continue
+		active.append(lane)
 		var body := _bodies[lane]
 		body.respond_to_deck(stop.wrapping_up)
-		var speed := body.linear_velocity.length()
-		stop.advance(speed, body.angular_velocity.length())
-		if body.impact_speed > 0.0:
-			contact.emit(lane, body.item.id, body.impact_speed)
+		stop.advance(body.linear_velocity.length(), body.angular_velocity.length())
 		if body.hit_wall and _record.wall_hit_steps[lane] == 0:
 			_record.wall_hit_steps[lane] = steps
+	_sample()
+	var done := true
+	for lane: int in active:
+		var body := _bodies[lane]
+		var stop := _stops[lane]
+		if body.impact_speed > 0.0:
+			contact.emit(lane, body.item.id, body.impact_speed)
+		if _record.wall_hit_steps[lane] == steps:
 			wall_bounce.emit(lane)
 		if stop.settled:
 			body.linear_velocity = Vector3.ZERO
@@ -71,13 +164,18 @@ func _physics_process(_delta: float) -> void:
 			body.freeze = true
 			lane_settled.emit(lane)
 		else:
-			motion.emit(lane, body.item.id, speed)
+			done = false
+			motion.emit(lane, body.item.id, body.linear_velocity.length())
 			body.apply_resistance(stop.wrapping_up, STEP)
-	if _stops[0].settled and _stops[1].settled:
+	if done:
 		state = State.FINISHED
-		_record.final = [telemetry(0), telemetry(1)]
-		_record.stop_steps = [_stops[0].elapsed, _stops[1].elapsed]
-		_record.wrapped_up = [_stops[0].wrapping_up, _stops[1].wrapping_up]
+		_record["final"] = []
+		_record["stop_steps"] = []
+		_record["wrapped_up"] = []
+		for lane: int in _stops.size():
+			_record.final.append(telemetry(lane))
+			_record.stop_steps.append(_stops[lane].elapsed)
+			_record.wrapped_up.append(_stops[lane].wrapping_up)
 		finished.emit(_record.duplicate(true))
 
 
@@ -120,22 +218,44 @@ func prepare_pair(
 		return false
 	var initial := [_launch(player_id, 0, player), _launch(ai_id, 1, ai)]
 	_load(match_seed, attempt, initial)
-	_record.confirmed_orientation = player.quaternion
-	_record.pose_source = "tabletop" if player.id == "player" else "fixture"
+	_record["confirmed_orientation"] = player.quaternion
+	_record["pose_source"] = "tabletop" if player.id == "player" else "fixture"
+	return true
+
+
+func prepare_baseline(player_id: String, opponent_id: String) -> bool:
+	var player := DuelItems.baseline_fixture(player_id)
+	var opponent := DuelItems.baseline_fixture(opponent_id)
+	if state != State.EMPTY or player == null or opponent == null:
+		return false
+	_load(0, 1, [_launch(player_id, 0, player), _launch(opponent_id, 1, opponent)])
+	_record["pose_source"] = "baseline_fixture"
+	return true
+
+
+func prepare_single(id: String, pose: DuelItems.Fixture) -> bool:
+	if state != State.EMPTY or DuelItems.get_item(id) == null or not _valid_pose(pose):
+		return false
+	_load(0, 1, [_launch(id, 0, pose)])
+	_record["pose_source"] = "single"
 	return true
 
 
 func adjust(pose: DuelItems.Fixture) -> bool:
-	if state != State.READY or not _valid_pose(pose):
+	if state != State.READY or _record.pose_source == "baseline_fixture" or not _valid_pose(pose):
 		return false
 	var initial := _launch(_bodies[0].item.id, 0, pose)
 	_record.initial[0] = initial
-	_bodies[0].transform = initial.transform
+	_bodies[0].place(initial.transform)
 	return true
 
 
+func launch_record() -> Dictionary:
+	return _record.duplicate(true)
+
+
 func release() -> bool:
-	if state != State.READY:
+	if state != State.READY or Engine.physics_ticks_per_second != HZ:
 		return false
 	state = State.QUEUED
 	return true
@@ -154,11 +274,23 @@ func replay(record: Dictionary) -> bool:
 
 
 func telemetry(lane: int) -> Dictionary:
-	return _bodies[lane].telemetry()
+	var data := _bodies[lane].telemetry()
+	var stop := _stops[lane]
+	data["quiet"] = stop.quiet
+	data["settled"] = stop.settled
+	data["wrapping_up"] = stop.wrapping_up
+	return data
 
 
 func mount_model(lane: int, model: Node3D) -> void:
 	_bodies[lane].add_child(model)
+
+
+func _sample() -> void:
+	var lanes: Array[Dictionary] = []
+	for lane: int in _stops.size():
+		lanes.append(telemetry(lane))
+	sampled.emit(steps, lanes)
 
 
 func _valid_pose(pose: DuelItems.Fixture) -> bool:
@@ -172,7 +304,19 @@ func _valid_pose(pose: DuelItems.Fixture) -> bool:
 func _valid_record(record: Dictionary) -> bool:
 	if not record.get("seed") is int or not record.get("attempt") is int:
 		return false
-	if not record.get("initial") is Array or record.initial.size() != 2:
+	if record.has("fingerprint") and record.fingerprint != fingerprint():
+		return false
+	if record.get("physics_hz", HZ) != HZ or not record.get("pose_source", "") is String:
+		return false
+	if record.get("engine_version", Engine.get_version_info().string) != Engine \
+			.get_version_info() \
+			.string:
+		return false
+	if not record.get("round_number", 1) is int:
+		return false
+	var source: String = record.get("pose_source", "")
+	var count := 1 if source == "single" else 2
+	if not record.get("initial") is Array or record.initial.size() != count:
 		return false
 	for launch: Variant in record.initial:
 		if not launch is Dictionary or not launch.get("item") is String:
@@ -184,6 +328,14 @@ func _valid_record(record: Dictionary) -> bool:
 		for key: String in ["velocity", "spin", "ratios"]:
 			if not launch.get(key) is Vector3 or not launch[key].is_finite():
 				return false
+	if source == "single":
+		return true
+	if source == "baseline_fixture":
+		for lane: int in 2:
+			var launch: Dictionary = record.initial[lane]
+			if launch.fixture != DuelItems.baseline_fixture(launch.item).id:
+				return false
+		return true
 	var ai: Dictionary = record.initial[1]
 	var fixture := DuelItems.gameplay_fixture(ai.item, ai.fixture)
 	return fixture != null and fixture.validated
@@ -207,13 +359,15 @@ func _load(match_seed: int, attempt: int, initial: Array) -> void:
 		"initial": initial,
 		"engine_version": Engine.get_version_info().string,
 		"physics_hz": Engine.physics_ticks_per_second,
-		"wall_hit_steps": [0, 0],
+		"fingerprint": fingerprint(),
+		"wall_hit_steps": [],
 	}
-	for lane: int in 2:
+	for lane: int in initial.size():
+		_record.wall_hit_steps.append(0)
 		var launch: Dictionary = initial[lane]
 		var body := _bodies[lane]
 		body.assemble(DuelItems.get_item(launch.item))
-		body.transform = launch.transform
+		body.place(launch.transform)
 		_stops.append(Stop.new())
 	state = State.READY
 
@@ -229,6 +383,6 @@ class Stop:
 		if settled:
 			return
 		elapsed += 1
-		wrapping_up = elapsed >= 8 * HZ
-		quiet = quiet + 1 if linear < 0.12 and angular < 0.5 else 0
-		settled = quiet >= 27
+		wrapping_up = elapsed >= WRAP_STEP
+		quiet = quiet + 1 if linear < QUIET_LINEAR and angular < QUIET_ANGULAR else 0
+		settled = quiet >= QUIET_STEPS

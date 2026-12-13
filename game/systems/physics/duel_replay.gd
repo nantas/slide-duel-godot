@@ -1,0 +1,171 @@
+class_name DuelReplay
+extends RefCounted
+
+# 同平台、同构建、同配置按固定步模拟。二进制保留 Godot 原生值，不经过文本舍入。
+const TOLERANCE := 0.0
+const BASIS := "同平台、同 Godot 构建和物理指纹，固定步且原生二进制无十进制舍入，逐字段精确相等。"
+const OBSERVATIONS := [
+	"center_world",
+	"impact_speed",
+	"air_contacts",
+	"quiet",
+	"settled",
+	"wrapping_up",
+]
+
+
+static func load_binary(path: String) -> Dictionary:
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return { }
+	var value: Variant = file.get_var()
+	return value if value is Dictionary else { }
+
+
+static func result(record: Dictionary) -> Dictionary:
+	if record.initial.size() == 1:
+		return { }
+	var player: Dictionary = record.final[0]
+	var ai: Dictionary = record.final[1]
+	return DuelMatch.measure(
+		record.get("round_number", 1),
+		record.initial[0].item,
+		record.initial[1].item,
+		player.s,
+		ai.s,
+		player.hit_wall,
+		ai.hit_wall,
+	)
+
+
+static func trace_for(record: Dictionary, samples: Array[Dictionary]) -> Dictionary:
+	return {
+		"fingerprint": record.fingerprint,
+		"record": record,
+		"samples": samples,
+		"result": result(record),
+	}
+
+
+static func compare(expected: Dictionary, actual: Dictionary) -> Dictionary:
+	var fingerprint := DuelRace.fingerprint()
+	for trace: Dictionary in [expected, actual]:
+		if trace.get("fingerprint") != fingerprint:
+			return _difference(0, -1, "fingerprint", fingerprint, trace.get("fingerprint"))
+		if not trace.get("record") is Dictionary:
+			return _difference(0, -1, "record", "Dictionary", trace.get("record"))
+		if trace.record.get("fingerprint") != fingerprint:
+			return _difference(
+				0,
+				-1,
+				"record.fingerprint",
+				fingerprint,
+				trace.record.get("fingerprint"),
+			)
+		if not trace.get("samples") is Array or trace.samples.is_empty():
+			return _difference(0, -1, "samples", "non-empty", null)
+	var record: Dictionary = expected.record
+	if not record.get("stop_steps") is Array or record.stop_steps.is_empty():
+		return _difference(0, -1, "stop_steps", "non-empty", null)
+	var count: int = record.stop_steps.size()
+	for stop: Variant in record.stop_steps:
+		if not stop is int or stop <= 0:
+			return _difference(0, -1, "stop_steps", "positive int", stop)
+	var last: int = record.stop_steps.max()
+	for step: int in maxi(last + 1, maxi(expected.samples.size(), actual.samples.size())):
+		for trace: Dictionary in [expected, actual]:
+			if step >= trace.samples.size() or step > last:
+				return _difference(step, -1, "samples", last + 1, trace.samples.size())
+			var sample: Variant = trace.samples[step]
+			if not sample is Dictionary or sample.get("step") != step:
+				return _difference(
+					step,
+					-1,
+					"step",
+					step,
+					sample.get("step") if sample is Dictionary else null,
+				)
+			if not sample.get("lanes") is Array or sample.lanes.size() != count:
+				return _difference(step, -1, "lanes", count, sample.get("lanes"))
+		for lane: int in count:
+			var a: Variant = expected.samples[step].lanes[lane]
+			var b: Variant = actual.samples[step].lanes[lane]
+			if not a is Dictionary or not b is Dictionary or a.is_empty() or b.is_empty():
+				return _difference(step, lane, "sample", a, b)
+			for key: String in [
+				"transform",
+				"anchor_world",
+				"s",
+				"velocity",
+				"spin",
+				"contacts",
+				"hit_wall",
+			] + OBSERVATIONS:
+				if not a.has(key) or not b.has(key):
+					return _difference(step, lane, key, a.get(key), b.get(key))
+			var diff := _fields(step, lane, a, b)
+			if not diff.is_empty():
+				return diff
+	var mismatch := record_difference(record, actual.record)
+	if not mismatch.is_empty():
+		return mismatch
+	if not expected.get("result") is Dictionary or not actual.get("result") is Dictionary:
+		return _difference(last, -1, "result", expected.get("result"), actual.get("result"))
+	return _fields(last, -1, expected.result, actual.result)
+
+
+static func record_difference(source: Dictionary, actual: Dictionary) -> Dictionary:
+	# 旧版点赋值写入了 StringName 键。只剔除对应版本尚未记录的观测字段。
+	var expected := { }
+	for key: Variant in source:
+		expected[str(key)] = source[key]
+	var current := actual.duplicate(true)
+	if not expected.has("fingerprint") and current.has("final"):
+		current.erase("fingerprint")
+		for lane: Dictionary in current.final:
+			for key: String in OBSERVATIONS:
+				lane.erase(key)
+		if not expected.has("engine_version"):
+			for key: String in ["engine_version", "physics_hz", "wall_hit_steps", "wrapped_up"]:
+				current.erase(key)
+			for lane: Dictionary in current.final:
+				lane.erase("anchor_world")
+	var last := 0
+	if actual.has("stop_steps") and not actual.stop_steps.is_empty():
+		last = actual.stop_steps.max()
+	for field: String in ["initial", "final", "wall_hit_steps", "stop_steps", "wrapped_up"]:
+		if not current.has(field) and not expected.has(field):
+			continue
+		var step := 0 if field == "initial" else last
+		var a: Variant = expected.get(field)
+		var b: Variant = current.get(field)
+		if not a is Array or not b is Array or a.size() != b.size():
+			return _difference(step, -1, field, a, b)
+		for lane: int in a.size():
+			if a[lane] is Dictionary and b[lane] is Dictionary:
+				var diff := _fields(step, lane, a[lane], b[lane])
+				if not diff.is_empty():
+					return diff
+			elif a[lane] != b[lane]:
+				return _difference(step, lane, field, a[lane], b[lane])
+	return _fields(last, -1, expected, current)
+
+
+static func _fields(step: int, lane: int, a: Dictionary, b: Dictionary) -> Dictionary:
+	for key: String in a:
+		if not b.has(key) or typeof(a[key]) != typeof(b[key]) or a[key] != b[key]:
+			return _difference(step, lane, key, a[key], b.get(key))
+	for key: String in b:
+		if not a.has(key):
+			return _difference(step, lane, key, null, b[key])
+	return { }
+
+
+static func _difference(
+	step: int,
+	lane: int,
+	field: String,
+	expected: Variant,
+	actual: Variant,
+) -> Dictionary:
+	return { "step": step, "lane": lane, "field": field, "expected": expected, "actual": actual }

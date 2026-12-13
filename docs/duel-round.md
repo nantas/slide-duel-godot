@@ -18,11 +18,13 @@
 
 [场景](../game/levels/duel/duel_arena.gd)在同一个 `World3D` 中管理双轨。[赛道](../game/systems/physics/duel_track.gd)以米为单位，每轨宽 1.25 m，中心相距 1.5 m，侧墙高 1.2 m。`frame()` 沿坡面定位，`distance_at()` 把水平坐标还原为坡面距离。半径 3.05 m、起始角 84° 的圆弧在水平投影约 12.13 u 处接入直道。每格按水平投影 0.25 m 绘制，挡板前沿位于 8.75 m。滑面和侧墙使用首尾封闭的三角网格。圆弧碰撞分 36 段，最大弦高误差小于 0.64 mm。台面内缩 6 mm 放置实心承托层，圆弧各段向相邻段延伸 0.1 m，防止订书机底座和书角卡入薄壳。直道上游端只延伸 0.02 m，减少接缝对滚动物品的阻挡。可见圆弧单独分为 84 段。
 
+起点后墙、挡板上延、水平顶盖和侧墙上方的补面仅参与碰撞。顶盖位于起点以上 1.2 m。只有可见黄板对应的实体挡板产生碰板标记。空气墙排在双轨常驻刚体之后注册，保持 Jolt 原有求解顺序。试验初速在一步内能跨越墙厚时，发射端启用连续碰撞检测。
+
 高速翻转时，细柄和长底座可能在一个物理步内进入滑面。模拟按实际碰撞弦面检查偏置球、圆角盒的八个支撑点和圆柱端面边缘。只沿法线移出超过 2 mm 的交叠量，保留接触余量。速度和接触冲量由 Jolt 求解。该修正不参与侧墙和终点的碰撞判定。
 
-[刚体装配](../game/systems/physics/duel_body.gd)把单件建成一个刚体，零个关节。子形状按规格的 XYZ 欧拉角和偏移装配。每个子形状的质量按 `mass_weight` 分摊，缺省为 1，惯量按旋转后的三轴分量和平行轴定理累计。Jolt 使用原生摩擦、弹性和圆角边距。[乳胶软膜](../game/systems/physics/duel_membrane.gd)按材质启用二次下落阻力，离地后首次撞击坡面时按入射速度分配回弹，收尾时停用。展示网格只负责渲染。投放前，水平盒按当前旋转后的视觉包络和子形状并集给出各轴可用范围。
+[组合体规格](../game/systems/physics/duel_assembly.gd)将 13 件物品各映射为一个部件、零个关节。[刚体装配](../game/systems/physics/duel_body.gd)供桌面、菜单录制、正式对局和复跑共用。几何缓存按质心与子形状值复用包围盒、体积、表面积、配重总和与单位惯量。体积和表面积按子形状求和，重叠处重复计入。每种材质以目录中第一件对应物品为参照，未指定质量时按体积比换算，显式质量保留原值。线阻力和角阻尼按单位质量表面积相对参照物的比例缩放。桌面使用原生线阻尼，赛道关闭原生线阻尼并分轴处理空阻，两处都替换世界阻尼。子形状按规格的 XYZ 欧拉角和偏移装配。每个子形状的质量按 `mass_weight` 分摊，缺省为 1，惯量按旋转后的三轴分量和平行轴定理累计。Jolt 使用原生摩擦、弹性和圆角边距。[乳胶软膜](../game/systems/physics/duel_membrane.gd)按材质启用二次下落阻力，离地后首次撞击坡面时按入射速度分配回弹，收尾时停用。展示网格只负责渲染。投放前，水平盒按当前旋转后的视觉包络和子形状并集给出各轴可用范围。
 
-[双轨模拟](../game/systems/physics/duel_race.gd)为每轨保留一个常驻刚体。重投时清除旧形状、模型、速度和接触状态，保留物理体注册顺序。`release()` 锁住初态，下一物理步同时解冻。每秒 60 步，线速低于 0.12 m/s 且角速低于 0.5 rad/s 连续 27 步才冻结该轨。第 480 步起加速衰减水平速度和角速度。`telemetry()` 返回独立的位姿、锚点水平投影、速度、接触数和碰板标记。只有与终点实体挡板的接触冲量才会锁存碰板。每个刚体每步最多报告 128 个接触点。投放验证遇到触点数达到上限时会失败，避免侧墙和承托层的接触挤掉挡板记录。双轨均冻结后只发一次 `finished`，入口将双方最终投影和碰板标记交给对局结算。
+[双轨模拟](../game/systems/physics/duel_race.gd)为每轨保留一个常驻刚体。重投时清除旧形状、模型、速度和接触状态，保留物理体注册顺序。`release()` 锁住初态，下一物理步同时解冻。每秒 60 步，线速低于 0.12 m/s 且角速低于 0.5 rad/s 连续 27 步才冻结该轨。第 480 步起加速衰减水平速度和角速度。`sampled(step, lanes)` 在第 0 步记录刚释放的初态。此后每个物理步先同步采集两轨的位姿、世界质心、锚点水平投影、线速、角速、接触、碰板和停稳计数，再冻结停稳轨并施加下一步阻力。`telemetry()` 可随时读取当前状态。只有与终点实体挡板的接触冲量才会锁存碰板。每个刚体每步最多报告 128 个接触点。投放验证遇到触点数达到上限时会失败，避免侧墙和承托层的接触挤掉挡板记录。双轨均冻结后只发一次 `finished`，入口将双方最终投影和碰板标记交给对局结算。
 
 ## 投放记录
 
@@ -31,11 +33,31 @@
 | 字段 | 含义 |
 | --- | --- |
 | `seed`、`match_id`、`round_number`、`attempt` | 对局种子、场次、轮次、尝试序号。尝试序号跨场递增，完全同距后轮次不变 |
-| `engine_version`、`physics_hz` | Godot 版本字符串和物理步频，正式入口要求 60 Hz |
-| `confirmed_orientation`、`pose_source` | 玩家确认时的四元数和来源。正式对局为 `tabletop`，目录投放试验为 `fixture`。准备阶段调整后的姿态另见初态 |
+| `engine_version`、`physics_hz`、`fingerprint` | Godot 版本、60 Hz 物理步频和 SHA-256 指纹。指纹覆盖引擎构建、物理后端、重力、赛道、判停、材质、软膜和组合体规格 |
+| `confirmed_orientation`、`pose_source` | 玩家确认时的四元数和来源。正式对局为 `tabletop`，目录实战姿态试验为 `fixture`。双侧裸放为 `baseline_fixture`，单轨为 `single`。准备阶段调整后的姿态另见初态 |
 | `initial[lane]` | 玩家为 0，对手为 1。包含 `item`、`fixture`、`transform`、`velocity`、`spin` 和 `ratios`，比例按横向、抬升、纵向排列 |
 | `wall_hit_steps`、`wrapped_up`、`stop_steps` | 按轨记录首次碰板步号（从 1 开始，0 表示未碰板）、是否进入 8 秒收尾、停稳步数 |
-| `final[lane]` | 终态位姿、速度和自旋、世界坐标计分锚点 `anchor_world`、投影 `s`、碰板标记 `hit_wall` 和接触数 `contacts` |
+| `final[lane]` | 终态位姿、速度和自旋、世界质心 `center_world`、世界计分锚点 `anchor_world`、投影 `s`、碰板 `hit_wall`、接触数 `contacts`、空气墙接触数 `air_contacts`、撞击速度 `impact_speed`、停稳计数 `quiet`、停稳与收尾标记 |
+
+## 物理实验室与逐步对比
+
+运行 `just lab playtest physics_lab` 打开[物理实验室](../game/playtests/physics_lab_playtest.gd)。分别选择蓝轨、橙轨的物品，选择 `baseline` 双侧裸放或一组 `gameplay` 实战姿态，点「按选择投放」。点「同初态复跑」会还原上次的两侧位姿、线速和角速。「加载投放记录」可读单条投放或导出的轨迹。正式对局仍只接受已验证的 AI 实战姿态。程序内用 `DuelRace.prepare_single(id, pose)` 准备单轨，再调用同一个 `release()`。
+
+以下命令以同一批投放对比三个入口。把 `<run_id>` 替换为整场取证生成的目录名，也可以把清单路径换成一条投放的 `.bin` 路径。输出目录须为新目录。省略 `--out` 时自动在 `game/reports/physics_replay/` 下新建目录。
+
+```bash
+records=game/reports/duel_acceptance/<run_id>/manifest.json
+out=game/reports/physics_replay/<run_id>
+just lab replay "$records" --out "$out/headless"
+just lab replay "$records" --official --out "$out/official" --compare "$out/headless"
+just lab playtest physics_lab --headless --fixed-fps 60 -- --replay "$records" --out "$out/lab" --compare "$out/headless"
+```
+
+[无窗口入口](../game/tools/physics_replay.gd)只创建赛道和模拟所需节点。`--official` 挂载正式场景和模型，实验室走同一套场景装配。三者均从已锁定的初态运行，不抽牌、不重选姿态。复跑调用 `DuelMatch.measure()` 判定单轮结果，实战由 `DuelMatch.settle()` 调用它并更新库存、比分和历史。
+
+每条 `*.trace.bin` 通过 Godot 的 `FileAccess.get_var()` 读取，包含 `fingerprint`、从第 0 步起连续的 `samples`、终态记录 `record` 和单轮结果 `result`。`report.json` 汇总指纹、容差、每轮判停和结果，以及模拟步数和吞吐量。计时从装配到停稳，包含逐步采样，排除进程启动、文件读写和对比。
+
+[对比器](../game/systems/physics/duel_replay.gd)限定同平台、同构建、同指纹。固定步模拟和原生二进制无需十进制舍入，数值容差为 0。缺少轨迹、步样本或指纹不符会以非零状态退出。首个差异包含步号、轨号、字段、期望值和实测值，轨号 `-1` 表示整步或整局。旧投放没有逐步轨迹或指纹时，复跑仍核对原有的全部字段。逐步对比需从相同初态重新导出两份轨迹。
 
 ## 取证与复跑
 

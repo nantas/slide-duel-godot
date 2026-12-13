@@ -50,6 +50,37 @@ var _revealed: Dictionary[String, String] = { }
 var _fixture_id := ""
 
 
+# 重放只判本轮，不创建牌库、重抽姿态或写入对局历史。
+static func measure(
+	round_number: int,
+	player_item: String,
+	ai_item: String,
+	player_s: float,
+	ai_s: float,
+	player_hit_wall: bool,
+	ai_hit_wall: bool,
+) -> Dictionary:
+	var player := _lane(player_item, player_s, player_hit_wall)
+	var ai := _lane(ai_item, ai_s, ai_hit_wall)
+	var same_cell := floori(player_s) == floori(ai_s)
+	var winner := Side.NONE
+	if player.remaining != ai.remaining:
+		winner = Side.PLAYER if player.remaining < ai.remaining else Side.AI
+	return {
+		"round_number": round_number,
+		"player": player,
+		"ai": ai,
+		"winner": winner,
+		"exact_tie": winner == Side.NONE,
+		"same_cell": same_cell,
+		"display_precision": 2 if same_cell else 1,
+	}
+
+
+static func _lane(item: String, distance: float, hit_wall: bool) -> Dictionary:
+	return { "item": item, "s": distance, "remaining": FINISH - distance, "hit_end_wall": hit_wall }
+
+
 func _init(
 	validated_fixture_ids: Dictionary[String, PackedStringArray],
 	match_seed: int = randi(),
@@ -223,35 +254,29 @@ func settle(
 ) -> bool:
 	if _phase != Phase.RACING or not _valid_distance(player_s) or not _valid_distance(ai_s):
 		return false
-	var player := _lane(_revealed.player, player_s, player_hit_wall)
-	var ai := _lane(_revealed.ai, ai_s, ai_hit_wall)
-	var same_cell := floori(player_s) == floori(ai_s)
-	var tied: bool = player.remaining == ai.remaining
-	_result = {
-		"round_number": _round_number,
-		"player": player,
-		"ai": ai,
-		"winner": Side.NONE,
-		"exact_tie": tied,
-		"same_cell": same_cell,
-		"display_precision": 2 if same_cell else 1,
-	}
+	_result = measure(
+		_round_number,
+		_revealed.player,
+		_revealed.ai,
+		player_s,
+		ai_s,
+		player_hit_wall,
+		ai_hit_wall,
+	)
 	_phase = Phase.ROUND_RESULT
-	if tied:
+	if _result.exact_tie:
 		return true
 
-	if player.remaining < ai.remaining:
+	if _result.winner == Side.PLAYER:
 		_player_score += 1
-		_result.winner = Side.PLAYER
 	else:
 		_ai_score += 1
-		_result.winner = Side.AI
 	_player_remaining.remove_at(_player_remaining.find(_revealed.player))
 	_ai_remaining.remove_at(_ai_remaining.find(_revealed.ai))
 	_history.append(_result)
 	if _player_score == WINS or _ai_score == WINS:
 		_winner = _result.winner
-	if same_cell:
+	if _result.same_cell:
 		_phase = Phase.SAME_CELL
 	elif _winner != Side.NONE:
 		_phase = Phase.MATCH_RESULT
@@ -317,7 +342,3 @@ func _reveal_if_ready() -> void:
 
 func _valid_distance(distance: float) -> bool:
 	return is_finite(distance) and distance >= 0.0 and distance <= FINISH
-
-
-func _lane(item: String, distance: float, hit_wall: bool) -> Dictionary:
-	return { "item": item, "s": distance, "remaining": FINISH - distance, "hit_end_wall": hit_wall }

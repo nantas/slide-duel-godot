@@ -82,12 +82,24 @@ func show_launch(placement: Dictionary) -> AABB:
 	_doors.show()
 	race.show()
 	var player := _model(DuelItems.get_item(placement.player_item))
-	var opponent := _model(DuelItems.get_item(placement.ai_item))
 	_layer(player, 0)
-	_layer(opponent, 1)
 	race.mount_model(0, player)
-	race.mount_model(1, opponent)
+	if placement.has("ai_item"):
+		var opponent := _model(DuelItems.get_item(placement.ai_item))
+		_layer(opponent, 1)
+		race.mount_model(1, opponent)
 	return DuelItemModel.bounds(player)
+
+
+func replay(record: Dictionary) -> bool:
+	if not race.replay(record):
+		return false
+	var placement := { "player_item": record.initial[0].item }
+	if record.initial.size() == 2:
+		placement["ai_item"] = record.initial[1].item
+	show_launch(placement)
+	start_race()
+	return true
 
 
 func hide_table() -> void:
@@ -226,7 +238,7 @@ func _model(spec: DuelItems.Item) -> Node3D:
 	model = Node3D.new()
 	for part: DuelItems.Collider in spec.colliders:
 		var mesh := _box(model, part.half_extents * 2.0, part.offset, Color.WHITE)
-		mesh.basis = Basis.from_euler(part.rotation, EULER_ORDER_XYZ)
+		mesh.basis = part.local_transform().basis
 		if part.shape == "ball":
 			var sphere := SphereMesh.new()
 			sphere.radius = part.half_extents.x

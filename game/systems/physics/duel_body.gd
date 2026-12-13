@@ -4,38 +4,23 @@ extends RigidBody3D
 # 同步接触台面、承托、侧墙及挡板时，复合物品单步可能超过 40 个触点。
 const CONTACT_LIMIT := 128
 
-# 原型 tuning.ts 材质参数。摩擦、弹性、重力倍率、水平和竖直空阻、角阻尼、滚动阻尼。
-const SURFACES := {
-	"foam": [0.336, 0.06, 0.4, 1.55, 0.35, 1.15, 0.75],
-	"metal_plastic": [0.325, 0.12, 1.0, 0.65, 0.25, 1.1, 1.6],
-	"latex_balloon": [0.186, 0.729, 0.173, 0.101, 0.395, 0.559, 6.438],
-	"ceramic": [0.569, 0.179, 1.0, 0.02, 0.3, 0.135, 0.521],
-	"soap_wax": [0.094, 0.18, 1.0, 0.58, 0.12, 2.8, 2.05],
-	"solid_rubber": [0.36, 0.83, 1.0, 0.45, 0.45, 0.185, 0.6],
-	"crumpled_paper": [0.375, 0.14, 1.0, 0.7, 0.22, 1.6, 1.6],
-	"paperback": [0.23, 0.22, 1.0, 0.4, 0.12, 0.385, 0.835],
-	"mic_metal": [0.265, 0.34, 1.0, 0.14, 0.12, 0.13, 0.3],
-	"rubber_cup": [0.5, 0.14, 1.0, 0.72, 0.22, 1.05, 2.6],
-	"smooth_toy_plastic": [0.4, 0.52, 1.0, 0.01, 0.12, 0.48, 1.38],
-	"piggy_ceramic": [0.41, 0.36, 1.0, 0.03, 0.12, 0.12, 0.32],
-	"plush_fabric": [0.62, 0.17, 0.7, 1.4, 0.3, 0.6, 0.86],
-}
+const SURFACES := DuelAssembly.SURFACES
+const SLOW_PLANAR := 0.22
+const SLOW_VERTICAL := 0.05
+const SLOW_DRAG := Vector3(4, 0, 4)
+const WRAP_SECONDS := 0.28
 
+var assembly: DuelAssembly.AssemblyState
 var item: DuelItems.Item
 var backstop: StaticBody3D
 var deck: StaticBody3D
 var hit_wall := false
 var contacts := 0
+var air_contacts := 0
 var impact_speed := 0.0
 var _membrane: DuelMembrane
 var _impact := false
-var _drag: Vector3
-var _rolling: float
-
-
-static func _weight(part: DuelItems.Collider) -> float:
-	var value: Variant = part.get("mass_weight")
-	return 1.0 if value == null else float(value)
+var _tabletop := false
 
 
 static func _shape(part: DuelItems.Collider) -> Shape3D:
@@ -60,32 +45,18 @@ static func _bevel(part: DuelItems.Collider) -> float:
 	return minf(part.border_radius, half[half.min_axis_index()] - 0.001)
 
 
-# Godot 暴露刚体局部三轴惯量。按旋转后的分量和平行轴定理累计单位质量转动惯量。
-static func _inertia(part: DuelItems.Collider, part_basis: Basis, center: Vector3) -> Vector3:
-	var half := part.half_extents
-	var diagonal := (Vector3.ONE * half.length_squared() - half * half) / 3.0
-	if part.shape == "ball":
-		diagonal = Vector3.ONE * 0.4 * half.x * half.x
-	elif part.shape == "cylinder":
-		var transverse := half.x * half.x / 4.0 + half.y * half.y / 3.0
-		diagonal = Vector3(transverse, half.x * half.x / 2.0, transverse)
-	var offset := part.offset - center
-	var total := Vector3.ONE * offset.length_squared() - offset * offset
-	for axis: int in 3:
-		total += part_basis[axis] * part_basis[axis] * diagonal[axis]
-	return total
-
-
 func clear() -> void:
 	freeze = true
 	linear_velocity = Vector3.ZERO
 	angular_velocity = Vector3.ZERO
 	hit_wall = false
 	contacts = 0
+	air_contacts = 0
 	impact_speed = 0.0
 	_impact = false
 	_membrane = null
 	item = null
+	assembly = null
 	for child: Node in get_children():
 		remove_child(child)
 		child.queue_free()
@@ -93,40 +64,46 @@ func clear() -> void:
 
 func assemble(spec: DuelItems.Item, tabletop := false) -> void:
 	item = spec
+	_tabletop = tabletop
 	freeze = true
 	can_sleep = false
 	continuous_cd = spec.ccd
 	max_contacts_reported = CONTACT_LIMIT
-	mass = spec.mass
+	var part := DuelAssembly.spec_for(spec).parts[0]
+	assembly = DuelAssembly.derive(part)
+	mass = assembly.mass
 	center_of_mass_mode = CENTER_OF_MASS_MODE_CUSTOM
-	center_of_mass = spec.center_of_mass
-	var weight_sum := 0.0
-	for part: DuelItems.Collider in spec.colliders:
-		weight_sum += _weight(part)
-	var tensor := Vector3.ZERO
-	for part: DuelItems.Collider in spec.colliders:
+	center_of_mass = part.center_of_mass
+	for collider: DuelItems.Collider in part.colliders:
 		var collision := CollisionShape3D.new()
-		collision.position = part.offset
-		collision.basis = Basis.from_euler(part.rotation, EULER_ORDER_XYZ)
-		collision.shape = _shape(part)
+		collision.transform = collider.local_transform()
+		collision.shape = _shape(collider)
 		add_child(collision)
-		var kg := spec.mass * _weight(part) / weight_sum
-		tensor += kg * _inertia(part, collision.basis, spec.center_of_mass)
-	inertia = tensor
-	var params: Array = SURFACES[spec.material]
+	inertia = assembly.inertia
+	var params: Array = SURFACES[part.material_id]
 	var surface := PhysicsMaterial.new()
 	surface.friction = params[0]
 	surface.bounce = params[1]
 	physics_material_override = surface
 	gravity_scale = 1.0 if tabletop else params[2]
 	linear_damp_mode = DAMP_MODE_REPLACE
-	linear_damp = params[3] if tabletop else 0.0
+	linear_damp = assembly.drag.x if tabletop else 0.0
 	angular_damp_mode = DAMP_MODE_REPLACE
-	angular_damp = params[5]
-	_drag = Vector3(params[3], params[4], params[3])
-	_rolling = params[6]
+	angular_damp = assembly.angular_damp
 	if not tabletop and DuelMembrane.MATERIALS.has(spec.material):
 		_membrane = DuelMembrane.new(spec.material, self)
+
+
+func place(pose: Transform3D) -> void:
+	transform = pose * assembly.part.local_transform
+
+
+func launch(velocity: Vector3, spin: Vector3) -> void:
+	# 高速试验单步可穿过整面墙。常规零初速投放保留目录的 CCD 配置。
+	continuous_cd = item.ccd or velocity.length() * DuelRace.STEP >= DuelTrack.WALL
+	freeze = false
+	linear_velocity = velocity
+	angular_velocity = spin
 
 
 func respond_to_deck(wrapping_up: bool) -> void:
@@ -144,16 +121,18 @@ func respond_to_deck(wrapping_up: bool) -> void:
 
 
 func apply_resistance(wrapping_up: bool, dt: float) -> void:
-	var drag := _drag
+	if _tabletop:
+		return
+	var drag := assembly.drag
 	var velocity := linear_velocity
-	if Vector2(velocity.x, velocity.z).length() < 0.22 and absf(velocity.y) < 0.05:
-		drag += Vector3(4, 0, 4)
+	if Vector2(velocity.x, velocity.z).length() < SLOW_PLANAR and absf(velocity.y) < SLOW_VERTICAL:
+		drag += SLOW_DRAG
 	velocity /= Vector3.ONE + drag * dt
 	if _membrane != null:
 		velocity = _membrane.before_step(self, velocity, dt, wrapping_up)
-	var spin := angular_velocity.move_toward(Vector3.ZERO, _rolling * dt)
+	var spin := angular_velocity.move_toward(Vector3.ZERO, assembly.rolling * dt)
 	if wrapping_up:
-		var decay := exp(-dt / 0.28)
+		var decay := exp(-dt / WRAP_SECONDS)
 		velocity *= Vector3(decay, 1, decay)
 		spin *= decay
 		physics_material_override.bounce = 0.0
@@ -162,13 +141,17 @@ func apply_resistance(wrapping_up: bool, dt: float) -> void:
 
 
 func telemetry() -> Dictionary:
-	var anchor := transform * item.scoring_anchor
+	var world := global_transform if is_inside_tree() else transform
+	var anchor := transform * assembly.part.scoring_anchor
 	return {
 		"transform": transform,
-		"anchor_world": global_transform * item.scoring_anchor if is_inside_tree() else anchor,
+		"anchor_world": world * assembly.part.scoring_anchor,
+		"center_world": world * center_of_mass,
+		"impact_speed": impact_speed,
 		"s": DuelTrack.score(anchor),
 		"hit_wall": hit_wall,
 		"contacts": contacts,
+		"air_contacts": air_contacts,
 		"velocity": linear_velocity,
 		"spin": angular_velocity,
 	}
@@ -186,7 +169,7 @@ func deck_recovery(local_pose: Transform3D) -> Vector3:
 		if part.shape == "ball":
 			recovery += DuelTrack.sphere_recovery(center + recovery, half.x)
 			continue
-		var axes := local_pose.basis * Basis.from_euler(part.rotation, EULER_ORDER_XYZ)
+		var axes := local_pose.basis * part.local_transform().basis
 		if part.shape == "cylinder":
 			recovery += DuelTrack.cylinder_recovery(center + recovery, axes.y.normalized(), half)
 			continue
@@ -206,14 +189,17 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 	contacts = state.get_contact_count()
 	impact_speed = 0.0
 	_impact = false
+	air_contacts = 0
 	for i: int in contacts:
+		var other := state.get_contact_collider_object(i)
+		if other != null and other.has_meta("air_wall"):
+			air_contacts += 1
 		if state.get_contact_impulse(i).length_squared() <= 0.0:
 			continue
 		# 只取法向相对速度，沿台面滑动不会反复触发撞击声。
 		var relative := state.get_contact_local_velocity_at_position(i)
 		relative -= state.get_contact_collider_velocity_at_position(i)
 		impact_speed = maxf(impact_speed, absf(relative.dot(state.get_contact_local_normal(i))))
-		var other := state.get_contact_collider_object(i)
 		if backstop != null and other == backstop:
 			hit_wall = true
 		elif deck != null and other == deck:

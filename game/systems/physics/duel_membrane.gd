@@ -4,6 +4,14 @@ extends RefCounted
 # 原型 tuning.ts 的终端下落速度和软膜升力系数，仅在赛道启用。
 const MATERIALS := { "latex_balloon": Vector2(5.762, 0.664) }
 
+const AIR_GAP := 0.03
+const CONTACT_GAP := 0.015
+const IMPULSE_THRESHOLD := 0.04
+const MIN_SPEED := 0.35
+const COOLDOWN := 7
+const LIFT_BIAS := 0.278
+const RETAINED_SPEED := 0.98
+
 var _terminal: float
 var _lift: float
 var _gravity_scale: float
@@ -44,21 +52,21 @@ func after_step(
 	if wrapping:
 		return post
 	_cooldown = maxi(0, _cooldown - 1)
-	if gap > 0.03:
+	if gap > AIR_GAP:
 		_airborne = true
 	var incoming := _incoming.dot(normal)
 	if (
-		not _airborne or gap > 0.015 or not impact
-		or incoming >= 0.0 or post.dot(normal) - incoming <= 0.04
+		not _airborne or gap > CONTACT_GAP or not impact or incoming >= 0.0
+		or post.dot(normal) - incoming <= IMPULSE_THRESHOLD
 	):
 		return post
 	_airborne = false
 	var speed := _incoming.length()
-	if _cooldown > 0 or speed <= 0.35:
+	if _cooldown > 0 or speed <= MIN_SPEED:
 		return post
-	_cooldown = 7
-	var lift := normal.lerp(Vector3.UP, 0.278).normalized() * speed * _lift
+	_cooldown = COOLDOWN
+	var lift := normal.lerp(Vector3.UP, LIFT_BIAS).normalized() * speed * _lift
 	post.y = maxf(post.y, lift.y)
 	if absf(post.z) < lift.z:
 		post.z = lift.z
-	return post.limit_length(speed * 0.98)
+	return post.limit_length(speed * RETAINED_SPEED)

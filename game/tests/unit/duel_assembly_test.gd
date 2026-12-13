@@ -1,0 +1,142 @@
+extends GdUnitTestSuite
+
+
+func test_catalog_uses_cached_geometry_and_preserves_each_explicit_mass() -> void:
+	for id: String in DuelItems.IDS:
+		var item := DuelItems.get_item(id)
+		var spec := DuelAssembly.spec_for(item)
+		assert_int(spec.parts.size()).is_equal(1)
+		assert_array(spec.joints).is_empty()
+		var part := spec.parts[0]
+		assert_str(part.id).is_equal(id)
+		assert_bool(part.local_transform == Transform3D.IDENTITY).is_true()
+		assert_vector(part.scoring_anchor).is_equal(item.scoring_anchor)
+		assert_bool(part.geometry == DuelItems.get_item(id).geometry()).is_true()
+		assert_float(part.geometry.volume).is_greater(0.0)
+		assert_float(part.geometry.area).is_greater(0.0)
+		var total := 0.0
+		var state := DuelAssembly.derive(part)
+		for shape: DuelItems.Collider in part.colliders:
+			total += part.geometry.collider_mass(shape, state.mass)
+		assert_float(total).is_equal_approx(item.mass, 0.000001)
+		assert_float(state.mass).is_equal(item.mass)
+		assert_bool(state.inertia.is_finite()).is_true()
+		assert_float(state.inertia[state.inertia.min_axis_index()]).is_greater(0.0)
+
+
+func test_equal_material_scales_with_volume_and_area_per_mass() -> void:
+	var ball := DuelItems.get_item("rubber_ball")
+	var reference := DuelAssembly.derive(DuelAssembly.spec_for(ball).parts[0])
+	var larger := DuelItems.Item.new(
+		ball.id,
+		ball.display_name,
+		ball.dimensions * 2,
+		Vector3.ZERO,
+		ball.material,
+		0.0,
+		[DuelItems.Collider.new("ball", ball.dimensions)],
+		[],
+	)
+	var part := DuelAssembly.spec_for(larger).parts[0]
+	assert_bool(part.geometry == ball.geometry()).is_false()
+	var derived := DuelAssembly.derive(part)
+	assert_float(derived.mass).is_equal_approx(8.0 * reference.mass, 0.000001)
+	assert_bool(derived.drag.is_equal_approx(reference.drag * 0.5)).is_true()
+	assert_float(derived.angular_damp).is_equal_approx(reference.angular_damp * 0.5, 0.000001)
+	part.explicit_mass = reference.mass
+	var light := DuelAssembly.derive(part)
+	assert_float(light.mass).is_equal(reference.mass)
+	assert_bool(light.drag.is_equal_approx(4.0 * reference.drag)).is_true()
+	assert_float(light.angular_damp).is_equal_approx(4.0 * reference.angular_damp, 0.000001)
+
+
+func test_table_and_race_replace_world_damping_without_double_linear_drag() -> void:
+	var body := auto_free(DuelBody.new()) as DuelBody
+	var item := DuelItems.get_item("penguin_tumbler")
+	var material: Array = DuelAssembly.SURFACES[item.material]
+	for tabletop: bool in [true, false]:
+		body.assemble(item, tabletop)
+		assert_int(body.linear_damp_mode).is_equal(RigidBody3D.DAMP_MODE_REPLACE)
+		assert_int(body.angular_damp_mode).is_equal(RigidBody3D.DAMP_MODE_REPLACE)
+		assert_float(body.angular_damp).is_equal_approx(material[5], 0.000001)
+		if tabletop:
+			assert_float(body.linear_damp).is_equal_approx(material[3], 0.000001)
+			body.linear_velocity = Vector3.ONE
+			body.angular_velocity = Vector3.RIGHT
+			body.apply_resistance(false, DuelRace.STEP)
+			assert_vector(body.linear_velocity).is_equal(Vector3.ONE)
+			assert_vector(body.angular_velocity).is_equal(Vector3.RIGHT)
+		else:
+			assert_float(body.linear_damp).is_zero()
+			var speed := Vector3(1.5, -2.0, 3.0)
+			body.linear_velocity = speed
+			body.apply_resistance(false, DuelRace.STEP)
+			var drag := Vector3(material[3], material[4], material[3])
+			assert_vector(body.linear_velocity).is_equal(
+				speed / (Vector3.ONE + drag * DuelRace.STEP)
+			)
+		body.clear()
+
+
+func test_rotating_placement_and_direct_release_match_before_first_solver_step() -> void:
+	var race := auto_free(DuelRace.new()) as DuelRace
+	var prep := auto_free(DuelPrepController.new()) as DuelPrepController
+	add_child(race)
+	add_child(prep)
+	var starts: Array[Dictionary] = []
+	race.sampled.connect(
+		func(step: int, lanes: Array[Dictionary]) -> void:
+			if step == 0:
+				starts.append(lanes[0]),
+	)
+	var attempt := 0
+	for id: String in ["penguin_tumbler", "piggy_bank", "mug", "plunger", "stapler"]:
+		attempt += 1
+		var item := DuelItems.get_item(id)
+		var orientation := Quaternion(Vector3(1, 2, 3).normalized(), 0.64)
+		assert_bool(prep.begin(attempt, 2, id, orientation)).is_true()
+		for tick: int in prep.remaining_steps - 1:
+			prep.step()
+		prep.apply_rotation(Quaternion(Vector3.RIGHT, 0.08), Vector3.RIGHT * 3.0, "inner")
+		prep.step()
+		var pose := prep.pose()
+		assert_float(pose.initial_angvel.length()).is_greater(0.0)
+		var placement := {
+			"player_item": id,
+			"player_orientation": orientation,
+			"ai_item": "mug",
+			"ai_fixture_id": "mug_gp_2",
+		}
+		assert_bool(race.prepare(17, attempt, placement)).is_true()
+		assert_bool(race.adjust(pose)).is_true()
+		var prepared: Transform3D = race.telemetry(0).transform
+		assert_bool(prepared.origin.is_equal_approx(prep.origin)).is_true()
+		var body := race.find_children("*", "DuelBody", false, false)[0] as DuelBody
+		for index: int in item.colliders.size():
+			var child := body.get_child(index) as CollisionShape3D
+			var shape := item.colliders[index]
+			var angles := Basis.from_euler(shape.rotation, EULER_ORDER_XYZ)
+			assert_bool(child.basis.is_equal_approx(angles)).is_true()
+			assert_vector(child.position).is_equal(shape.offset)
+		if id == "penguin_tumbler":
+			var bottom := item.collider_mass(item.colliders[0]) + item.collider_mass(
+				item.colliders[1]
+			)
+			assert_float(bottom).is_greater(item.mass * 0.5)
+			assert_float(item.center_of_mass.y).is_less(item.colliders[0].offset.y)
+		if id == "piggy_bank":
+			var ear := body.get_child(9) as CollisionShape3D
+			var expected := Basis(Vector3.RIGHT, 0.3) * Basis(Vector3.BACK, 0.35)
+			assert_bool(ear.basis.is_equal_approx(expected)).is_true()
+		assert_bool(race.release()).is_true()
+		await race.sampled
+		var start: Dictionary = starts.back()
+		assert_vector(start.center_world).is_equal(prepared * item.center_of_mass)
+		assert_vector(start.spin).is_equal(pose.initial_angvel)
+		assert_vector(start.velocity).is_equal(Vector3.ZERO)
+		race.clear()
+		assert_bool(race.prepare_single(id, pose)).is_true()
+		assert_bool(race.release()).is_true()
+		await race.sampled
+		assert_dict(starts.back()).is_equal(start)
+		race.clear()
