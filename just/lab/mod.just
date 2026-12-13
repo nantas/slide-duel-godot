@@ -23,6 +23,19 @@ playtest SCENE *ARGS:
     fi
     exec bash scripts/run-godot.sh --path game "res://$scene" "$@"
 
+[doc("以 60 Hz 复跑单条投放或整份清单，导出轨迹并定位首个偏离步。")]
+[metadata("usage", "<record>")]
+[metadata("argument", "<record>", "投放 .bin 或 manifest.json，支持 game/、res:// 和绝对路径。")]
+[metadata("option", "--official", "加载正式对局场景并按记录释放。")]
+[metadata("option", "--out <dir>", "新建轨迹目录，默认位于 game/reports/physics_replay/。")]
+[metadata("option", "--compare <dir>", "逐步对比指定目录中的同名轨迹。")]
+[metadata("example", "just lab replay game/reports/duel_acceptance/<run_id>/manifest.json")]
+replay *ARGS:
+    #!/usr/bin/env bash
+    set -eu
+    case "$#:${1:-}" in 1:-h|1:--help) exec just help lab replay ;; esac
+    exec bash scripts/run-godot.sh --path game --headless --fixed-fps 60 -s res://tools/physics_replay.gd -- "$@"
+
 [doc("启动 Playtest 场景并在 game/reports/ 下采集隔离证据。")]
 [metadata("usage", "<scene> [-- ARGV...]")]
 [metadata("argument", "<scene>", "game/playtests/ 下的场景名，省略 _playtest.tscn。")]

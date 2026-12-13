@@ -435,6 +435,7 @@ class Collider:
 	var rotation: Vector3
 	var border_radius: float
 	var mass_weight: float
+	var _local: Transform3D
 
 
 	# 球的三个半长均为半径，圆柱半长为（半径、半高、半径）。
@@ -452,14 +453,82 @@ class Collider:
 		border_radius = bevel
 		rotation = angles
 		mass_weight = weight
+		_local = Transform3D(Basis.from_euler(angles, EULER_ORDER_XYZ), center)
 
 
 	func local_transform() -> Transform3D:
-		return Transform3D(Basis.from_euler(rotation, EULER_ORDER_XYZ), offset)
+		return _local
 
 
 	func bounds() -> AABB:
 		return local_transform() * AABB(-half_extents, 2.0 * half_extents)
+
+
+# 目录子形状在构造后不再改变。按形状值与质心复用统计，避免同名变体误用旧几何。
+class Geometry:
+	static var _cache: Dictionary[Array, Geometry] = { }
+
+	var weight_sum := 0.0
+	var bounds: AABB
+	var volume := 0.0
+	var area := 0.0
+	var unit_inertia: Array[Vector3] = []
+
+
+	static func for_item(item: Item) -> Geometry:
+		var key := [item.center_of_mass]
+		for part: Collider in item.colliders:
+			key.append_array(
+				[
+					part.shape,
+					part.half_extents,
+					part.local_transform(),
+					part.border_radius,
+					part.mass_weight,
+				]
+			)
+		if not _cache.has(key):
+			_cache[key] = Geometry.new(item)
+		return _cache[key]
+
+
+	func _init(item: Item) -> void:
+		bounds = item.colliders[0].bounds()
+		for part: Collider in item.colliders:
+			weight_sum += part.mass_weight
+			bounds = bounds.merge(part.bounds())
+			unit_inertia.append(_inertia(part, part.local_transform().basis, item.center_of_mass))
+			var half := part.half_extents
+			match part.shape:
+				"ball":
+					area += 4.0 * PI * half.x ** 2
+					volume += 4.0 / 3.0 * PI * half.x ** 3
+				"cylinder":
+					area += 2.0 * PI * half.x * (half.x + 2.0 * half.y)
+					volume += 2.0 * PI * half.x ** 2 * half.y
+				_:
+					area += 8.0 * (half.x * half.y + half.y * half.z + half.z * half.x)
+					volume += 8.0 * half.x * half.y * half.z
+
+
+	func collider_mass(part: Collider, kg: float) -> float:
+		return kg * part.mass_weight / weight_sum
+
+
+	# Godot 暴露刚体局部三轴惯量。按旋转后的分量和平行轴定理累计单位质量转动惯量。
+	static func _inertia(part: Collider, part_basis: Basis, center: Vector3) -> Vector3:
+		var half := part.half_extents
+		var diagonal := (Vector3.ONE * half.length_squared() - half * half) / 3.0
+		if part.shape == "ball":
+			diagonal = Vector3.ONE * 0.4 * half.x * half.x
+		elif part.shape == "cylinder":
+			var transverse := half.x * half.x / 4.0 + half.y * half.y / 3.0
+			diagonal = Vector3(transverse, half.x * half.x / 2.0, transverse)
+		var offset := part.offset - center
+		var total := Vector3.ONE * offset.length_squared() - offset * offset
+		for axis: int in 3:
+			total += part_basis[axis] * part_basis[axis] * diagonal[axis]
+		return total
 
 
 class Item:
@@ -477,6 +546,7 @@ class Item:
 	var texture_path: String
 	var texture_material: String
 	var tile_meters := 0.14
+	var _geometry: Geometry
 
 
 	func _init(
@@ -514,18 +584,18 @@ class Item:
 				tile_meters = 0.11
 
 
+	func geometry() -> Geometry:
+		if _geometry == null:
+			_geometry = Geometry.for_item(self)
+		return _geometry
+
+
 	func collider_mass(part: Collider) -> float:
-		var total := 0.0
-		for collider: Collider in colliders:
-			total += collider.mass_weight
-		return mass * part.mass_weight / total
+		return geometry().collider_mass(part, mass)
 
 
 	func collision_bounds() -> AABB:
-		var box := colliders[0].bounds()
-		for part: Collider in colliders:
-			box = box.merge(part.bounds())
-		return box
+		return geometry().bounds
 
 
 class Fixture:

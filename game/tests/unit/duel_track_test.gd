@@ -1,6 +1,87 @@
 extends GdUnitTestSuite
 
 
+func test_high_speed_launch_stays_inside_the_lane_and_air_does_not_score() -> void:
+	var track := auto_free(DuelTrack.new()) as DuelTrack
+	add_child(track)
+	var ball := auto_free(DuelBody.new()) as DuelBody
+	ball.assemble(DuelItems.get_item("rubber_ball"))
+	ball.deck = track.decks[0]
+	ball.backstop = track.backstop
+	add_child(ball)
+	for direction: Vector3 in [
+		Vector3.UP,
+		Vector3.FORWARD,
+		Vector3.BACK,
+		Vector3.LEFT,
+		Vector3.RIGHT,
+		Vector3.DOWN,
+	]:
+		ball.freeze = true
+		ball.position = Vector3(DuelTrack.CENTERS[0], 0.4, 4.0)
+		ball.launch(direction * 120.0, Vector3.ZERO)
+		for tick: int in 6:
+			await get_tree().physics_frame
+			var point := ball.position
+			if (
+				point.y > DuelTrack.WALL_HEIGHT or point.y < -DuelTrack.DROP
+				or point.z < 0.0 or point.z > DuelTrack.END
+				or absf(point.x - DuelTrack.CENTERS[0]) > DuelTrack.WIDTH * 0.5
+			):
+				fail("高速穿出 %s，步 %d，位置 %s" % [direction, tick, point])
+				return
+		assert_bool(ball.hit_wall).is_false()
+
+
+func test_top_rear_sides_and_upper_finish_are_invisible_and_close_both_lanes() -> void:
+	var track := auto_free(DuelTrack.new()) as DuelTrack
+	add_child(track)
+	await get_tree().physics_frame
+	var world := track.get_world_3d().direct_space_state
+	for lane: int in 2:
+		var x: float = DuelTrack.CENTERS[lane]
+		var point := Vector3(x, 0.4, DuelTrack.END * 0.5)
+		for direction: Vector3 in [
+			Vector3.UP,
+			Vector3.DOWN,
+			Vector3.LEFT,
+			Vector3.RIGHT,
+			Vector3.FORWARD,
+			Vector3.BACK,
+		]:
+			var query := PhysicsRayQueryParameters3D.create(point, point + direction * 10.0)
+			var hit := world.intersect_ray(query)
+			assert_dict(hit).is_not_empty()
+			if direction == Vector3.DOWN:
+				assert_object(hit.collider).is_same(track.decks[lane])
+			else:
+				assert_bool(hit.collider in track.air_walls).is_true()
+				assert_bool(hit.collider == track.backstop).is_false()
+			var boundary: Vector3 = hit.position
+			if direction.x != 0:
+				assert_float(absf(boundary.x - x)).is_equal_approx(DuelTrack.WIDTH * 0.5, 0.00001)
+			elif direction.y != 0:
+				var height := DuelTrack.WALL_HEIGHT if direction.y > 0 else -DuelTrack.DROP
+				assert_float(boundary.y).is_equal_approx(height, 0.00001)
+			else:
+				assert_float(boundary.z).is_equal_approx(
+					DuelTrack.END if direction.z > 0 else 0.0,
+					0.00001,
+				)
+		for z: float in [0.001, 0.5, DuelTrack.FLAT_Z, DuelTrack.END - 0.001]:
+			var start := Vector3(x, 0.6, z)
+			for side: Vector3 in [Vector3.LEFT, Vector3.RIGHT]:
+				var hit := world.intersect_ray(
+					PhysicsRayQueryParameters3D.create(start, start + side)
+				)
+				assert_bool(hit.get("collider") in track.air_walls).is_true()
+		var low := Vector3(x, -DuelTrack.DROP + 0.25, DuelTrack.END - 0.5)
+		var panel := world.intersect_ray(
+			PhysicsRayQueryParameters3D.create(low, low + Vector3.BACK)
+		)
+		assert_object(panel.collider).is_same(track.backstop)
+
+
 func test_arc_and_horizontal_ruler_use_different_distances() -> void:
 	var crest := DuelTrack.frame(0.0)
 	assert_bool(crest.origin.is_zero_approx()).is_true()
@@ -25,6 +106,10 @@ func test_collision_shells_are_closed_and_backstop_starts_at_35u() -> void:
 	var supports := 0
 	for body: StaticBody3D in track.get_children():
 		var shape := (body.get_child(0) as CollisionShape3D).shape
+		if body in track.air_walls:
+			assert_int(body.get_child_count()).is_equal(1)
+			assert_object(body.get_child(0)).is_instanceof(CollisionShape3D)
+			continue
 		if body == track.backstop:
 			var box := shape as BoxShape3D
 			assert_float(body.position.z - box.size.z * 0.5).is_equal(8.75)

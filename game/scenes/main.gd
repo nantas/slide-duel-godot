@@ -259,8 +259,8 @@ func _settle(record: Dictionary) -> void:
 	var player: Dictionary = record.final[0]
 	var ai: Dictionary = record.final[1]
 	if duel.settle(player.s, ai.s, player.hit_wall, ai.hit_wall):
-		record.match_id = _view.match_id
-		record.round_number = _view.round_number
+		record["match_id"] = _view.match_id
+		record["round_number"] = _view.round_number
 		session_records.append(record)
 		_refresh()
 		audio.on_round_settled(_view.round_result, _view.match_winner)

@@ -45,25 +45,13 @@ func _replay_file(path: String) -> void:
 			await physics_frame
 			if _results.size() == 1:
 				print("复跑 ", _results[0])
-				if _matches_record(_results[0], record):
+				if DuelReplay.record_difference(record, _results[0]).is_empty():
 					print("初终态、碰板与判停步数完全一致")
 					quit(0)
 					return
 				break
 	push_error("与记录不一致 " + path)
 	quit(1)
-
-
-func _matches_record(actual: Dictionary, expected: Dictionary) -> bool:
-	if expected.has("engine_version"):
-		return actual == expected
-	# 旧投放只缺以下观测字段，初态、每轨终态及停稳步数仍需逐项相同。
-	var legacy := actual.duplicate(true)
-	for key: String in ["engine_version", "physics_hz", "wall_hit_steps", "wrapped_up"]:
-		legacy.erase(key)
-	for lane: Dictionary in legacy.final:
-		lane.erase("anchor_world")
-	return legacy == expected
 
 
 func _run() -> void:
@@ -197,7 +185,7 @@ func _inspect_shapes(body: Transform3D) -> bool:
 	for part: DuelItems.Collider in _spec.colliders:
 		var center := body * part.offset
 		var frame := DuelTrack.frame(DuelTrack.distance_at(center.z))
-		var basis := body.basis * Basis.from_euler(part.rotation, EULER_ORDER_XYZ)
+		var basis := body.basis * part.local_transform().basis
 		var normal := (basis.transposed() * frame.basis.y).abs()
 		var half := part.half_extents
 		var extent := normal.dot(half)

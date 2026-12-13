@@ -15,6 +15,13 @@ const SEGMENTS := 36
 const THICKNESS := 0.14
 const WALL := 0.06
 const WALL_HEIGHT := 1.2
+const DECK_SURFACE := Vector2(1.0, 0.0)
+const WALL_SURFACE := Vector2(0.05, 0.02)
+const STOP_SURFACE := Vector2(0.06, 0.86)
+const RECESS := 0.006
+const OVERLAP := 0.10
+const FLAT_OVERLAP := 0.02
+const CLEARANCE := 0.002
 const STOP_SIZE := Vector3(WIDTH + 6.0 * UNIT + WALL * 2.0, 0.7 + THICKNESS, 0.5)
 const STOP_CENTER := Vector3(0, -DROP + STOP_SIZE.y / 2.0 - THICKNESS, END + STOP_SIZE.z / 2.0)
 const BOX_MIN := Vector3(-WIDTH / 2.0 + 0.015, 0.014 + 0.002, 0.02 + 0.015)
@@ -22,8 +29,10 @@ const BOX_MAX := Vector3(WIDTH / 2.0 - 0.015, 0.514, 0.66 - 0.015)
 
 static var _deck_planes := _build_deck_planes()
 
+var air_walls: Array[StaticBody3D] = []
 var backstop: StaticBody3D
 var decks: Array[StaticBody3D] = []
+var _standalone: bool
 
 
 # 坡面距离以米计。局部 +Y 为法线，+Z 为下坡切线。
@@ -46,7 +55,6 @@ static func score(anchor: Vector3) -> float:
 
 # 沿碰撞网格的实际弦面消除交叠。曲率恒定，圆心到球心的方向决定最近的弦。
 static func sphere_recovery(center: Vector3, radius: float) -> Vector3:
-	const CLEARANCE := 0.002
 	if absf(center.x) > WIDTH * 0.5 or center.z < 0.0 or center.z > END or center.y > radius:
 		return Vector3.ZERO
 	var normal := Vector3.UP
@@ -92,7 +100,7 @@ static func placement(item: DuelItems.Item, lane: int, pose: DuelItems.Fixture) 
 		visual = AABB(-Vector3.ONE * radius, Vector3.ONE * radius * 2.0)
 	var bounds := visual
 	for part: DuelItems.Collider in item.colliders:
-		var local := orientation * Basis.from_euler(part.rotation, EULER_ORDER_XYZ)
+		var local := orientation * part.local_transform().basis
 		var shape_basis := Basis.IDENTITY if part.shape == "ball" else local
 		var part_frame := Transform3D(shape_basis, orientation * part.offset)
 		bounds = bounds.merge(part_frame * AABB(-part.half_extents, part.half_extents * 2.0))
@@ -147,28 +155,71 @@ static func _quad(
 	vertices.append_array(PackedVector3Array([a, b, c, a, c, d]))
 
 
+func _init(standalone := true) -> void:
+	_standalone = standalone
+
+
 func _ready() -> void:
 	var deck := ConcavePolygonShape3D.new()
 	deck.set_faces(faces(WIDTH, -THICKNESS, 0.0, SEGMENTS))
 	var wall := ConcavePolygonShape3D.new()
 	wall.set_faces(faces(WALL, 0.0, WALL_HEIGHT, SEGMENTS))
 	for center: float in CENTERS:
-		var surface := _static_body(deck, Vector3.RIGHT * center, 1.0, 0.0)
+		var surface := _static_body(deck, Vector3.RIGHT * center, DECK_SURFACE)
 		_add_backing(surface)
 		decks.append(surface)
 		for side: float in [-1.0, 1.0]:
 			var x := center + side * (WIDTH + WALL) * 0.5
-			_static_body(wall, Vector3.RIGHT * x, 0.05, 0.02)
+			_static_body(wall, Vector3.RIGHT * x, WALL_SURFACE)
 	var shape := BoxShape3D.new()
 	shape.size = STOP_SIZE
-	backstop = _static_body(shape, STOP_CENTER, 0.06, 0.86)
+	backstop = _static_body(shape, STOP_CENTER, STOP_SURFACE)
 	backstop.name = "Backstop"
+	if _standalone:
+		close_track()
+
+
+func close_track() -> void:
+	var width := STOP_SIZE.x
+	var top := STOP_CENTER.y + STOP_SIZE.y * 0.5
+	_air_box(Vector3(width, WALL_HEIGHT + THICKNESS, WALL), Vector3(0, -THICKNESS, -WALL))
+	_air_box(Vector3(width, WALL_HEIGHT - top, WALL), Vector3(0, top, END))
+	_air_box(Vector3(width, WALL, END + 2.0 * WALL), Vector3(0, WALL_HEIGHT, -WALL))
+	# 原侧墙沿圆弧法线延伸。起点有一块三角缺口，直道上沿也低于水平顶盖。
+	var cap := ConcavePolygonShape3D.new()
+	var vertices := PackedVector3Array()
+	var start := Vector3.ZERO
+	for i: int in SEGMENTS + 2:
+		var distance := ARC * i / SEGMENTS if i <= SEGMENTS else distance_at(END)
+		var end := frame(distance) * (Vector3.UP * WALL_HEIGHT)
+		_quad(
+			vertices,
+			start,
+			end,
+			Vector3(0, WALL_HEIGHT, end.z),
+			Vector3(0, WALL_HEIGHT, start.z),
+		)
+		start = end
+	cap.backface_collision = true
+	cap.set_faces(vertices)
+	for center: float in CENTERS:
+		for side: float in [-1.0, 1.0]:
+			var x := center + side * WIDTH * 0.5
+			air_walls.append(_static_body(cap, Vector3.RIGHT * x, WALL_SURFACE))
+	for body: StaticBody3D in air_walls:
+		body.set_meta("air_wall", true)
+
+
+func _air_box(size: Vector3, bottom_front: Vector3) -> void:
+	var box := BoxShape3D.new()
+	box.size = size
+	box.margin = 0.0
+	var center := bottom_front + Vector3(0, size.y, size.z) * 0.5
+	air_walls.append(_static_body(box, center, WALL_SURFACE))
 
 
 # 闭合三角网格仍是薄壳。沿坡内缩的相交实心段承托离散步内陷入壳面的薄底物品。
 func _add_backing(deck: StaticBody3D) -> void:
-	const RECESS := 0.006
-	const OVERLAP := 0.10
 	for i: int in SEGMENTS + 1:
 		var start := ARC * i / SEGMENTS
 		var end := ARC * (i + 1) / SEGMENTS if i < SEGMENTS else distance_at(END)
@@ -176,7 +227,7 @@ func _add_backing(deck: StaticBody3D) -> void:
 		var before := OVERLAP if i > 0 else 0.0
 		# 直道上游端过长会在接平处额外阻挡滚动物品。
 		if i == SEGMENTS:
-			before = 0.02
+			before = FLAT_OVERLAP
 		var after := OVERLAP if i < SEGMENTS else 0.0
 		var shape := BoxShape3D.new()
 		shape.margin = 0.0
@@ -188,12 +239,12 @@ func _add_backing(deck: StaticBody3D) -> void:
 		deck.add_child(collision)
 
 
-func _static_body(shape: Shape3D, point: Vector3, friction: float, bounce: float) -> StaticBody3D:
+func _static_body(shape: Shape3D, point: Vector3, coefficients: Vector2) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.position = point
 	var surface := PhysicsMaterial.new()
-	surface.friction = friction
-	surface.bounce = bounce
+	surface.friction = coefficients.x
+	surface.bounce = coefficients.y
 	body.physics_material_override = surface
 	var collision := CollisionShape3D.new()
 	collision.shape = shape
