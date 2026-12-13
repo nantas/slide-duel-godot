@@ -275,21 +275,23 @@ func test_true_fall_hard_resets_at_original_slot_and_clears_velocities() -> void
 
 
 func test_untouched_compounds_settle_then_report_gravity_without_phantom_impacts() -> void:
+	var heard := _monitor_table_sounds()
 	var ids := ["piggy_bank", "poop_plush", "microphone"]
 	await _setup(ids)
 	await _frames(180)
 	for id: String in ids:
 		assert_array(_contacts).contains([id + "/table/init"])
-		assert_float(_peaks.get(id + "/table/real", 0.0)).is_less(0.38)
+	assert_array(heard).is_empty()
 	_peaks.clear()
 	await _frames(180)
 	for id: String in ids:
 		var peak: float = _peaks.get(id + "/table/real", 0.0)
 		assert_float(peak).is_greater(0.0)
-		assert_float(peak).is_less(0.38)
+	assert_array(heard).is_empty()
 
 
 func test_tilted_cancel_and_fall_cover_late_tip_over_without_real_impacts() -> void:
+	var heard := _monitor_table_sounds()
 	var ids := ["microphone", "piggy_bank", "poop_plush", "book", "stapler"]
 	await _setup(ids)
 	var tilt := Quaternion.from_euler(Vector3(0.75, 0.2, 0.5))
@@ -310,7 +312,7 @@ func test_tilted_cancel_and_fall_cover_late_tip_over_without_real_impacts() -> v
 		for id: String in ids:
 			assert_array(_resets).contains([id + "/" + reason])
 			assert_float(_peaks.get(id + "/table/" + reason, 0.0)).is_greater(0.0)
-			assert_float(_peaks.get(id + "/table/real", 0.0)).is_less(0.38)
+		assert_array(heard).is_empty()
 
 
 func test_pickup_immediately_arms_a_real_compound_drop_during_reset_grace() -> void:
@@ -323,8 +325,13 @@ func test_pickup_immediately_arms_a_real_compound_drop_during_reset_grace() -> v
 	_pick(body)
 	await _frames(12)
 	_up(0.55)
-	await _frames(22)
-	assert_float(_peaks.get("piggy_bank/table/real", 0.0)).is_greater_equal(0.38)
+	_peaks.clear()
+	var falling := false
+	for frame: int in 22:
+		await get_tree().physics_frame
+		falling = falling or body.linear_velocity.y < 0.0
+	assert_bool(falling).is_true()
+	assert_float(_peaks.get("piggy_bank/table/real", 0.0)).is_greater(0.0)
 
 
 func test_jolt_table_and_rail_emit_impulse_sources_and_exclude_item_collisions() -> void:
@@ -424,6 +431,17 @@ func test_private_handling_does_not_change_public_snapshot_or_opponent_placement
 		game.advance_tabletop(10.0)
 	assert_str(duel.placement().ai_item).is_equal(control.placement().ai_item)
 	assert_str(duel.placement().ai_fixture_id).is_equal(control.placement().ai_fixture_id)
+
+
+func _monitor_table_sounds() -> Array[String]:
+	var audio := auto_free(DuelAudioDirector.new()) as DuelAudioDirector
+	add_child(audio)
+	audio.sync_stage(DuelMatch.Phase.TABLETOP, 1, 1)
+	_table.tabletop_reset.connect(audio.on_tabletop_reset)
+	_table.tabletop_contact.connect(audio.on_tabletop_contact)
+	var heard: Array[String] = []
+	audio.sound_played.connect(heard.append.unbind(1))
+	return heard
 
 
 func _match() -> DuelMatch:

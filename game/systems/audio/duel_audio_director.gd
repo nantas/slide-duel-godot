@@ -301,7 +301,10 @@ func on_round_settled(
 	var wall: bool = result.player.hit_end_wall or result.ai.hit_end_wall
 	if wall:
 		_schedule("wallRebound", 0.32)
-	if has_valid_winrate and winner_winrate >= 0.0 and winner_winrate <= 0.30:
+	if (
+		has_valid_winrate and is_finite(winner_winrate) and winner_winrate >= 0.0
+		and winner_winrate <= 1.0 and roundi(winner_winrate * 100.0) <= 30
+	):
 		_schedule("upsetComeback", 0.58 if wall else 0.32)
 
 

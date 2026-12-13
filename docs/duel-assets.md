@@ -30,7 +30,7 @@ just lab playtest items
 | 四张贴图和两张艺术字 | `public/textures/` 下的 `sponge-pores.png`、`mic-grille.png`、`plunger-wood.png`、`poop-plush.png`，以及 `src/assets/ui/` 的 `title-zh.webp` 和 `goal-title-zh.webp` | 原型未附公开分发许可，仅本地使用 |
 | 字体 | `public/fonts/` 的 Fredoka 和 Rubik，各有 Latin 与 Latin Extended 两份 WOFF2。Copyright 2016 The Fredoka Project Authors 和 Copyright 2015 The Rubik Project Authors | SIL OFL 1.1，原文随 `fonts/ofl.txt` 恢复。四份 WOFF2 和许可保留在本地 |
 | 头像表情 | [Lisa Wischofsky 的 Adventurer Neutral](https://www.figma.com/community/file/1184595184137881796)，取自公开的 [DiceBear Styles 11.2.0](https://www.npmjs.com/package/@dicebear/styles/v/11.2.0)。选取两组眉眼和八种口型，缩放、分层、加色环和汗滴或星芒 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，[改编图集](../game/assets/ui/adventurer_neutral.svg)保留署名。无需运行 DiceBear |
-| 控件和音色 | [图标](../game/assets/ui/duel_controls.svg)由路径绘制。[试听器](../game/shared/duel_sounds.gd)在 Godot 合成八种撞击、八种摩擦和七个流程提示音 | 随工程提供。Kenney 的 CC0 素材仅作风格参考 |
+| 控件和音色 | [图标](../game/assets/ui/duel_controls.svg)由路径绘制。[试听器](../game/shared/duel_sounds.gd)在 Godot 合成十三件物品的撞击和滑行音色，试听页另提供七个流程提示音 | 随工程提供。Kenney 的 CC0 素材仅作风格参考 |
 | 三段音乐 | `public/audio/` 的 `champion-now.mp3`、`victory-lap.mp3` 和 `game-over.mp3` | 缺曲目作者和分发许可记录。仅供有权使用者本地试听 |
 
 模型、音频、贴图、字体和艺术字的 `.import` 设置随工程提交。WOFF2 使用 Godot 的 Keep File，在主线程通过 `FontFile.data` 读取并检查字形。这样能避开本次在 Godot 4.7.1 并行导入字体时观察到的崩溃。中文依赖设备上的苹方、思源黑体或微软雅黑，缺少中文字形的设备仍需补齐字体。受限原件、派生物及包含它们的截图或录音留在本地，公开记录可引用命令、退出码和检查摘要。
@@ -65,14 +65,14 @@ just lab playtest items
 | --- | --- | --- |
 | `DISPLAY_IDS` | 逐件展示和比例对照 | 十三件 |
 | `SIMULATION_IDS` | 通过 `simulation_fixture_ids()` 枚举模拟用姿态 | 十三件 |
-| `PLAYABLE_IDS` | 通过 `validated_fixture_ids()` 提供给 `DuelPool.accepts_fixtures()` | 原八件 |
+| `PLAYABLE_IDS` | 通过 `validated_fixture_ids()` 提供给 `DuelPool.accepts_fixtures()` | 十三件 |
 | `PHYSICS_CONFIRMED_IDS` | 已在 Godot 完成物理人验 | 空 |
 
 两种姿态目录都返回独立的 `Dictionary[String, PackedStringArray]`。每件含 `<id>_gp_1` 至 `<id>_gp_16`。`gameplay_fixture(id, fixture_id)` 还原纵向、横向和抬升比例、XYZ 旋转对应的四元数和初始角速度（rad/s）。未知、跨物品或裸放 ID 返回 `null`。仅 `baseline_fixture(id)` 提供校准用裸放。`validated` 只表示姿态输入通过范围检查。Godot 赛道上的安全投放、无穿模及动态碰撞仍需实机验证。
 
 ## 查看和取证
 
-运行 `just lab playtest items` 打开 360×640 视口，或用 `just lab playtest items -- --tall` 查看 390×844。点底部箭头或按左右方向键翻页。点「看物品」打开同一比例的十三件对照页，黄字标出未入正式池的五件。点任一模型进入特写，点「比例对照」返回。十个画面各自展示固定样例，比分和事件相互独立。亮牌的百分比取自原型 `balloon__mug` 样例。展示不推进正式对局，也不计算胜率。
+运行 `just lab playtest items` 打开 360×640 视口，或用 `just lab playtest items -- --tall` 查看 390×844。点底部箭头或按左右方向键翻页。点「看物品」打开同一比例的十三件对照页。十三件均已进入正式池，当前没有黄字标记的未入池物品。点任一模型进入特写，点「比例对照」返回。十个画面各自展示固定样例，比分和事件相互独立。亮牌的百分比取自原型 `balloon__mug` 样例。展示不推进正式对局，也不计算胜率。
 
 | 画面 | 核对重点 |
 | --- | --- |
@@ -82,9 +82,9 @@ just lab playtest items
 | 滑行、小局 | 滑行顶栏同排显示小头像、比分、领先量、双方距终点读数与静音。横轨上方为对手，下方为玩家，向右接近黄色挡板。小局显示距挡板一位小数、撞板紫与爆冷红 |
 | 同格、终局 | 中缝只列两位小数的最终位置、胜方、五轮战绩及重赛和菜单按钮 |
 
-在特写页拖动模型查看各面。点「结构」查看蓝色碰撞轮廓、黄色计分点、红色质心和毫米偏移，圆角盒按外接盒画线。点「姿态」依次查看基准裸放和 16 个实战方向，页内显示姿态 ID 与角速度。原八件可点「撞击」「摩擦」试听材质音色，新增五件显示「音色暂未接入」。音画页可核对八态头像、七个提示音和三段音乐。菜单和桌面至同格的各页均可点按扬声器切换静音，也可按 `M`。物品拖转只接收原生触屏或实体鼠标的位移，模拟点击仍可操作按钮。
+在特写页拖动模型查看各面。点「结构」查看蓝色碰撞轮廓、黄色计分点、红色质心和毫米偏移，圆角盒按外接盒画线。点「姿态」依次查看基准裸放和 16 个实战方向，页内显示姿态 ID 与角速度。十三件都可点「撞击」「摩擦」试听材质音色。正式对局由[音频导演](../game/systems/audio/duel_audio_director.gd)按接触与速度变化播放。音画页可核对八态头像、七个提示音和三段音乐。菜单和桌面至同格的各页均可点按扬声器切换静音，也可按 `M`。物品拖转只接收原生触屏或实体鼠标的位移，模拟点击仍可操作按钮。
 
-展示只验证两种竖屏尺寸的固定排版。桌面以两件历史记录和「先点选物品」展示待选状态，准备页展示「按住旋转」。正式接入时还需验证四件历史横向滚动、教学提示、选中标记、拖选与双指旋转的热区。滑行与普通结算按同一比例画出终点前 16 格，物品放大展示，计分点按剩余距离定位。窄屏复用时还需结合跟拍转场、变化中的数字和同格双机位测距检查遮挡。连续滑行的速度调制和设备听感另需联调或人验。
+展示只验证两种竖屏尺寸的固定排版。桌面以两件历史记录和「先点选物品」展示待选状态，准备页展示「按住旋转」。[正式入口](duel-round.md)支持历史横向滚动、教学提示、选中标记、拖选与双指旋转，需实机检查热区和遮挡。滑行与普通结算按同一比例画出终点前 16 格，物品放大展示，计分点按剩余距离定位。窄屏复用时还需结合跟拍转场、变化中的数字和同格双机位测距检查遮挡。自动取证检查每件物品的滑行音色是否启动。连续滑行的速度调制、设备听感和物理手感仍需人验，当前 `PHYSICS_CONFIRMED_IDS` 为空。
 
 ```bash
 just lab capture items --seed 42

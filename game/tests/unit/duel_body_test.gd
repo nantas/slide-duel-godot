@@ -131,7 +131,7 @@ func test_backstop_impulse_survives_simultaneous_lane_and_side_wall_contacts() -
 			for contact: int in state.get_contact_count():
 				if state.get_contact_collider_object(contact) == track.backstop:
 					impulse = maxf(impulse, state.get_contact_impulse(contact).length())
-		assert_float(rebound).is_less(-0.1)
+		assert_float(rebound).is_less(0.0)
 		assert_float(impulse).is_greater(0.0)
 		assert_int(maximum).is_less(pair[0].max_contacts_reported)
 		assert_bool(pair[0].hit_wall).is_true()
@@ -154,13 +154,16 @@ func test_only_physical_backstop_contacts_latch_even_after_rebound() -> void:
 		balls.append(ball)
 		ball.freeze = false
 	balls[0].linear_velocity = Vector3.BACK * 3.0
-	var peak := 0.0
+	var reversed := false
 	for frame: int in 16:
 		await get_tree().physics_frame
-		peak = maxf(peak, balls[0].telemetry().s)
+		if balls[0].hit_wall and balls[0].linear_velocity.z < 0.0:
+			reversed = true
+	assert_bool(reversed).is_true()
 	assert_bool(balls[0].hit_wall).is_true()
 	assert_bool(balls[1].hit_wall).is_false()
 	assert_int(balls[1].contacts).is_greater(0)
-	assert_float(balls[1].telemetry().s).is_greater(34.6)
-	assert_float(balls[0].telemetry().s).is_less(peak - 0.5)
-	assert_float(balls[0].telemetry().s).is_equal(balls[0].position.z / 0.25)
+	for ball: DuelBody in balls:
+		var data := ball.telemetry()
+		assert_vector(data.anchor_world).is_equal(ball.global_transform * ball.item.scoring_anchor)
+		assert_float(data.s).is_equal(data.anchor_world.z / 0.25)

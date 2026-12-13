@@ -238,9 +238,19 @@ func test_round_tie_wall_and_verified_upset_order_use_match_snapshot() -> void:
 		_announce(audio, state, valid, 0.301 if valid else 0.1)
 		audio.advance_clock(1.0)
 	assert_array(_heard).is_equal(
-		["roundWin", "wallRebound", "upsetComeback", "roundLose", "roundLose"]
+		["roundWin", "wallRebound", "upsetComeback", "roundLose", "roundLose", "upsetComeback"]
 	)
 	assert_array(_paths).is_empty()
+
+
+func test_upset_uses_rounded_percent_only_for_valid_probabilities() -> void:
+	var state := _settle(_start(), 30.0, 20.0)
+	for rate: float in [0.30, 0.301, 0.305, 0.31, NAN, INF, -0.001, 1.001]:
+		_heard.clear()
+		var audio := _director()
+		_announce(audio, state, true, rate)
+		audio.advance_clock(1.0)
+		assert_int(_heard.count("upsetComeback")).is_equal(1 if rate in [0.30, 0.301] else 0)
 
 
 func test_decider_same_cell_precedes_single_result_track_for_each_side() -> void:
@@ -249,6 +259,7 @@ func test_decider_same_cell_precedes_single_result_track_for_each_side() -> void
 		var audio := _director()
 		var state := _decider(game, player_won, true)
 		assert_int(state.phase).is_equal(PHASE.SAME_CELL)
+		assert_int(state.match_winner).is_equal(SIDE.PLAYER if player_won else SIDE.AI)
 		_announce(audio, state)
 		audio.advance_clock(3.2)
 		assert_array(_heard).is_equal(["sameCell"])

@@ -4,10 +4,13 @@
 
 ## 操作
 
-1. 点选桌面物品。用「翻转」或「平转」调整朝向，每次转 30°。可以改选其他物品。点「确认出战」后等对手确认。
-2. 双方亮牌后，玩家在下方蓝轨，对手在上方橙轨。点「横移」「纵移」「高度」循环调整投放位置。横移的上、下对应屏幕方向，纵移的前方朝向黄板。「加旋」在无旋、正旋、反旋之间切换。准备期间仍可翻转和平转。
-3. 点「同时释放」。数字是距黄色挡板的剩余距离，单位为 `u`。双方都停稳后，离挡板更近的一方得分。碰板后按反弹结束的位置计分。同格时画面显示两位小数的前进距离，对局始终比较未取整的数值。
-4. 点「下一轮」继续。完全平局时可以重投。先得 3 分获胜，点「再来一场」重赛。
+1. 点「开始对决」。双方各拿到同一阵容的六件物品，弱、中、强各两件。AI 在桌面开放前选定物品，气泡和试拿动作只作演出。
+2. 按住物品拖到底部确认区，松手后点「确认出战」。在桌面其他位置松手只会放下。确认前点「再想想」可改选。拿起时可用另一根手指转动旋转盘，内圈翻转，外圈绕竖轴旋转。鼠标可先点选，再转盘、拖选。
+3. 双方就绪后亮牌。准备阶段继承确认朝向，可拖动物品调整位置，并继续转盘。首轮倒计时 8 秒，其余轮 5 秒，最后 9 个物理步内的甩转可带入初始自旋。归零时双轨同步释放。滑行画面下方是玩家，上方是对手。
+4. 双方停稳后按距黄板的剩余距离 `35 - s` 计分，越小越好。碰板后仍按最终落点比较。若双方 `floor(s)` 相同且距离有别，双机位显示两位小数的前进距离，按未取整值决胜。完全同距时原轮重投，双方不消耗物品，不计分、不写入战绩。
+5. 每个有效轮双方各消耗所选物品。普通结算可点「下一轮」或等待自动推进。先得 3 分即获胜，决胜同格先展示测距，再进总分。点「再来一场」更换昵称和至少一件物品，保留 AI 性格，也可返回菜单。
+
+扬声器按钮或 `M` 可切换静音，对阵和终局画面除外。正式入口没有有效胜率表时，不显示胜率、爆冷徽章，也不播放爆冷提示。有效胜率换算成整数百分比后，胜方至多 30% 才算爆冷。
 
 ## 场景与物理
 
@@ -21,23 +24,49 @@
 
 [双轨模拟](../game/systems/physics/duel_race.gd)为每轨保留一个常驻刚体。重投时清除旧形状、模型、速度和接触状态，保留物理体注册顺序。`release()` 锁住初态，下一物理步同时解冻。每秒 60 步，线速低于 0.12 m/s 且角速低于 0.5 rad/s 连续 27 步才冻结该轨。第 480 步起加速衰减水平速度和角速度。`telemetry()` 返回独立的位姿、锚点水平投影、速度、接触数和碰板标记。只有与终点实体挡板的接触冲量才会锁存碰板。每个刚体每步最多报告 128 个接触点。投放验证遇到触点数达到上限时会失败，避免侧墙和承托层的接触挤掉挡板记录。双轨均冻结后只发一次 `finished`，入口将双方最终投影和碰板标记交给对局结算。
 
-## 复验
+## 投放记录
+
+[DuelGame](../game/scenes/main.gd) 的 `session_records` 按结算顺序保留本次运行的全部尝试，包括完全同距的重投。`records` 只读取当前场次，进入重赛或返回菜单后为空。两者都是内存记录。以下取证命令另将记录写入本地文件。
+
+| 字段 | 含义 |
+| --- | --- |
+| `seed`、`match_id`、`round_number`、`attempt` | 对局种子、场次、轮次、尝试序号。尝试序号跨场递增，完全同距后轮次不变 |
+| `engine_version`、`physics_hz` | Godot 版本字符串和物理步频，正式入口要求 60 Hz |
+| `confirmed_orientation`、`pose_source` | 玩家确认时的四元数和来源。正式对局为 `tabletop`，目录投放试验为 `fixture`。准备阶段调整后的姿态另见初态 |
+| `initial[lane]` | 玩家为 0，对手为 1。包含 `item`、`fixture`、`transform`、`velocity`、`spin` 和 `ratios`，比例按横向、抬升、纵向排列 |
+| `wall_hit_steps`、`wrapped_up`、`stop_steps` | 按轨记录首次碰板步号（从 1 开始，0 表示未碰板）、是否进入 8 秒收尾、停稳步数 |
+| `final[lane]` | 终态位姿、速度和自旋、世界坐标计分锚点 `anchor_world`、投影 `s`、碰板标记 `hit_wall` 和接触数 `contacts` |
+
+## 取证与复跑
+
+从仓库根目录执行。截图取证前先暂存本次改动，或在干净的检出中运行。`--fixed-fps 60` 让无窗口验证以固定帧率推进。将命令中的 `<run_id>` 替换为对应命令输出的目录名。
 
 ```bash
 just check unit
-just lab capture duel --seed 42
+just lab capture duel --seed 17
 just lab verify game/reports/playtests/duel/<run_id>
-just lab playtest duel --headless --fixed-fps 60 -- --seed 42 --matches
 just lab playtest duel --headless --fixed-fps 60 -- --seed 17 --matches
-godot --path game --headless --fixed-fps 60 --script res://playtests/duel_trials.gd
+just lab playtest duel --headless --fixed-fps 60 -- --seed 17 --acceptance
 ```
 
-[对局取证](../game/playtests/duel_playtest.gd)加载正式入口，点击按钮完成一轮，保存选物、选中、准备、滑行、判分和下一轮六张图。`--matches` 连续打完三场并重赛，检查结算次数、挂载刚体数及重开后的库存和历史。当前八件目录下，种子 17 的首场第五轮为同格决胜。脚本双击「查看总分」，核对整场比分和投放记录仍在，随后单独重赛。[投放验证](../game/playtests/duel_trials.gd)逐对投放目录中的实战姿态，检查首帧接触、越界、子碰撞体中心陷入、判停和碰板。记录写入 `game/reports/duel_trials/` 下独立的运行目录，每件的第一组还会原地复跑。`--fixed-fps 60` 让无窗口验证按固定帧推进。
+[对局取证](../game/playtests/duel_playtest.gd)的截图模式保存菜单、桌面、选中、准备、滑行、判分和下一轮七张图，附本次投放的 `round.bin`。`--matches` 从菜单连打两场，检查重赛换员、AI 决策、比分与库存、历史回流、镜头、教学和声音，再返回菜单。`--acceptance` 接着开补充对局，优先拖选尚未覆盖的物品。每件都通过双指旋转、确认、摆放检查、倒计时释放、滑行音色与计分。
 
-正式入口的 `records` 保留本场每次投放的种子、尝试号、双方初态、冻结步数和终态。自动取证会将本轮记录写入截图目录的 `round.bin`。以下命令从记录中取回两侧初态，重新运行物理并逐字段比较。替换 `<run_id>` 后从仓库根目录运行。也可以把文件路径换成投放验证目录中的任一 `.bin`。
+两个整场模式都输出到 `game/reports/duel_acceptance/<run_id>/`。`manifest.json` 的 `matches` 保存每场阵容、比分和战绩，`attempts` 逐次列出结果和记录文件，`items` 用玩家物品 ID 索引首次投放。文件名包含物品 ID、场次、轮次和尝试序号。
+
+[投放验证](../game/playtests/duel_trials.gd)可批量检查实战姿态或读取单条记录。批量试验检查首帧接触、越界、穿透和判停，只报告碰板次数。每件的第一组姿态还会原地复跑。记录写入 `game/reports/duel_trials/`，不涉及场次或轮次。单条复跑从两侧初态重新模拟，逐项核对原记录，旧版 `round.bin` 只比较当时已有的字段。复跑需保持代码、物品配置、Godot 构建和刚体注册顺序一致。跨平台和跨版本的一致性尚未验证。
 
 ```bash
-godot --path game --headless --fixed-fps 60 --script res://playtests/duel_trials.gd -- --replay res://reports/playtests/duel/<run_id>/round.bin
+just play --headless --fixed-fps 60 -s res://playtests/duel_trials.gd
+just play --headless --fixed-fps 60 -s res://playtests/duel_trials.gd -- --replay res://reports/playtests/duel/<run_id>/round.bin
+for f in game/reports/duel_acceptance/<run_id>/*.bin; do
+  just play --headless --fixed-fps 60 -s res://playtests/duel_trials.gd -- --replay "res://${f#game/}" || exit 1
+done
 ```
 
-复跑时使用相同的代码、目录、Godot 构建和物理体注册顺序。跨平台和跨引擎版本的逐位一致性尚未验证。实机截图和记录只保留在本地。自动取证后，构图和操作手感仍需人工试玩确认。
+| 证据类型 | 可判断的行为 |
+| --- | --- |
+| 自动回放 | 查看 `attempts` 中的 `rebound` 和 `wrapped_up`，分别定位碰板后反向运动、持续滚动进入收尾的记录。AI 隔离需重跑整场模式，按种子和公开战绩独立核对选择。[桌面测试](../game/tests/unit/duel_tabletop_test.gd)另比较不同私有操作下的 AI 选物和姿态 |
+| 手工输入结算 | 整场模式另向 `DuelMatch.settle()` 输入同格、决胜同格和完全同距的距离，检查比分、阶段、库存与历史。结果标在 `manual_settlement`，这三种输入不生成物理记录 |
+| 需真人实机试玩 | 确认拖选和双指手感、镜头遮挡、同格读数、碰板反弹与收尾观感、AI 提示和设备听感。自动取证保留 `human_review=pending` |
+
+截图、录音和二进制记录只保留在本地。

@@ -165,6 +165,7 @@ func telemetry() -> Dictionary:
 	var anchor := transform * item.scoring_anchor
 	return {
 		"transform": transform,
+		"anchor_world": global_transform * item.scoring_anchor if is_inside_tree() else anchor,
 		"s": DuelTrack.score(anchor),
 		"hit_wall": hit_wall,
 		"contacts": contacts,
