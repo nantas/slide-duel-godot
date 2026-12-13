@@ -655,7 +655,13 @@ func _rates(player: String, ai: String) -> Vector2i:
 		return invalid
 	if not is_finite(probability) or probability < 0 or probability > 1:
 		return invalid
-	var percentage := 50 if player == ai else roundi(probability * 100)
+	if player == ai:
+		return Vector2i(50, 50)
+	# 先取整胜率较低的一侧，避免对手 30.5% 被玩家 69.5% 的取整吞掉。
+	if probability > 0.5:
+		var opponent := roundi(100.0 - probability * 100.0)
+		return Vector2i(100 - opponent, opponent)
+	var percentage := roundi(probability * 100.0)
 	return Vector2i(percentage, 100 - percentage)
 
 

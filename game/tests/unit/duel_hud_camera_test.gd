@@ -236,15 +236,7 @@ func test_four_nonblocking_tips_distinguish_manual_from_timed_and_never_return()
 
 
 func test_valid_table_is_required_for_reveal_and_upset() -> void:
-	var game := _tabletop()
-	_pick(game)
-	game.confirm()
-	game.advance_tabletop(8)
-	if game.snapshot().revealed.player == game.snapshot().revealed.ai:
-		game = _tabletop()
-		assert_bool(game.pick_up(game.snapshot().player_remaining[1])).is_true()
-		assert_bool(game.drag(true) and game.drop() and game.confirm()).is_true()
-		game.advance_tabletop(8)
+	var game := _different_items_at_reveal()
 	var view := game.snapshot()
 	var key: String = view.revealed.player + "__" + view.revealed.ai
 	var absent := _hud()
@@ -252,7 +244,6 @@ func test_valid_table_is_required_for_reveal_and_upset() -> void:
 	var verified := _hud()
 	corrupt.winrate_table[key] = NAN
 	verified.winrate_table[key] = 0.30
-	assert_str(view.revealed.player).is_not_equal(view.revealed.ai)
 	for hud: DuelStageHud in [absent, corrupt, verified]:
 		hud.present(view)
 		assert_bool(_text(hud).contains("胜率")).is_equal(hud == verified)
@@ -262,6 +253,23 @@ func test_valid_table_is_required_for_reveal_and_upset() -> void:
 	for hud: DuelStageHud in [absent, corrupt, verified]:
 		hud.present(game.snapshot())
 		assert_bool(_text(hud).contains("爆冷")).is_equal(hud == verified)
+	for rate: float in [0.30, 0.301, 0.305, 0.31, NAN, INF, -0.001, 1.001]:
+		var badge := _hud()
+		badge.winrate_table[key] = rate
+		badge.present(game.snapshot())
+		assert_bool(_text(badge).contains("爆冷")).is_equal(rate in [0.30, 0.301])
+
+
+func test_opponent_upset_rounds_the_winners_percentage_before_taking_complement() -> void:
+	var game := _different_items_at_reveal()
+	var pair: Dictionary = game.snapshot().revealed
+	assert_bool(game.advance() and game.release()).is_true()
+	assert_bool(game.settle(20, 30)).is_true()
+	for rate: float in [0.30, 0.301, 0.305, 0.31]:
+		var hud := _hud()
+		hud.winrate_table[pair.player + "__" + pair.ai] = 1.0 - rate
+		hud.present(game.snapshot())
+		assert_bool(_text(hud).contains("爆冷")).is_equal(rate in [0.30, 0.301])
 
 
 func test_only_changed_portrait_pulses_and_reduced_motion_skips_scaling() -> void:
@@ -433,6 +441,11 @@ func test_race_and_split_project_real_lane_telemetry_with_right_stop_aligned() -
 		pixels.size = size
 		rig.update(pixels, game.snapshot(), 0, lanes)
 		assert_bool(pixels.split).is_true()
+		for lane: int in 2:
+			var split_camera := pixels.cameras[lane]
+			assert_bool(split_camera.get_cull_mask_value(2)).is_equal(lane == 0)
+			assert_bool(split_camera.get_cull_mask_value(3)).is_equal(lane == 1)
+			assert_bool(split_camera.get_cull_mask_value(1)).is_true()
 		assert_float(pixels.cameras[0].size).is_equal(pixels.cameras[1].size)
 		var stop_x := PackedFloat32Array()
 		for i: int in 2:
@@ -498,6 +511,20 @@ func test_montage_records_in_isolated_world_and_reuses_immutable_frames() -> voi
 		var aligned := replay[lane].is_equal_approx(expected[lane])
 		assert_bool(aligned).override_failure_message(info).is_true()
 	assert_array(menu.seek(21.5)).is_equal(moved)
+
+
+func _different_items_at_reveal() -> DuelMatch:
+	var game := _tabletop()
+	_pick(game)
+	game.confirm()
+	game.advance_tabletop(8)
+	if game.snapshot().revealed.player == game.snapshot().revealed.ai:
+		game = _tabletop()
+		assert_bool(game.pick_up(game.snapshot().player_remaining[1])).is_true()
+		assert_bool(game.drag(true) and game.drop() and game.confirm()).is_true()
+		game.advance_tabletop(8)
+	assert_str(game.snapshot().revealed.player).is_not_equal(game.snapshot().revealed.ai)
+	return game
 
 
 func _pixels(size: Vector2) -> DuelPixelViewport:
