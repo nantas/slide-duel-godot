@@ -436,15 +436,21 @@ func test_main_rejects_inflight_transient_breach_and_recovers_on_next_round() ->
 	)
 	game.act("release")
 	assert_int(game.snapshot().phase).is_equal(PHASE.RACING)
-	for tick: int in 3:
+	var motion_started := false
+	for tick: int in 45:
 		await get_tree().physics_frame
-	# 运行期短暂越过上部侧封片，1 步后再移回合法内腔：首次异常不得丢失，不得正常结算。
+		if not _active_motions(game.audio).is_empty():
+			motion_started = true
+			break
+	assert_bool(motion_started).is_true()
+	# 运行期短暂越过上部侧封片，1 步后再移回合法内腔：首次异常不得丢失，且持续滑行音立即停止。
 	var player_body := game.race.lane_bodies(0)[0]
 	player_body.position = Vector3(-0.105, 0.6, 4.375)
 	await get_tree().physics_frame
 	player_body.position = Vector3(DuelTrack.CENTERS[0], -DuelTrack.DROP + 0.15, 4.0)
 	for tick: int in 25:
 		await get_tree().physics_frame
+	await get_tree().process_frame
 	assert_int(rejected.size()).is_equal(1)
 	assert_str(rejected[0].reason).is_equal("physics_anomaly")
 	assert_str(rejected[0].anomaly_reason).is_equal("outside_enclosure")
@@ -453,10 +459,12 @@ func test_main_rejects_inflight_transient_breach_and_recovers_on_next_round() ->
 	assert_int(game.snapshot().phase).is_equal(PHASE.RACING)
 	assert_array(game.records).is_empty()
 	assert_array(game.snapshot().history).is_empty()
+	assert_array(_active_motions(game.audio)).is_empty()
+	assert_array(_all_motions(game.audio)).is_empty()
 	var lead := game.hud.find_child("Lead", true, false) as Label
 	if lead != null:
 		assert_bool("nan" in lead.text.to_lower()).is_false()
-	# 清理异常态后，同一对局实例可重新准备并正常完成该轮结算。
+	# 清理异常态后，同一对局实例可重新准备，持续滑行音再次正常起声并完成该轮结算。
 	game.race.clear()
 	assert_int(game.race.state).is_equal(DuelRace.State.EMPTY)
 	assert_dict(game.race.first_anomaly()).is_empty()
@@ -465,10 +473,14 @@ func test_main_rejects_inflight_transient_breach_and_recovers_on_next_round() ->
 	game.arena.show_launch(placement)
 	game.arena.start_race()
 	assert_bool(game.race.release()).is_true()
+	var motion_resumed := false
 	for i: int in 960:
 		await get_tree().physics_frame
+		if not _active_motions(game.audio).is_empty():
+			motion_resumed = true
 		if not game.records.is_empty():
 			break
+	assert_bool(motion_resumed).is_true()
 	assert_int(game.records.size()).is_equal(1)
 	assert_int(rejected.size()).is_equal(1)
 	assert_dict(game.last_anomaly).is_empty()
@@ -506,6 +518,22 @@ func test_main_rejects_inflight_non_finite_velocity_without_nan_hud() -> void:
 		var label := game.hud.find_child(label_name, true, false) as Label
 		if label != null:
 			assert_bool("nan" in label.text.to_lower()).is_false()
+
+
+func _active_motions(audio: DuelAudioDirector) -> Array[DuelAudioDirector.Motion]:
+	var active: Array[DuelAudioDirector.Motion] = []
+	for player: Node in audio.get_children():
+		if player is DuelAudioDirector.Motion and player.playing:
+			active.append(player)
+	return active
+
+
+func _all_motions(audio: DuelAudioDirector) -> Array[DuelAudioDirector.Motion]:
+	var all: Array[DuelAudioDirector.Motion] = []
+	for player: Node in audio.get_children():
+		if player is DuelAudioDirector.Motion:
+			all.append(player)
+	return all
 
 
 func _play_round(game: DuelGame, id: String) -> void:

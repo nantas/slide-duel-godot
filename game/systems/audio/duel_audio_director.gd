@@ -316,14 +316,19 @@ func stop_all_ephemeral() -> void:
 	_stop_music()
 
 
-func _stop_effects() -> void:
-	_stop_one_shots()
+## 物理异常中止时立即停止两轨持续滑行音，不伪发正常停稳也不锁定后续重跑。
+func stop_race_motion() -> void:
 	for motion: Motion in _lanes.values():
 		_dispose(motion)
 	for motion: Motion in _tails:
 		_dispose(motion)
 	_lanes.clear()
 	_tails.clear()
+
+
+func _stop_effects() -> void:
+	_stop_one_shots()
+	stop_race_motion()
 
 
 func _stop_one_shots() -> void:

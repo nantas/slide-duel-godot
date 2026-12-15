@@ -244,7 +244,7 @@ func test_step_480_scheduler_applies_wrap_up_damping_to_all_parts() -> void:
 	assert_bool(race.prepare_assemblies([spec], [launch], "synthetic_overtake")).is_true()
 	var bodies := race.lane_bodies(0)
 	assert_int(bodies.size()).is_equal(2)
-	# 两部件初始弹性均严格大于 0（foam_sponge=0.04, rubber_ball=0.72）。
+	# 两部件初始弹性均严格大于 0（foam=0.06, solid_rubber=0.83）。
 	assert_float(bodies[0].physics_material_override.bounce).is_greater(0.0)
 	assert_float(bodies[1].physics_material_override.bounce).is_greater(0.0)
 	var obs := { "step_479_ok": false, "step_480_ok": false, "step_481_ok": false }
@@ -411,6 +411,41 @@ func test_g4_enclosure_breach_and_non_finite_parts_diagnose_anomaly_without_fake
 	assert_bool(is_nan(non_finite.s)).is_true()
 	assert_str(non_finite.anomaly_parts[0].reason).is_equal("non_finite")
 	assert_str(non_finite.anomaly_parts[1].reason).is_equal("non_finite")
+
+
+func test_inflight_off_center_plunger_start_triangle_breach_aborts() -> void:
+	var race := auto_free(DuelRace.new()) as DuelRace
+	add_child(race)
+	assert_bool(race.prepare_baseline("plunger", "sponge")).is_true()
+	var anomalies: Array[Dictionary] = []
+	var records: Array[Dictionary] = []
+	race.anomaly_detected.connect(
+		func(diag: Dictionary) -> void:
+			anomalies.append(diag),
+	)
+	race.finished.connect(
+		func(rec: Dictionary) -> void:
+			records.append(rec),
+	)
+	assert_bool(race.release()).is_true()
+	await get_tree().physics_frame
+	# 绕 Z 轴转 +90° 使局部质心 (0, -0.115, 0) 朝 +X 指向内腔，原点锚点穿出左侧起点三角封片 2 cm。
+	var plunger := race.lane_bodies(0)[0]
+	plunger.transform = Transform3D(Basis(Vector3.BACK, PI * 0.5), Vector3(-1.395, 0.6, 0.5))
+	plunger.linear_velocity = Vector3.ZERO
+	plunger.angular_velocity = Vector3.ZERO
+	for tick: int in 10:
+		await get_tree().physics_frame
+		if not anomalies.is_empty():
+			break
+	assert_int(anomalies.size()).is_equal(1)
+	assert_int(records.size()).is_zero()
+	assert_int(race.state).is_equal(DuelRace.State.ABORTED)
+	assert_int(anomalies[0].lane).is_equal(0)
+	assert_str(anomalies[0].part_id).is_equal("plunger")
+	assert_str(anomalies[0].reason).is_equal("outside_enclosure")
+	assert_bool(race.telemetry(0).anomaly).is_true()
+	assert_bool(is_nan(race.telemetry(0).s)).is_true()
 
 
 func test_stable_tie_break_prefers_earlier_part_order_on_equal_score() -> void:

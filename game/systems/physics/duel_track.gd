@@ -81,7 +81,8 @@ static func contains_point(
 
 # 判断刚体部件整体是否仍在轨道封壳内：
 # 质心必须严格位于内腔（contains_point）；若锚点与质心偏心（如细长柄部），
-# 允许锚点在下部 60 mm 实体侧墙壁厚内贴靠，但仍须在滑面之上、顶盖/前后板与侧墙外表面之内。
+# 仅允许锚点落在真实 36+1 段实体侧墙断面（严格排除起点三角封片与上部空气封片）的 60 mm 墙厚内，
+# 且仍须位于滑面之上、顶盖/前后板与侧墙外表面之内。
 static func contains_part(
 	lane: int,
 	center_world: Vector3,
@@ -99,17 +100,13 @@ static func contains_part(
 		or anchor_world.z > END + tolerance or anchor_world.y > WALL_HEIGHT + tolerance
 	):
 		return false
+	if absf(anchor_world.x - CENTERS[lane]) > WIDTH * 0.5 + WALL + tolerance:
+		return false
 	var profile := Vector3(0.0, anchor_world.y, anchor_world.z)
-	var min_deck_dist := INF
 	for plane: Plane in _deck_planes:
-		var dist := plane.distance_to(profile)
-		if dist < -tolerance:
+		if plane.distance_to(profile) < -tolerance:
 			return false
-		min_deck_dist = minf(min_deck_dist, dist)
-	return (
-		min_deck_dist <= WALL_HEIGHT + tolerance
-		and absf(anchor_world.x - CENTERS[lane]) <= WIDTH * 0.5 + WALL + tolerance
-	)
+	return _in_solid_side_wall(profile, tolerance)
 
 
 # 沿碰撞网格的实际弦面消除交叠。曲率恒定，圆心到球心的方向决定最近的弦。
@@ -193,6 +190,23 @@ static func faces(width: float, bottom: float, top: float, samples: int) -> Pack
 		previous = section
 	_quad(result, previous[3], previous[2], previous[1], previous[0])
 	return result
+
+
+# 精确对应 faces(WALL, 0.0, WALL_HEIGHT, SEGMENTS) 的 y-z 实体侧墙扫掠断面：
+# - 起点端面（s = 0）要求 frame(0).basis.z.dot(profile) >= -tolerance（排除起点三角空气封片）；
+# - 平直段要求 y <= -DROP + WALL_HEIGHT + tolerance；
+# - 圆弧段要求在起点端面内且距圆心径向不小于内沿弦半径 (RADIUS - WALL_HEIGHT) * cos(step/2)。
+static func _in_solid_side_wall(profile: Vector3, tolerance: float) -> bool:
+	var start_normal := Vector3(0.0, -sin(ANGLE), cos(ANGLE))
+	if start_normal.dot(profile) < -tolerance:
+		return false
+	if profile.z >= FLAT_Z - tolerance and profile.y <= -DROP + WALL_HEIGHT + tolerance:
+		return true
+	if profile.z > FLAT_Z + tolerance:
+		return false
+	var radial := Vector2(RADIUS - DROP - profile.y, FLAT_Z - profile.z)
+	var inner_radius := (RADIUS - WALL_HEIGHT) * cos(ANGLE / (2.0 * SEGMENTS))
+	return radial.length() >= inner_radius - tolerance
 
 
 static func _build_deck_planes() -> Array[Plane]:

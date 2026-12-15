@@ -298,6 +298,7 @@ func _reject_settlement(
 	ai: Dictionary,
 	diagnostic: Dictionary = { },
 ) -> void:
+	audio.stop_race_motion()
 	last_anomaly = {
 		"reason": reason,
 		"step": diagnostic.get("step", race.steps),

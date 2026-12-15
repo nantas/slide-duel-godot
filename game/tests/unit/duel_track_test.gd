@@ -263,3 +263,54 @@ func test_contains_point_matches_local_curved_arc_and_upper_side_sheet_boundarie
 			var outside := f.origin - f.basis.y * 0.02 + Vector3.RIGHT * cx
 			assert_bool(DuelTrack.contains_point(lane, inside)).is_true()
 			assert_bool(DuelTrack.contains_point(lane, outside)).is_false()
+
+
+func test_contains_part_rejects_start_triangle_and_allows_lower_wall() -> void:
+	# 模拟目录 plunger 偏心距（锚点相对质心偏移 0.115 m）：
+	# 1) 穿出起点三角无厚度侧封片（y=0.6, z=0.5 处位于实体侧墙起点切线之上）：必须判为越壳。
+	var tri_center := Vector3(-1.280, 0.6, 0.5)
+	var tri_anchor := Vector3(-1.395, 0.6, 0.5)
+	assert_bool(DuelTrack.contains_point(0, tri_center)).is_true()
+	assert_bool(DuelTrack.contains_point(0, tri_anchor)).is_false()
+	assert_bool(DuelTrack.contains_part(0, tri_center, tri_anchor)).is_false()
+	# 紧贴起点三角封片上方（z=0.5 时起点切线 y=0.05255，y=0.08 已落入空气封片）：必须拒绝。
+	var near_tri := DuelTrack.contains_part(
+		0,
+		Vector3(-1.280, 0.08, 0.5),
+		Vector3(-1.395, 0.08, 0.5),
+	)
+	assert_bool(near_tri).is_false()
+	# 平直段上部无厚度侧封片（y=-1.4 > -DROP+WALL_HEIGHT=-1.531）与圆弧内沿上方空气封片：必须拒绝。
+	var flat_upper := DuelTrack.contains_part(
+		0,
+		Vector3(-1.280, -1.4, 4.375),
+		Vector3(-1.395, -1.4, 4.375),
+	)
+	assert_bool(flat_upper).is_false()
+	var arc_upper := DuelTrack.contains_part(
+		0,
+		Vector3(-1.280, -0.5, 1.5),
+		Vector3(-1.395, -0.5, 1.5),
+	)
+	assert_bool(arc_upper).is_false()
+	# 超出下部实体侧墙外表面（WIDTH/2 + WALL = 0.685）：必须拒绝。
+	var beyond_wall := DuelTrack.contains_part(
+		0,
+		Vector3(-1.335, -2.66, 4.375),
+		Vector3(-1.45, -2.66, 4.375),
+	)
+	assert_bool(beyond_wall).is_false()
+	# 2) 下部实体侧墙断面内贴靠（平直段蓝轨与圆弧末端右轨实测 plunger 接触点）：合法通过。
+	var flat_lower := DuelTrack.contains_part(
+		0,
+		Vector3(-1.280, -2.66, 4.375),
+		Vector3(-1.395, -2.66, 4.375),
+	)
+	assert_bool(flat_lower).is_true()
+	assert_bool(
+		DuelTrack.contains_part(
+			1,
+			Vector3(1.320605, -2.664604, 2.911679),
+			Vector3(1.409717, -2.723063, 2.868474),
+		)
+	).is_true()
