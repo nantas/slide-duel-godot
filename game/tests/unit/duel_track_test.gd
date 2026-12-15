@@ -300,7 +300,53 @@ func test_contains_part_rejects_start_triangle_and_allows_lower_wall() -> void:
 		Vector3(-1.45, -2.66, 4.375),
 	)
 	assert_bool(beyond_wall).is_false()
-	# 2) 下部实体侧墙断面内贴靠（平直段蓝轨与圆弧末端右轨实测 plunger 接触点）：合法通过。
+	# 2) 精确上沿边界检验（弧直交界、42° 圆弧弦顶点及零容差外侧，严禁近似漏报）：
+	# 弧直交界平直段上沿外 5.288 mm：y=-1.5259, z=3.037 -> false；4.5 mm 内 -> true。
+	var seam_out := DuelTrack.contains_part(
+		0,
+		Vector3(-1.280, -1.5259, 3.037),
+		Vector3(-1.395, -1.5259, 3.037),
+	)
+	assert_bool(seam_out).is_false()
+	var seam_in := DuelTrack.contains_part(
+		0,
+		Vector3(-1.280, -DuelTrack.DROP + DuelTrack.WALL_HEIGHT + 0.0045, 3.037),
+		Vector3(-1.395, -DuelTrack.DROP + DuelTrack.WALL_HEIGHT + 0.0045, 3.037),
+	)
+	assert_bool(seam_in).is_true()
+	# 42° 圆弧顶点上沿外 5.319 mm：y=-1.05205262, z=1.79895997 -> false。
+	var arc_vertex_out := DuelTrack.contains_part(
+		0,
+		Vector3(-1.280, -1.05205262, 1.79895997),
+		Vector3(-1.395, -1.05205262, 1.79895997),
+	)
+	assert_bool(arc_vertex_out).is_false()
+	# 42° 圆弧顶点正上方 4.5 mm（在 5 mm 容差内）：true。
+	var mid_frame := DuelTrack.frame(DuelTrack.ARC * 0.5)
+	var mid_top := mid_frame * (Vector3.UP * DuelTrack.WALL_HEIGHT)
+	var mid_in := mid_top + mid_frame.basis.y * 0.0045
+	var arc_vertex_in := DuelTrack.contains_part(
+		0,
+		Vector3(-1.280, mid_in.y, mid_in.z),
+		Vector3(-1.395, mid_in.y, mid_in.z),
+	)
+	assert_bool(arc_vertex_in).is_true()
+	# 零容差检验：距弧段上沿外 0.320 mm -> false；正落上沿顶点 -> true。
+	var zero_tol_out := DuelTrack.contains_part(
+		0,
+		Vector3(-1.280, -1.05576825, 1.79561424),
+		Vector3(-1.395, -1.05576825, 1.79561424),
+		0.0,
+	)
+	assert_bool(zero_tol_out).is_false()
+	var zero_tol_on := DuelTrack.contains_part(
+		0,
+		Vector3(-1.280, mid_top.y, mid_top.z),
+		Vector3(-1.395, mid_top.y, mid_top.z),
+		0.0,
+	)
+	assert_bool(zero_tol_on).is_true()
+	# 3) 下部实体侧墙断面内贴靠（平直段蓝轨与圆弧末端右轨实测 plunger 接触点）：合法通过。
 	var flat_lower := DuelTrack.contains_part(
 		0,
 		Vector3(-1.280, -2.66, 4.375),

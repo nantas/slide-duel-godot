@@ -31,6 +31,7 @@ const BOX_MAX := Vector3(WIDTH / 2.0 - 0.015, 0.514, 0.66 - 0.015)
 const ENCLOSURE_TOLERANCE := 0.005
 
 static var _deck_planes := _build_deck_planes()
+static var _wall_quads := _build_wall_quads()
 
 var air_walls: Array[StaticBody3D] = []
 var backstop: StaticBody3D
@@ -192,21 +193,54 @@ static func faces(width: float, bottom: float, top: float, samples: int) -> Pack
 	return result
 
 
-# 精确对应 faces(WALL, 0.0, WALL_HEIGHT, SEGMENTS) 的 y-z 实体侧墙扫掠断面：
-# - 起点端面（s = 0）要求 frame(0).basis.z.dot(profile) >= -tolerance（排除起点三角空气封片）；
-# - 平直段要求 y <= -DROP + WALL_HEIGHT + tolerance；
-# - 圆弧段要求在起点端面内且距圆心径向不小于内沿弦半径 (RADIUS - WALL_HEIGHT) * cos(step/2)。
+# 严格按与 faces(WALL, 0.0, WALL_HEIGHT, SEGMENTS) 同源的 37 个凸四边形断面做精确 2D 欧氏距离判定，
+# 零近似误差地排除起点三角空气封片、圆弧弦顶点外侧与弧直交界上沿空气封片。
 static func _in_solid_side_wall(profile: Vector3, tolerance: float) -> bool:
-	var start_normal := Vector3(0.0, -sin(ANGLE), cos(ANGLE))
-	if start_normal.dot(profile) < -tolerance:
-		return false
-	if profile.z >= FLAT_Z - tolerance and profile.y <= -DROP + WALL_HEIGHT + tolerance:
-		return true
-	if profile.z > FLAT_Z + tolerance:
-		return false
-	var radial := Vector2(RADIUS - DROP - profile.y, FLAT_Z - profile.z)
-	var inner_radius := (RADIUS - WALL_HEIGHT) * cos(ANGLE / (2.0 * SEGMENTS))
-	return radial.length() >= inner_radius - tolerance
+	var p := Vector2(profile.z, profile.y)
+	var tol := maxf(tolerance, 0.0)
+	var tol_sq := tol * tol
+	for quad: PackedVector2Array in _wall_quads:
+		var has_pos := false
+		var has_neg := false
+		for j: int in 4:
+			var v0 := quad[j]
+			var v1 := quad[(j + 1) % 4]
+			var cross := (v1 - v0).cross(p - v0)
+			if cross > 0.0:
+				has_pos = true
+			elif cross < 0.0:
+				has_neg = true
+		if not (has_pos and has_neg):
+			return true
+		if tol > 0.0:
+			for j: int in 4:
+				var closest := Geometry2D.get_closest_point_to_segment(
+					p,
+					quad[j],
+					quad[(j + 1) % 4],
+				)
+				if p.distance_squared_to(closest) <= tol_sq:
+					return true
+	return false
+
+
+static func _build_wall_quads() -> Array[PackedVector2Array]:
+	var quads: Array[PackedVector2Array] = []
+	for i: int in SEGMENTS + 1:
+		var d0 := ARC * i / SEGMENTS
+		var d1 := ARC * (i + 1) / SEGMENTS if i < SEGMENTS else distance_at(END)
+		var f0 := frame(d0)
+		var f1 := frame(d1)
+		var b0 := f0.origin
+		var b1 := f1.origin
+		var t1 := f1 * (Vector3.UP * WALL_HEIGHT)
+		var t0 := f0 * (Vector3.UP * WALL_HEIGHT)
+		quads.append(
+			PackedVector2Array(
+				[Vector2(b0.z, b0.y), Vector2(b1.z, b1.y), Vector2(t1.z, t1.y), Vector2(t0.z, t0.y)]
+			)
+		)
+	return quads
 
 
 static func _build_deck_planes() -> Array[Plane]:

@@ -448,6 +448,44 @@ func test_inflight_off_center_plunger_start_triangle_breach_aborts() -> void:
 	assert_bool(is_nan(race.telemetry(0).s)).is_true()
 
 
+func test_inflight_off_center_plunger_arc_vertex_breach_aborts() -> void:
+	var race := auto_free(DuelRace.new()) as DuelRace
+	add_child(race)
+	assert_bool(race.prepare_baseline("plunger", "sponge")).is_true()
+	var anomalies: Array[Dictionary] = []
+	var records: Array[Dictionary] = []
+	race.anomaly_detected.connect(
+		func(diag: Dictionary) -> void:
+			anomalies.append(diag),
+	)
+	race.finished.connect(
+		func(rec: Dictionary) -> void:
+			records.append(rec),
+	)
+	assert_bool(race.release()).is_true()
+	await get_tree().physics_frame
+	# 绕 Z 轴转 +90° 使质心在内腔，锚点穿出 42° 圆弧实体侧墙上沿 5.319 mm（超 5 mm 容差）。
+	var plunger := race.lane_bodies(0)[0]
+	plunger.transform = Transform3D(
+		Basis(Vector3.BACK, PI * 0.5),
+		Vector3(-1.395, -1.05205262, 1.79895997),
+	)
+	plunger.linear_velocity = Vector3.ZERO
+	plunger.angular_velocity = Vector3.ZERO
+	for tick: int in 10:
+		await get_tree().physics_frame
+		if not anomalies.is_empty():
+			break
+	assert_int(anomalies.size()).is_equal(1)
+	assert_int(records.size()).is_zero()
+	assert_int(race.state).is_equal(DuelRace.State.ABORTED)
+	assert_int(anomalies[0].lane).is_equal(0)
+	assert_str(anomalies[0].part_id).is_equal("plunger")
+	assert_str(anomalies[0].reason).is_equal("outside_enclosure")
+	assert_bool(race.telemetry(0).anomaly).is_true()
+	assert_bool(is_nan(race.telemetry(0).s)).is_true()
+
+
 func test_stable_tie_break_prefers_earlier_part_order_on_equal_score() -> void:
 	var race := auto_free(DuelRace.new()) as DuelRace
 	add_child(race)
