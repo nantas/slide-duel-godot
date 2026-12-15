@@ -53,6 +53,29 @@ static func score(anchor: Vector3) -> float:
 	return clampf(anchor.z / UNIT, 0.0, DuelMatch.FINISH)
 
 
+# 物理封壳包含侧墙/顶盖/前后空气墙的 WALL 厚度与滑面承托的 THICKNESS 厚度，
+# 且双轨之间保持严格不重叠（|CENTERS| = 0.75 > WIDTH/2 + WALL = 0.685）。
+static func enclosure_bounds(lane: int, margin: float = WALL) -> AABB:
+	var bottom := maxf(THICKNESS, margin)
+	var min_point := Vector3(CENTERS[lane] - WIDTH * 0.5 - margin, -DROP - bottom, -margin)
+	var size := Vector3(
+		WIDTH + 2.0 * margin,
+		WALL_HEIGHT + DROP + bottom + margin,
+		END + 2.0 * margin,
+	)
+	return AABB(min_point, size)
+
+
+static func contains_point(lane: int, point: Vector3, margin: float = WALL) -> bool:
+	if not point.is_finite() or lane < 0 or lane >= CENTERS.size():
+		return false
+	var bottom := maxf(THICKNESS, margin)
+	return (
+		absf(point.x - CENTERS[lane]) <= WIDTH * 0.5 + margin and point.y >= -DROP - bottom
+		and point.y <= WALL_HEIGHT + margin and point.z >= -margin and point.z <= END + margin
+	)
+
+
 # 沿碰撞网格的实际弦面消除交叠。曲率恒定，圆心到球心的方向决定最近的弦。
 static func sphere_recovery(center: Vector3, radius: float) -> Vector3:
 	if absf(center.x) > WIDTH * 0.5 or center.z < 0.0 or center.z > END or center.y > radius:

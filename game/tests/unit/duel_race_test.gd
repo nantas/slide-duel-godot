@@ -77,3 +77,280 @@ func test_match_launch_keeps_rotation_and_all_ai_fixture_inputs_until_same_step_
 	assert_float(race.telemetry(1).spin.dot(fixture.initial_angvel)).is_greater(0.0)
 	assert_int(race.telemetry(0).contacts).is_zero()
 	assert_int(race.telemetry(1).contacts).is_zero()
+
+
+func test_aggregate_stop_requires_all_parts_quiet_and_ignores_sleep_or_timeout() -> void:
+	var stop := DuelRace.Stop.new()
+	for step: int in 480:
+		stop.advance_parts(PackedFloat64Array([0.0, 0.12]), PackedFloat64Array([0.0, 0.0]))
+	assert_bool(stop.wrapping_up).is_true()
+	assert_bool(stop.settled).is_false()
+	assert_int(stop.quiet).is_zero()
+	for step: int in 26:
+		stop.advance_parts(PackedFloat64Array([0.05, 0.119]), PackedFloat64Array([0.2, 0.499]))
+	assert_int(stop.quiet).is_equal(26)
+	assert_bool(stop.settled).is_false()
+	# 任一部件在第 27 步恢复运动，连续静默计数必须归零重计。
+	stop.advance_parts(PackedFloat64Array([0.0, 0.0]), PackedFloat64Array([0.0, 0.5]))
+	assert_int(stop.quiet).is_zero()
+	assert_bool(stop.settled).is_false()
+	# 非有限速度不能被判为静默。
+	stop.advance_parts(PackedFloat64Array([0.0, NAN]), PackedFloat64Array([0.0, 0.0]))
+	assert_int(stop.quiet).is_zero()
+	for step: int in 26:
+		stop.advance_parts(PackedFloat64Array([0.01, 0.02]), PackedFloat64Array([0.01, 0.02]))
+	assert_bool(stop.settled).is_false()
+	stop.advance_parts(PackedFloat64Array([0.01, 0.02]), PackedFloat64Array([0.01, 0.02]))
+	assert_bool(stop.settled).is_true()
+	# 实机双部件：所有刚体均禁用睡眠，手动置 sleeping 不触发提前判停，且第 480 步全组施加加速阻尼。
+	var race := auto_free(DuelRace.new()) as DuelRace
+	add_child(race)
+	var spec := DuelAssembly.synthetic_overtake()
+	var launch := DuelAssembly.synthetic_launch(
+		spec,
+		0,
+		Vector3(0.0, -DuelTrack.DROP + 0.12, 4.0),
+		Vector3.ZERO,
+		Vector3.ZERO,
+		{ "near_foam": Vector3.ZERO, "far_ball": Vector3(0.0, 0.0, 0.6) },
+	)
+	assert_bool(race.prepare_assemblies([spec], [launch])).is_true()
+	var bodies := race.lane_bodies(0)
+	assert_int(bodies.size()).is_equal(2)
+	for body: DuelBody in bodies:
+		assert_bool(body.can_sleep).is_false()
+	assert_bool(race.release()).is_true()
+	await get_tree().physics_frame
+	bodies[0].sleeping = true
+	await get_tree().physics_frame
+	assert_bool(race.telemetry(0).settled).is_false()
+	# 直接检验两部件在同一 wrapping_up 步均接受全组加速阻尼与弹性清零。
+	var before_z := [2.0, 3.0]
+	for idx: int in 2:
+		bodies[idx].linear_velocity = Vector3(0.0, 0.0, before_z[idx])
+		bodies[idx].angular_velocity = Vector3(0.0, 2.0, 0.0)
+		bodies[idx].apply_resistance(true, DuelRace.STEP)
+		assert_float(bodies[idx].physics_material_override.bounce).is_zero()
+		assert_float(bodies[idx].linear_velocity.z).is_less(before_z[idx] * 0.96)
+
+
+func test_synthetic_two_part_near_stop_overtake_and_latched_telemetry() -> void:
+	var race := auto_free(DuelRace.new()) as DuelRace
+	add_child(race)
+	var blue := DuelAssembly.synthetic_overtake()
+	var orange := DuelAssembly.spec_for(DuelItems.get_item("sponge"))
+	var launches: Array[Dictionary] = [
+		DuelAssembly.synthetic_launch(blue, 0, Vector3(0.0, 0.16, 0.34)),
+		DuelAssembly.synthetic_launch(orange, 1, Vector3(0.0, 0.16, 0.34)),
+	]
+	assert_bool(race.prepare_assemblies([blue, orange], launches, "synthetic_overtake")).is_true()
+	assert_str(race.telemetry(0).leading_part_id).is_equal("near_foam")
+	var bodies := race.lane_bodies(0)
+	var obs := { "near_quiet": 0, "near_stopped": false, "saw_overtake": false }
+	var records: Array[Dictionary] = []
+	var on_sample := func(_step: int, lanes: Array[Dictionary]) -> void:
+		if not lanes[0].settled:
+			if (
+				bodies[0].linear_velocity.length() < DuelRace.QUIET_LINEAR
+				and bodies[0].angular_velocity.length() < DuelRace.QUIET_ANGULAR
+			):
+				obs.near_quiet += 1
+				if obs.near_quiet >= DuelRace.QUIET_STEPS:
+					obs.near_stopped = true
+			else:
+				obs.near_quiet = 0
+		if lanes[0].leading_part_id == "far_ball":
+			obs.saw_overtake = true
+	race.sampled.connect(on_sample)
+	race.finished.connect(
+		func(rec: Dictionary) -> void:
+			records.append(rec),
+	)
+	assert_bool(race.release()).is_true()
+	for tick: int in 900:
+		await get_tree().physics_frame
+		if not records.is_empty():
+			break
+	race.sampled.disconnect(on_sample)
+	assert_int(records.size()).is_equal(1)
+	assert_bool(obs.near_stopped).is_true()
+	assert_bool(obs.saw_overtake).is_true()
+	var final0: Dictionary = records[0].final[0]
+	var latched0 := race.telemetry(0)
+	assert_dict(latched0).is_equal(final0)
+	assert_str(final0.leading_part_id).is_equal("far_ball")
+	assert_bool(final0.anomaly).is_false()
+	assert_int(final0.valid_part_count).is_equal(2)
+	assert_float(final0.s).is_equal(DuelTrack.score(final0.anchor_world))
+	assert_float(final0.bounds_world.size.z).is_greater(0.5)
+	for body: DuelBody in bodies:
+		assert_bool(body.freeze).is_true()
+		assert_vector(body.linear_velocity).is_equal(Vector3.ZERO)
+		assert_vector(body.angular_velocity).is_equal(Vector3.ZERO)
+	# 停稳后即使外部扰动底层刚体位姿，锁存读数仍保持冻结瞬间真值不变。
+	bodies[1].position += Vector3(0.0, 0.0, -1.0)
+	assert_dict(race.telemetry(0)).is_equal(final0)
+
+
+func test_synthetic_two_part_wall_rebound_retains_wall_hit_and_scores_farthest_valid_part() -> void:
+	var race := auto_free(DuelRace.new()) as DuelRace
+	add_child(race)
+	var spec := DuelAssembly.synthetic_wall_rebound()
+	var launch := DuelAssembly.synthetic_launch(
+		spec,
+		0,
+		Vector3(0.0, -DuelTrack.DROP + 0.08, 7.2),
+		Vector3.ZERO,
+		Vector3.ZERO,
+		{ "rebound_ball": Vector3(0.0, 0.0, 5.2), "anchor_block": Vector3(0.0, 0.0, 2.2) },
+	)
+	assert_bool(race.prepare_assemblies([spec], [launch], "synthetic_wall_rebound")).is_true()
+	assert_str(race.telemetry(0).leading_part_id).is_equal("rebound_ball")
+	var wall_events: Array[int] = []
+	var records: Array[Dictionary] = []
+	race.wall_bounce.connect(
+		func(lane: int) -> void:
+			wall_events.append(lane),
+	)
+	race.finished.connect(
+		func(rec: Dictionary) -> void:
+			records.append(rec),
+	)
+	assert_bool(race.release()).is_true()
+	for tick: int in 900:
+		await get_tree().physics_frame
+		if not records.is_empty():
+			break
+	assert_int(records.size()).is_equal(1)
+	assert_array(wall_events).is_equal([0])
+	var final0: Dictionary = records[0].final[0]
+	assert_bool(final0.hit_wall).is_true()
+	assert_int(records[0].wall_hit_steps[0]).is_greater(0)
+	assert_str(final0.leading_part_id).is_equal("anchor_block")
+	assert_bool(final0.anomaly).is_false()
+	assert_int(final0.valid_part_count).is_equal(2)
+	assert_float(final0.s).is_equal(DuelTrack.score(final0.anchor_world))
+	assert_dict(race.telemetry(0)).is_equal(final0)
+
+
+func test_g4_enclosure_breach_and_non_finite_parts_diagnose_anomaly_without_fake_score() -> void:
+	var race := auto_free(DuelRace.new()) as DuelRace
+	add_child(race)
+	var spec := DuelAssembly.synthetic_overtake()
+	var launch := DuelAssembly.synthetic_launch(spec, 0, Vector3(0.0, -DuelTrack.DROP + 0.15, 4.0))
+	assert_bool(race.prepare_assemblies([spec], [launch])).is_true()
+	var bodies := race.lane_bodies(0)
+	# 1) 单个部件穿出封壳（超出终点板或侧墙）：标记异常并记录诊断部件。
+	bodies[1].position = Vector3(DuelTrack.CENTERS[0], -DuelTrack.DROP + 0.2, DuelTrack.END + 0.25)
+	var partial := race.telemetry(0)
+	assert_bool(partial.anomaly).is_true()
+	assert_int(partial.valid_part_count).is_equal(1)
+	assert_int(partial.anomaly_parts.size()).is_equal(1)
+	assert_str(partial.anomaly_parts[0].part_id).is_equal("far_ball")
+	assert_str(partial.anomaly_parts[0].reason).is_equal("outside_enclosure")
+	# 2) 全部部件越过封壳：s 必须为 NAN，严禁伪造 0 或 35，也不产生正常出界胜负。
+	bodies[0].position = Vector3(
+		DuelTrack.CENTERS[0] - DuelTrack.WIDTH,
+		-DuelTrack.DROP - 0.5,
+		-0.3,
+	)
+	var total := race.telemetry(0)
+	assert_bool(total.anomaly).is_true()
+	assert_int(total.valid_part_count).is_zero()
+	assert_str(total.leading_part_id).is_empty()
+	assert_bool(is_nan(total.s)).is_true()
+	assert_int(total.anomaly_parts.size()).is_equal(2)
+	# 3) 非有限速度/位姿：诊断为 non_finite 且 s 为 NAN。
+	bodies[0].position = Vector3(DuelTrack.CENTERS[0], -DuelTrack.DROP + 0.2, 4.0)
+	bodies[0].linear_velocity = Vector3(NAN, 0.0, 0.0)
+	bodies[1].position = Vector3(INF, 0.0, 0.0)
+	var non_finite := race.telemetry(0)
+	assert_bool(non_finite.anomaly).is_true()
+	assert_int(non_finite.valid_part_count).is_zero()
+	assert_bool(is_nan(non_finite.s)).is_true()
+	assert_str(non_finite.anomaly_parts[0].reason).is_equal("non_finite")
+	assert_str(non_finite.anomaly_parts[1].reason).is_equal("non_finite")
+
+
+func test_stable_tie_break_prefers_earlier_part_order_on_equal_score() -> void:
+	var race := auto_free(DuelRace.new()) as DuelRace
+	add_child(race)
+	var spec := DuelAssembly.synthetic_overtake()
+	var launch := DuelAssembly.synthetic_launch(spec, 0, Vector3(0.0, -DuelTrack.DROP + 0.2, 4.0))
+	launch["part_transforms"] = {
+		"near_foam": Transform3D(
+			Basis.IDENTITY,
+			Vector3(DuelTrack.CENTERS[0] - 0.2, -DuelTrack.DROP + 0.2, 5.0),
+		),
+		"far_ball": Transform3D(
+			Basis.IDENTITY,
+			Vector3(DuelTrack.CENTERS[0] + 0.2, -DuelTrack.DROP + 0.2, 5.0),
+		),
+	}
+	assert_bool(race.prepare_assemblies([spec], [launch])).is_true()
+	var data := race.telemetry(0)
+	assert_str(data.leading_part_id).is_equal("near_foam")
+	assert_float(data.s).is_equal(20.0)
+
+
+func test_five_round_jointed_remount_tears_down_joints_before_bodies() -> void:
+	var arena := auto_free(DuelArena.new()) as DuelArena
+	add_child(arena)
+	var race := arena.race
+	await get_tree().process_frame
+	var base_children := race.get_child_count()
+	var base_bodies := race.find_children("*", "DuelBody", false, false).size()
+	var base_joints := race.find_children("*", "Joint3D", false, false).size()
+	assert_int(base_bodies).is_equal(2)
+	assert_int(base_joints).is_zero()
+	var base_signals := {
+		"sampled": race.sampled.get_connections().size(),
+		"finished": race.finished.get_connections().size(),
+		"lane_settled": race.lane_settled.get_connections().size(),
+		"wall_bounce": race.wall_bounce.get_connections().size(),
+		"contact": race.contact.get_connections().size(),
+		"motion": race.motion.get_connections().size(),
+	}
+	for round_idx: int in 5:
+		var blue := DuelAssembly.synthetic_jointed()
+		var orange := DuelAssembly.synthetic_jointed()
+		var launches: Array[Dictionary] = [
+			DuelAssembly.synthetic_launch(blue, 0, Vector3(0.0, 0.16, 0.34)),
+			DuelAssembly.synthetic_launch(orange, 1, Vector3(0.0, 0.16, 0.34)),
+		]
+		var prepared := race.prepare_assemblies([blue, orange], launches, "synthetic_jointed")
+		assert_bool(prepared).is_true()
+		arena.show_assemblies([blue, orange])
+		arena.start_race()
+		var exit_order: Array[String] = []
+		for lane: int in 2:
+			assert_int(race.lane_bodies(lane).size()).is_equal(2)
+			assert_int(race.lane_joints(lane).size()).is_equal(1)
+			for joint: Joint3D in race.lane_joints(lane):
+				joint.tree_exiting.connect(
+					func() -> void:
+						exit_order.append("joint"),
+				)
+			for extra: DuelBody in race.lane_bodies(lane).slice(1):
+				extra.tree_exiting.connect(
+					func() -> void:
+						exit_order.append("body"),
+				)
+		assert_bool(race.release()).is_true()
+		for tick: int in 8:
+			await get_tree().physics_frame
+		race.clear()
+		await get_tree().process_frame
+		assert_array(exit_order).is_equal(["joint", "joint", "body", "body"])
+		assert_int(race.get_child_count()).is_equal(base_children)
+		assert_int(race.find_children("*", "DuelBody", false, false).size()).is_equal(base_bodies)
+		assert_int(race.find_children("*", "Joint3D", false, false).size()).is_equal(base_joints)
+		for body: DuelBody in race.find_children("*", "DuelBody", false, false):
+			assert_int(body.get_child_count()).is_zero()
+			assert_bool(body.hit_wall).is_false()
+	assert_int(race.sampled.get_connections().size()).is_equal(base_signals.sampled)
+	assert_int(race.finished.get_connections().size()).is_equal(base_signals.finished)
+	assert_int(race.lane_settled.get_connections().size()).is_equal(base_signals.lane_settled)
+	assert_int(race.wall_bounce.get_connections().size()).is_equal(base_signals.wall_bounce)
+	assert_int(race.contact.get_connections().size()).is_equal(base_signals.contact)
+	assert_int(race.motion.get_connections().size()).is_equal(base_signals.motion)

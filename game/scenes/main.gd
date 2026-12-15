@@ -1,12 +1,15 @@
 class_name DuelGame
 extends Control
 
+signal settlement_rejected(diagnostic: Dictionary)
+
 const DESIGN_SIZE := Vector2i(360, 640)
 const PHASE := DuelMatch.Phase
 
 var match_seed := randi()
 ## 本次运行已结算的全部投放。records 只返回当前场次，重赛和返回菜单均保留原始记录。
 var session_records: Array[Dictionary] = []
+var last_anomaly: Dictionary = { }
 var records: Array[Dictionary]:
 	get:
 		return session_records.slice(_match_start)
@@ -258,12 +261,31 @@ func _settle(record: Dictionary) -> void:
 		return
 	var player: Dictionary = record.final[0]
 	var ai: Dictionary = record.final[1]
-	if duel.settle(player.s, ai.s, player.hit_wall, ai.hit_wall):
+	if player.get("anomaly", false) or ai.get("anomaly", false):
+		_reject_settlement("physics_anomaly", player, ai)
+		return
+	if duel.settle_telemetry(player, ai):
+		last_anomaly = { }
 		record["match_id"] = _view.match_id
 		record["round_number"] = _view.round_number
 		session_records.append(record)
 		_refresh()
 		audio.on_round_settled(_view.round_result, _view.match_winner)
+	else:
+		_reject_settlement("invalid_telemetry", player, ai)
+
+
+func _reject_settlement(reason: String, player: Dictionary, ai: Dictionary) -> void:
+	last_anomaly = {
+		"reason": reason,
+		"player_anomaly_parts": player.get("anomaly_parts", []),
+		"ai_anomaly_parts": ai.get("anomaly_parts", []),
+		"player_s": player.get("s"),
+		"ai_s": ai.get("s"),
+	}
+	settlement_rejected.emit(last_anomaly.duplicate(true))
+	if settlement_rejected.get_connections().is_empty():
+		push_error("物理封壳或遥测异常，拒绝结算：%s" % last_anomaly)
 
 
 func _refresh() -> void:

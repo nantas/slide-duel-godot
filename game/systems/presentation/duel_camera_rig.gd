@@ -6,6 +6,7 @@ const TABLE := Vector3(-1.18, 0.78, -2.38)
 const LAUNCH := Vector3(-0.75, 0.20, 0.34)
 const TURN_SECONDS := 0.95
 const FOLLOW_SECONDS := 0.60
+const FOLLOW_SMOOTH_HZ := 12.0
 const LOOKAHEAD := 0.075
 const FOV := 38.0
 const PLAYER_LAYER := 1 << 1
@@ -15,6 +16,9 @@ var table_center := TABLE
 var menu_clock := 0.0
 var _phase := -1
 var _elapsed := 0.0
+var _smooth_active := false
+var _smooth_target := Vector3.ZERO
+var _smooth_width := 0.0
 
 
 static func menu_shot(seconds: float) -> Dictionary:
@@ -56,10 +60,22 @@ static func follow(
 	winner: int = DuelMatch.Side.NONE,
 	settled: bool = false,
 ) -> Dictionary:
-	var player: Vector3 = lanes[0].transform.origin
-	var ai: Vector3 = lanes[1].transform.origin
+	var player := _anchor(lanes[0])
+	var ai := _anchor(lanes[1])
 	var target := (player + ai) * 0.5
-	var width := maxf(2.55, absf(player.z - ai.z) + 1.1)
+	var min_z := minf(player.z, ai.z)
+	var max_z := maxf(player.z, ai.z)
+	if not settled:
+		for lane: Dictionary in lanes:
+			if lane.has("bounds_world") and lane.bounds_world is AABB:
+				var bounds: AABB = lane.bounds_world
+				if (
+					bounds.position.is_finite() and bounds.size.is_finite()
+					and bounds.size.length_squared() > 0.0
+				):
+					min_z = minf(min_z, bounds.position.z)
+					max_z = maxf(max_z, bounds.end.z)
+	var width := maxf(2.55, (max_z - min_z) + 1.1)
 	if settled:
 		var zoom := smoothstep(0, 0.45, seconds)
 		width *= lerpf(1.0, 0.92, zoom)
@@ -79,7 +95,7 @@ static func follow(
 
 
 static func split_poses(lanes: Array, aspect: float) -> Array[Dictionary]:
-	var start := minf(lanes[0].transform.origin.z, lanes[1].transform.origin.z) - 0.33
+	var start := minf(_anchor(lanes[0]).z, _anchor(lanes[1]).z) - 0.33
 	var width := maxf(DuelTrack.END + 0.24 - start, 1.65 * aspect)
 	var z := DuelTrack.END + 0.24 - width * 0.5
 	var poses: Array[Dictionary] = []
@@ -91,6 +107,27 @@ static func split_poses(lanes: Array, aspect: float) -> Array[Dictionary]:
 		pose.hide_player = lane == 1
 		poses.append(pose)
 	return poses
+
+
+static func _anchor(lane: Dictionary) -> Vector3:
+	var anchor: Variant = lane.get("anchor_world")
+	if anchor is Vector3 and anchor.is_finite():
+		return anchor
+	return lane.transform.origin
+
+
+static func _frame_points(lane: Dictionary, include_bounds: bool) -> Array[Vector3]:
+	var anchor := _anchor(lane)
+	var result: Array[Vector3] = [anchor]
+	if include_bounds and lane.has("bounds_world") and lane.bounds_world is AABB:
+		var bounds: AABB = lane.bounds_world
+		if (
+			bounds.position.is_finite() and bounds.size.is_finite()
+			and bounds.size.length_squared() > 0.0
+		):
+			for i: int in 8:
+				result.append(bounds.get_endpoint(i))
+	return result
 
 
 static func _pose(target: Vector3, azimuth: float, pitch: float, width: float) -> Dictionary:
@@ -116,8 +153,11 @@ func update(
 	if _phase != view.phase:
 		_phase = view.phase
 		_elapsed = 0.0
+		_smooth_active = false
 	else:
 		_elapsed += delta
+		if delta <= 0.0:
+			_smooth_active = false
 	menu_clock = fposmod(_elapsed, 15.0) if _phase == PHASE.MENU else 0.0
 	pixels.configure(_phase == PHASE.SAME_CELL, dpr)
 	if montage != null:
@@ -155,25 +195,34 @@ func update(
 					var point: Vector3 = pose.target + corner.lerp(box, turn)
 					if pullback > 0:
 						var lane: Dictionary = lanes[0 if side < 0 else 1]
-						point = point.lerp(lane.transform.origin, pullback)
+						point = point.lerp(_anchor(lane), pullback)
 					points.append(point)
 		PHASE.RACING, PHASE.ROUND_RESULT, PHASE.MATCH_RESULT:
 			if lanes.size() == 2:
+				var settled := _phase != PHASE.RACING
 				var result: Dictionary = view.round_result
-				pose = follow(
-					lanes,
-					_elapsed,
-					result.get("winner", DuelMatch.Side.NONE),
-					_phase != PHASE.RACING,
-				)
-				points.assign([lanes[0].transform.origin, lanes[1].transform.origin])
+				pose = follow(lanes, _elapsed, result.get("winner", DuelMatch.Side.NONE), settled)
+				if not settled:
+					# 仅在相机侧平滑跟拍目标与视宽，不修改任何遥测、s 或锁存锚点。
+					if not _smooth_active or delta <= 0.0:
+						_smooth_target = pose.target
+						_smooth_width = pose.width
+						_smooth_active = true
+					else:
+						var alpha := 1.0 - exp(-FOLLOW_SMOOTH_HZ * delta)
+						_smooth_target = _smooth_target.lerp(pose.target, alpha)
+						_smooth_width = lerpf(_smooth_width, pose.width, alpha)
+						pose.target = _smooth_target
+						pose.width = _smooth_width
+				points.append_array(_frame_points(lanes[0], not settled))
+				points.append_array(_frame_points(lanes[1], not settled))
 		PHASE.SAME_CELL:
 			if lanes.size() == 2:
 				var screen := Vector2(pixels.views[0].size)
 				var poses := split_poses(lanes, screen.aspect())
 				for lane: int in 2:
 					_apply(pixels.cameras[lane], poses[lane], screen, [])
-					pixels.measure(lane, lanes[lane].transform.origin)
+					pixels.measure(lane, _anchor(lanes[lane]))
 			return
 	_apply(camera, pose, pixels.size, points)
 

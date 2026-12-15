@@ -21,6 +21,7 @@ var impact_speed := 0.0
 var _membrane: DuelMembrane
 var _impact := false
 var _tabletop := false
+var _ccd := false
 
 
 static func _shape(part: DuelItems.Collider) -> Shape3D:
@@ -54,6 +55,7 @@ func clear() -> void:
 	air_contacts = 0
 	impact_speed = 0.0
 	_impact = false
+	_ccd = false
 	_membrane = null
 	item = null
 	assembly = null
@@ -62,14 +64,24 @@ func clear() -> void:
 		child.queue_free()
 
 
+func part_id() -> String:
+	return assembly.part.id if assembly != null and assembly.part != null else ""
+
+
 func assemble(spec: DuelItems.Item, tabletop := false) -> void:
+	var part := DuelAssembly.spec_for(spec).parts[0]
+	assemble_part(part, spec.ccd, tabletop)
 	item = spec
+
+
+func assemble_part(part: DuelAssembly.PartSpec, ccd := false, tabletop := false) -> void:
+	item = null
 	_tabletop = tabletop
+	_ccd = ccd or part.ccd
 	freeze = true
 	can_sleep = false
-	continuous_cd = spec.ccd
+	continuous_cd = _ccd
 	max_contacts_reported = CONTACT_LIMIT
-	var part := DuelAssembly.spec_for(spec).parts[0]
 	assembly = DuelAssembly.derive(part)
 	mass = assembly.mass
 	center_of_mass_mode = CENTER_OF_MASS_MODE_CUSTOM
@@ -90,8 +102,8 @@ func assemble(spec: DuelItems.Item, tabletop := false) -> void:
 	linear_damp = assembly.drag.x if tabletop else 0.0
 	angular_damp_mode = DAMP_MODE_REPLACE
 	angular_damp = assembly.angular_damp
-	if not tabletop and DuelMembrane.MATERIALS.has(spec.material):
-		_membrane = DuelMembrane.new(spec.material, self)
+	if not tabletop and DuelMembrane.MATERIALS.has(part.material_id):
+		_membrane = DuelMembrane.new(part.material_id, self)
 
 
 func place(pose: Transform3D) -> void:
@@ -100,17 +112,21 @@ func place(pose: Transform3D) -> void:
 
 func launch(velocity: Vector3, spin: Vector3) -> void:
 	# 高速试验单步可穿过整面墙。常规零初速投放保留目录的 CCD 配置。
-	continuous_cd = item.ccd or velocity.length() * DuelRace.STEP >= DuelTrack.WALL
+	continuous_cd = _ccd or velocity.length() * DuelRace.STEP >= DuelTrack.WALL
 	freeze = false
 	linear_velocity = velocity
 	angular_velocity = spin
 
 
 func respond_to_deck(wrapping_up: bool) -> void:
-	if _membrane == null:
+	if _membrane == null or assembly == null:
 		return
 	var frame := DuelTrack.frame(DuelTrack.distance_at(position.z))
-	var gap := (position - frame.origin).dot(frame.basis.y) - item.colliders[0].half_extents.x
+	var gap := (position - frame.origin).dot(frame.basis.y) - assembly \
+			.part \
+			.colliders[0] \
+			.half_extents \
+			.x
 	linear_velocity = _membrane.after_step(
 		linear_velocity,
 		frame.basis.y,
@@ -160,8 +176,10 @@ func telemetry() -> Dictionary:
 # 偏置子形状随旋转可能在单步内越过薄壳。
 # 逐点扣除已有位移，避免多个支撑点重复推离滑面。冲量仍由 Jolt 求解。
 func deck_recovery(local_pose: Transform3D) -> Vector3:
+	if assembly == null:
+		return Vector3.ZERO
 	var recovery := Vector3.ZERO
-	for part: DuelItems.Collider in item.colliders:
+	for part: DuelItems.Collider in assembly.part.colliders:
 		if part.offset.is_zero_approx():
 			continue
 		var half := part.half_extents
@@ -182,7 +200,7 @@ func deck_recovery(local_pose: Transform3D) -> Vector3:
 
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
-	if deck != null and item != null and not freeze:
+	if deck != null and assembly != null and not freeze:
 		var recovery := deck_recovery(deck.global_transform.affine_inverse() * state.transform)
 		if not recovery.is_zero_approx():
 			state.transform = state.transform.translated(deck.global_basis * recovery)

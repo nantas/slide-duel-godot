@@ -59,9 +59,25 @@ static func measure(
 	ai_s: float,
 	player_hit_wall: bool,
 	ai_hit_wall: bool,
+	player_part_id: String = "",
+	ai_part_id: String = "",
+	player_anchor: Vector3 = Vector3.ZERO,
+	ai_anchor: Vector3 = Vector3.ZERO,
 ) -> Dictionary:
-	var player := _lane(player_item, player_s, player_hit_wall)
-	var ai := _lane(ai_item, ai_s, ai_hit_wall)
+	var player := _lane(
+		player_item,
+		player_s,
+		player_hit_wall,
+		player_item if player_part_id.is_empty() else player_part_id,
+		player_anchor,
+	)
+	var ai := _lane(
+		ai_item,
+		ai_s,
+		ai_hit_wall,
+		ai_item if ai_part_id.is_empty() else ai_part_id,
+		ai_anchor,
+	)
 	var same_cell := floori(player_s) == floori(ai_s)
 	var winner := Side.NONE
 	if player.remaining != ai.remaining:
@@ -77,8 +93,21 @@ static func measure(
 	}
 
 
-static func _lane(item: String, distance: float, hit_wall: bool) -> Dictionary:
-	return { "item": item, "s": distance, "remaining": FINISH - distance, "hit_end_wall": hit_wall }
+static func _lane(
+	item: String,
+	distance: float,
+	hit_wall: bool,
+	leading_part_id: String,
+	anchor_world: Vector3,
+) -> Dictionary:
+	return {
+		"item": item,
+		"s": distance,
+		"remaining": FINISH - distance,
+		"hit_end_wall": hit_wall,
+		"leading_part_id": leading_part_id,
+		"anchor_world": anchor_world,
+	}
 
 
 func _init(
@@ -245,14 +274,23 @@ func release() -> bool:
 	return true
 
 
-## 输入是双方最终锚点的水平前进距离，单位为 u。撞板只记入历史。
+## 输入是双方最终锁存锚点的水平前进距离，单位为 u。穿壳或非有限异常直接拒绝，不产生出界胜负。
 func settle(
 	player_s: float,
 	ai_s: float,
 	player_hit_wall: bool = false,
 	ai_hit_wall: bool = false,
+	player_part_id: String = "",
+	ai_part_id: String = "",
+	player_anchor: Vector3 = Vector3.ZERO,
+	ai_anchor: Vector3 = Vector3.ZERO,
+	player_anomaly: bool = false,
+	ai_anomaly: bool = false,
 ) -> bool:
-	if _phase != Phase.RACING or not _valid_distance(player_s) or not _valid_distance(ai_s):
+	if (
+		_phase != Phase.RACING or player_anomaly or ai_anomaly or not _valid_distance(player_s)
+		or not _valid_distance(ai_s) or not player_anchor.is_finite() or not ai_anchor.is_finite()
+	):
 		return false
 	_result = measure(
 		_round_number,
@@ -262,6 +300,10 @@ func settle(
 		ai_s,
 		player_hit_wall,
 		ai_hit_wall,
+		player_part_id,
+		ai_part_id,
+		player_anchor,
+		ai_anchor,
 	)
 	_phase = Phase.ROUND_RESULT
 	if _result.exact_tie:
@@ -281,6 +323,36 @@ func settle(
 	elif _winner != Side.NONE:
 		_phase = Phase.MATCH_RESULT
 	return true
+
+
+func settle_telemetry(player: Dictionary, ai: Dictionary) -> bool:
+	if player.is_empty() or ai.is_empty():
+		return false
+	if player.get("anomaly", false) or ai.get("anomaly", false):
+		return false
+	if int(player.get("valid_part_count", 1)) <= 0 or int(ai.get("valid_part_count", 1)) <= 0:
+		return false
+	var player_s: Variant = player.get("s")
+	var ai_s: Variant = ai.get("s")
+	var player_anchor: Variant = player.get("anchor_world", Vector3.ZERO)
+	var ai_anchor: Variant = ai.get("anchor_world", Vector3.ZERO)
+	if (
+		(not player_s is float and not player_s is int) or (not ai_s is float and not ai_s is int)
+		or not player_anchor is Vector3 or not ai_anchor is Vector3
+	):
+		return false
+	return settle(
+		float(player_s),
+		float(ai_s),
+		bool(player.get("hit_wall", false)),
+		bool(ai.get("hit_wall", false)),
+		str(player.get("leading_part_id", "")),
+		str(ai.get("leading_part_id", "")),
+		player_anchor,
+		ai_anchor,
+		bool(player.get("anomaly", false)),
+		bool(ai.get("anomaly", false)),
+	)
 
 
 func _start(is_rematch: bool) -> void:

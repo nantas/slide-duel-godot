@@ -1,18 +1,35 @@
 extends Node3D
 
+const PRESET_CATALOG := 0
+const PRESET_OVERTAKE := 1
+const PRESET_WALL_REBOUND := 2
+const PRESET_JOINTED := 3
+
 var _arena := DuelArena.new()
+var _preset: OptionButton
 var _items: Array[OptionButton] = []
 var _pose: OptionButton
 var _status: Label
 var _readouts: Array[Label] = []
 var _dialog: FileDialog
 var _record := { }
+var _synthetic_specs: Array[DuelAssembly.AssemblySpec] = []
+var _synthetic_launches: Array[Dictionary] = []
+var _remounting := false
 
 
 func _ready() -> void:
 	add_child(_arena)
-	if "--replay" in OS.get_cmdline_user_args():
+	var args := OS.get_cmdline_user_args()
+	if "--replay" in args:
 		_batch.call_deferred()
+		return
+	if "--probe" in args:
+		get_window().title = "双轨物理实验室 · 探针采集"
+		_build_view()
+		_arena.race.sampled.connect(_sample)
+		_arena.race.finished.connect(_finished)
+		_probe.call_deferred(args)
 		return
 	get_window().title = "双轨物理实验室"
 	_build_view()
@@ -27,6 +44,7 @@ func _batch() -> void:
 
 
 func _build_view() -> void:
+	_preset = OptionButton.new()
 	_pose = OptionButton.new()
 	_status = Label.new()
 	_dialog = FileDialog.new()
@@ -46,6 +64,15 @@ func _build_view() -> void:
 		overlay.add_theme_constant_override("margin_" + side, 18)
 	var column := VBoxContainer.new()
 	overlay.add_child(column)
+	var preset_row := HBoxContainer.new()
+	column.add_child(preset_row)
+	_preset.add_item("目录单体 · 自由选物")
+	_preset.add_item("合成双体 · 近件先停与后件反超")
+	_preset.add_item("合成双体 · 双体碰板回弹")
+	_preset.add_item("合成双体 · 带关节双体连续重挂")
+	_preset.item_selected.connect(_on_preset_selected)
+	preset_row.add_child(_preset)
+	_button(preset_row, "连续重挂 5 轮", _run_five_round_remount)
 	var row := HBoxContainer.new()
 	column.add_child(row)
 	for lane: int in 2:
@@ -88,6 +115,10 @@ func _build_view() -> void:
 		_readouts.append(label)
 
 
+func _on_preset_selected(_index: int) -> void:
+	_start()
+
+
 func _button(row: HBoxContainer, title: String, action: Callable) -> void:
 	var button := Button.new()
 	button.text = title
@@ -95,9 +126,87 @@ func _button(row: HBoxContainer, title: String, action: Callable) -> void:
 	row.add_child(button)
 
 
+func _preset_setup(preset_id: int) -> Dictionary:
+	match preset_id:
+		PRESET_OVERTAKE:
+			var blue := DuelAssembly.synthetic_overtake()
+			var orange := DuelAssembly.spec_for(DuelItems.get_item("sponge"))
+			return {
+				"specs": [blue, orange] as Array[DuelAssembly.AssemblySpec],
+				"launches": [
+					DuelAssembly.synthetic_launch(blue, 0, Vector3(0.0, 0.16, 0.34)),
+					DuelAssembly.synthetic_launch(orange, 1, Vector3(0.0, 0.16, 0.34)),
+				]
+				as Array[Dictionary],
+				"source": "synthetic_overtake",
+			}
+		PRESET_WALL_REBOUND:
+			var blue := DuelAssembly.synthetic_wall_rebound()
+			var orange := DuelAssembly.spec_for(DuelItems.get_item("book"))
+			return {
+				"specs": [blue, orange] as Array[DuelAssembly.AssemblySpec],
+				"launches": [
+					DuelAssembly.synthetic_launch(
+						blue,
+						0,
+						Vector3(0.0, -DuelTrack.DROP + 0.08, 7.2),
+						Vector3.ZERO,
+						Vector3.ZERO,
+						{
+							"rebound_ball": Vector3(0.0, 0.0, 5.2),
+							"anchor_block": Vector3(0.0, 0.0, 2.2),
+						},
+					),
+					DuelAssembly.synthetic_launch(
+						orange,
+						1,
+						Vector3(0.0, -DuelTrack.DROP + 0.05, 6.2),
+						Vector3(0.0, 0.0, 1.5),
+					),
+				]
+				as Array[Dictionary],
+				"source": "synthetic_wall_rebound",
+			}
+		PRESET_JOINTED:
+			var blue := DuelAssembly.synthetic_jointed()
+			var orange := DuelAssembly.synthetic_jointed()
+			return {
+				"specs": [blue, orange] as Array[DuelAssembly.AssemblySpec],
+				"launches": [
+					DuelAssembly.synthetic_launch(blue, 0, Vector3(0.0, 0.16, 0.34)),
+					DuelAssembly.synthetic_launch(
+						orange,
+						1,
+						Vector3(0.0, 0.16, 0.34),
+						Vector3(0.0, 0.0, 0.4),
+					),
+				]
+				as Array[Dictionary],
+				"source": "synthetic_jointed",
+			}
+	return { }
+
+
 func _start() -> void:
+	if _remounting:
+		return
 	var race := _arena.race
 	race.clear()
+	_synthetic_specs.clear()
+	_synthetic_launches.clear()
+	if _preset.selected != PRESET_CATALOG:
+		var setup := _preset_setup(_preset.selected)
+		_synthetic_specs = setup.specs
+		_synthetic_launches = setup.launches
+		if not race.prepare_assemblies(_synthetic_specs, _synthetic_launches, setup.source):
+			_status.text = "合成组合体姿态无效"
+			return
+		_record = race.launch_record()
+		_arena.show_assemblies(_synthetic_specs)
+		_arena.start_race()
+		if not race.release():
+			_status.text = "需要 60 Hz 物理步"
+		return
 	var a := DuelItems.IDS[_items[0].selected]
 	var b := DuelItems.IDS[_items[1].selected]
 	var prepared := false
@@ -117,6 +226,86 @@ func _start() -> void:
 		_status.text = "需要 60 Hz 物理步"
 
 
+func _run_five_round_remount() -> void:
+	if _remounting:
+		return
+	_remounting = true
+	var summary := await _verify_five_rounds()
+	_remounting = false
+	_status.text = (
+		"连续 5 轮带关节重挂：%s  ·  回基线子体=%d  关节=%d  刚体=%d"
+		% [
+			"通过" if summary.ok else "失败",
+			summary.final_child_count,
+			summary.final_joint_count,
+			summary.final_body_count,
+		]
+	)
+
+
+func _verify_five_rounds() -> Dictionary:
+	var race := _arena.race
+	race.clear()
+	await get_tree().process_frame
+	var base_children := race.get_child_count()
+	var base_bodies := race.find_children("*", "DuelBody", false, false).size()
+	var base_joints := race.find_children("*", "Joint3D", false, false).size()
+	var all_ordered := true
+	var round_logs: Array[Dictionary] = []
+	for round_idx: int in 5:
+		var setup := _preset_setup(PRESET_JOINTED)
+		var prepared := race.prepare_assemblies(setup.specs, setup.launches, setup.source)
+		_arena.show_assemblies(setup.specs)
+		_arena.start_race()
+		var exit_order: Array[String] = []
+		for lane: int in 2:
+			for joint: Joint3D in race.lane_joints(lane):
+				joint.tree_exiting.connect(
+					func() -> void:
+						exit_order.append("joint"),
+				)
+			var bodies := race.lane_bodies(lane)
+			for i: int in range(1, bodies.size()):
+				bodies[i].tree_exiting.connect(
+					func() -> void:
+						exit_order.append("body"),
+				)
+		var launched := prepared and race.release()
+		for tick: int in 10:
+			await get_tree().physics_frame
+		race.clear()
+		await get_tree().process_frame
+		var seen_body := false
+		var ordered := not exit_order.is_empty()
+		for kind: String in exit_order:
+			if kind == "body":
+				seen_body = true
+			elif kind == "joint" and seen_body:
+				ordered = false
+		var residual_children := 0
+		for body: DuelBody in race.find_children("*", "DuelBody", false, false):
+			residual_children += body.get_child_count()
+		var clean := (
+			launched and ordered and race.get_child_count() == base_children
+			and race.find_children("*", "DuelBody", false, false).size() == base_bodies
+			and race.find_children("*", "Joint3D", false, false).size() == base_joints
+			and residual_children == 0
+		)
+		if not clean:
+			all_ordered = false
+		round_logs.append(
+			{ "round": round_idx + 1, "ordered": ordered, "exit_order": exit_order, "clean": clean }
+		)
+	return {
+		"ok": all_ordered,
+		"baseline_child_count": base_children,
+		"final_child_count": race.get_child_count(),
+		"final_body_count": race.find_children("*", "DuelBody", false, false).size(),
+		"final_joint_count": race.find_children("*", "Joint3D", false, false).size(),
+		"rounds": round_logs,
+	}
+
+
 func _load_file(path: String) -> void:
 	var record := DuelReplay.load_binary(path)
 	if record.get("record") is Dictionary:
@@ -128,10 +317,24 @@ func _load_file(path: String) -> void:
 
 
 func _reset() -> void:
+	if not _synthetic_specs.is_empty():
+		_arena.race.clear()
+		if _arena.race.prepare_assemblies(
+			_synthetic_specs,
+			_synthetic_launches,
+			_record.get("pose_source", "synthetic"),
+		):
+			_record = _arena.race.launch_record()
+			_arena.show_assemblies(_synthetic_specs)
+			_arena.start_race()
+			_arena.race.release()
+		return
 	_replay(_record)
 
 
 func _replay(record: Dictionary) -> void:
+	_synthetic_specs.clear()
+	_synthetic_launches.clear()
 	_arena.race.clear()
 	if not _arena.replay(record):
 		_status.text = "投放初态或配置指纹无效"
@@ -141,22 +344,46 @@ func _replay(record: Dictionary) -> void:
 
 func _sample(step: int, lanes: Array[Dictionary]) -> void:
 	_status.text = "第 %d 步  ·  %.3f s" % [step, step * DuelRace.STEP]
+	_update_readouts(lanes, false)
+
+
+func _update_readouts(lanes: Array, latched: bool) -> void:
 	for lane: int in _readouts.size():
 		var label := _readouts[lane]
 		label.visible = lane < lanes.size()
 		if not label.visible:
 			continue
-		var data := lanes[lane]
+		var data: Dictionary = lanes[lane]
 		var launch: Dictionary = _record.initial[lane]
-		label.text = "%s    %s    s = %.5f u\n" % [launch.item, launch.fixture, data.s]
-		label.text += "世界质心 %s m\n" % data.center_world
-		label.text += "线速 %s m/s    角速 %s rad/s\n" % [_vector(data.velocity), _vector(data.spin)]
-		label.text += "接触 %d    空气墙 %d    碰板 %s    停稳 %d / %d" % [
+		var bounds: AABB = data.get("bounds_world", AABB())
+		var anomaly_list: Array = data.get("anomaly_parts", [])
+		var tag := "锁存" if latched else "实时"
+		label.text = "%s [%s]  %s  s = %.5f u  领先部件 %s (%d 有效)\n" % [
+			launch.item,
+			tag,
+			launch.fixture,
+			data.s,
+			data.get("leading_part_id", ""),
+			data.get("valid_part_count", 0),
+		]
+		label.text += "锚点 %s  包围盒 %s + %s\n" % [
+			_vector(data.anchor_world),
+			_vector(bounds.position),
+			_vector(bounds.size),
+		]
+		label.text += "线速 %s m/s  角速 %s rad/s  接触 %d  空气墙 %d\n" % [
+			_vector(data.velocity),
+			_vector(data.spin),
 			data.contacts,
 			data.air_contacts,
+		]
+		label.text += "碰板 %s  停稳 %d / %d  收尾 %s  异常 %s (%d)" % [
 			"是" if data.hit_wall else "否",
 			data.quiet,
 			DuelRace.QUIET_STEPS,
+			"是" if data.wrapping_up else "否",
+			"是" if data.get("anomaly", false) else "否",
+			anomaly_list.size(),
 		]
 
 
@@ -165,11 +392,89 @@ func _vector(value: Vector3) -> String:
 
 
 func _finished(record: Dictionary) -> void:
+	_update_readouts(record.final, true)
 	_status.text += "    已停稳  %s" % [record.stop_steps]
 	var result := DuelReplay.result(record)
-	if not result.is_empty():
+	if result.get("anomaly", false):
+		_status.text += "    异常拦截（不结算）"
+	elif not result.is_empty():
 		var titles := ["同距重投", "蓝轨胜", "橙轨胜"]
 		_status.text += "    %s" % titles[result.winner]
 	if _record.has("final"):
 		var diff := DuelReplay.record_difference(_record, record)
 		_status.text += "    原记录一致" if diff.is_empty() else "    偏离 %s" % diff
+
+
+func _probe(args: PackedStringArray) -> void:
+	var out_dir := ""
+	var index := args.find("--probe")
+	if index >= 0 and index + 1 < args.size():
+		out_dir = args[index + 1]
+	if out_dir.is_empty():
+		push_error("需要 --probe <输出目录>")
+		get_tree().quit(1)
+		return
+	if DirAccess.make_dir_recursive_absolute(out_dir) != OK:
+		push_error("无法创建探针目录 " + out_dir)
+		get_tree().quit(1)
+		return
+	var summary := { "fingerprint": DuelRace.fingerprint(), "presets": { } }
+	var headless := DisplayServer.get_name() == "headless"
+	for entry: Array in [
+		["overtake", PRESET_OVERTAKE],
+		["wall_rebound", PRESET_WALL_REBOUND],
+		["jointed", PRESET_JOINTED],
+	]:
+		var key: String = entry[0]
+		var preset_id: int = entry[1]
+		_preset.select(preset_id)
+		_start()
+		var history_leaders: Array[String] = []
+		var on_step := func(_step: int, lanes: Array[Dictionary]) -> void:
+			var pid: String = lanes[0].get("leading_part_id", "")
+			if history_leaders.is_empty() or history_leaders.back() != pid:
+				history_leaders.append(pid)
+		var finished_record: Array[Dictionary] = []
+		var on_done := func(rec: Dictionary) -> void:
+			finished_record.append(rec)
+		_arena.race.sampled.connect(on_step)
+		_arena.race.finished.connect(on_done)
+		for tick: int in 1200:
+			await get_tree().physics_frame
+			if not finished_record.is_empty():
+				break
+		_arena.race.sampled.disconnect(on_step)
+		_arena.race.finished.disconnect(on_done)
+		if not headless:
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png(out_dir.path_join(key + ".png"))
+		var rec: Dictionary = finished_record[0] if not finished_record.is_empty() else { }
+		var final0: Dictionary = rec.final[0] if rec.has("final") else { }
+		summary.presets[key] = {
+			"settled": not rec.is_empty(),
+			"stop_steps": rec.get("stop_steps", []),
+			"wall_hit_steps": rec.get("wall_hit_steps", []),
+			"leader_transitions": history_leaders,
+			"lane0_s": final0.get("s", NAN),
+			"lane0_leading_part_id": final0.get("leading_part_id", ""),
+			"lane0_anchor_world": str(final0.get("anchor_world", Vector3.ZERO)),
+			"lane0_bounds_size": str(final0.get("bounds_world", AABB()).size),
+			"lane0_hit_wall": final0.get("hit_wall", false),
+			"lane0_anomaly": final0.get("anomaly", true),
+			"lane0_valid_part_count": final0.get("valid_part_count", 0),
+		}
+	summary["five_round_remount"] = await _verify_five_rounds()
+	var file := FileAccess.open(out_dir.path_join("probe.json"), FileAccess.WRITE)
+	if file != null:
+		file.store_string(JSON.stringify(summary, "\t"))
+		file.close()
+	print("physics_lab probe 完成：", out_dir)
+	var ok: bool = (
+		summary.presets.overtake.settled and summary.presets.overtake.leader_transitions.size() >= 2
+		and summary.presets.overtake.lane0_leading_part_id == "far_ball"
+		and not summary.presets.overtake.lane0_anomaly and summary.presets.wall_rebound.settled
+		and summary.presets.wall_rebound.lane0_hit_wall
+		and not summary.presets.wall_rebound.lane0_anomaly and summary.presets.jointed.settled
+		and not summary.presets.jointed.lane0_anomaly and summary.five_round_remount.ok
+	)
+	get_tree().quit(0 if ok else 1)

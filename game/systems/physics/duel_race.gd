@@ -26,6 +26,10 @@ const WRAP_STEP := 8 * HZ
 var state := State.EMPTY
 var steps := 0
 var _bodies: Array[DuelBody] = []
+var _lane_bodies: Array = []
+var _extra_bodies: Array = [[], []]
+var _lane_joints: Array = [[], []]
+var _latched: Array[Dictionary] = []
 var _stops: Array[Stop] = []
 var _record: Dictionary = { }
 
@@ -122,6 +126,9 @@ func _ready() -> void:
 		body.deck = track.decks[lane]
 		_bodies.append(body)
 		add_child(body)
+	_lane_bodies = [[_bodies[0]], [_bodies[1]]]
+	_extra_bodies = [[], []]
+	_lane_joints = [[], []]
 	# Jolt 按注册顺序求解。新增空气墙排在原有刚体之后，保持历史投放可复跑。
 	track.close_track()
 
@@ -130,43 +137,64 @@ func _physics_process(_delta: float) -> void:
 	if state == State.QUEUED:
 		for lane: int in _stops.size():
 			var launch: Dictionary = _record.initial[lane]
-			_bodies[lane].launch(launch.velocity, launch.spin)
+			var part_velocities: Dictionary = launch.get("part_velocities", { })
+			var part_spins: Dictionary = launch.get("part_spins", { })
+			for body: DuelBody in _lane_bodies[lane]:
+				var pid := body.part_id()
+				var velocity: Vector3 = part_velocities.get(pid, launch.velocity)
+				var spin: Vector3 = part_spins.get(pid, launch.spin)
+				body.launch(velocity, spin)
 		state = State.RUNNING
 		_sample()
 		return
 	if state != State.RUNNING:
 		return
 	steps += 1
-	# 两轨先完成本步接触响应和判停，再一起采样。此时速度尚未施加下一步的阻力。
+	# 两轨先完成本步接触响应和全组判停，再一起采样。此时速度尚未施加下一步的阻力。
 	var active: Array[int] = []
 	for lane: int in _stops.size():
 		var stop := _stops[lane]
 		if stop.settled:
 			continue
 		active.append(lane)
-		var body := _bodies[lane]
-		body.respond_to_deck(stop.wrapping_up)
-		stop.advance(body.linear_velocity.length(), body.angular_velocity.length())
-		if body.hit_wall and _record.wall_hit_steps[lane] == 0:
+		var linear_speeds := PackedFloat64Array()
+		var angular_speeds := PackedFloat64Array()
+		var any_wall := false
+		for body: DuelBody in _lane_bodies[lane]:
+			body.respond_to_deck(stop.wrapping_up)
+			linear_speeds.append(body.linear_velocity.length())
+			angular_speeds.append(body.angular_velocity.length())
+			if body.hit_wall:
+				any_wall = true
+		stop.advance_parts(linear_speeds, angular_speeds)
+		if any_wall and _record.wall_hit_steps[lane] == 0:
 			_record.wall_hit_steps[lane] = steps
 	_sample()
 	var done := true
 	for lane: int in active:
-		var body := _bodies[lane]
 		var stop := _stops[lane]
-		if body.impact_speed > 0.0:
-			contact.emit(lane, body.item.id, body.impact_speed)
+		var item_id := _lane_item_id(lane)
+		var max_impact := 0.0
+		var max_speed := 0.0
+		for body: DuelBody in _lane_bodies[lane]:
+			max_impact = maxf(max_impact, body.impact_speed)
+			max_speed = maxf(max_speed, body.linear_velocity.length())
+		if max_impact > 0.0:
+			contact.emit(lane, item_id, max_impact)
 		if _record.wall_hit_steps[lane] == steps:
 			wall_bounce.emit(lane)
 		if stop.settled:
-			body.linear_velocity = Vector3.ZERO
-			body.angular_velocity = Vector3.ZERO
-			body.freeze = true
+			for body: DuelBody in _lane_bodies[lane]:
+				body.linear_velocity = Vector3.ZERO
+				body.angular_velocity = Vector3.ZERO
+				body.freeze = true
+			_latched[lane] = _build_telemetry(lane)
 			lane_settled.emit(lane)
 		else:
 			done = false
-			motion.emit(lane, body.item.id, body.linear_velocity.length())
-			body.apply_resistance(stop.wrapping_up, STEP)
+			motion.emit(lane, item_id, max_speed)
+			for body: DuelBody in _lane_bodies[lane]:
+				body.apply_resistance(stop.wrapping_up, STEP)
 	if done:
 		state = State.FINISHED
 		_record["final"] = []
@@ -180,8 +208,30 @@ func _physics_process(_delta: float) -> void:
 
 
 func clear() -> void:
+	# 严格先断开并移除全部 Joint3D，再释放额外 DuelBody，最后重置常驻主刚体。
+	for lane_joints_list: Array in _lane_joints:
+		for joint: Joint3D in lane_joints_list:
+			if is_instance_valid(joint):
+				joint.node_a = NodePath()
+				joint.node_b = NodePath()
+				if joint.get_parent() == self:
+					remove_child(joint)
+				joint.queue_free()
+	_lane_joints = [[], []]
+	for lane_extras: Array in _extra_bodies:
+		for extra: DuelBody in lane_extras:
+			if is_instance_valid(extra):
+				extra.clear()
+				if extra.get_parent() == self:
+					remove_child(extra)
+				extra.queue_free()
+	_extra_bodies = [[], []]
 	for body: DuelBody in _bodies:
 		body.clear()
+	_lane_bodies = []
+	for body: DuelBody in _bodies:
+		_lane_bodies.append([body])
+	_latched.clear()
 	_stops.clear()
 	_record = { }
 	steps = 0
@@ -241,6 +291,57 @@ func prepare_single(id: String, pose: DuelItems.Fixture) -> bool:
 	return true
 
 
+func prepare_assemblies(
+	specs: Array[DuelAssembly.AssemblySpec],
+	launches: Array[Dictionary],
+	pose_source: String = "synthetic",
+) -> bool:
+	if (
+		state != State.EMPTY or specs.is_empty()
+		or specs.size() > 2 or specs.size() != launches.size()
+	):
+		return false
+	for lane: int in specs.size():
+		if not _valid_assembly_launch(specs[lane], launches[lane]):
+			return false
+	var initial: Array = []
+	for launch: Dictionary in launches:
+		initial.append(launch.duplicate(true))
+	_record = {
+		"seed": 0,
+		"attempt": 1,
+		"initial": initial,
+		"engine_version": Engine.get_version_info().string,
+		"physics_hz": Engine.physics_ticks_per_second,
+		"fingerprint": fingerprint(),
+		"wall_hit_steps": [],
+		"pose_source": pose_source,
+	}
+	for lane: int in specs.size():
+		_record.wall_hit_steps.append(0)
+		_mount_assembly(lane, specs[lane], initial[lane])
+		_stops.append(Stop.new())
+		_latched.append({ })
+	state = State.READY
+	return true
+
+
+func lane_bodies(lane: int) -> Array[DuelBody]:
+	var result: Array[DuelBody] = []
+	if lane >= 0 and lane < _lane_bodies.size():
+		for body: DuelBody in _lane_bodies[lane]:
+			result.append(body)
+	return result
+
+
+func lane_joints(lane: int) -> Array[Joint3D]:
+	var result: Array[Joint3D] = []
+	if lane >= 0 and lane < _lane_joints.size():
+		for joint: Joint3D in _lane_joints[lane]:
+			result.append(joint)
+	return result
+
+
 func adjust(pose: DuelItems.Fixture) -> bool:
 	if state != State.READY or _record.pose_source == "baseline_fixture" or not _valid_pose(pose):
 		return false
@@ -274,16 +375,177 @@ func replay(record: Dictionary) -> bool:
 
 
 func telemetry(lane: int) -> Dictionary:
-	var data := _bodies[lane].telemetry()
+	if lane < _latched.size() and not _latched[lane].is_empty():
+		return _latched[lane].duplicate(true)
+	return _build_telemetry(lane)
+
+
+func mount_model(lane: int, model: Node3D, part_index: int = 0) -> void:
+	var bodies: Array = _lane_bodies[lane]
+	bodies[part_index].add_child(model)
+
+
+func _build_telemetry(lane: int) -> Dictionary:
+	var bodies: Array = _lane_bodies[lane]
 	var stop := _stops[lane]
-	data["quiet"] = stop.quiet
-	data["settled"] = stop.settled
-	data["wrapping_up"] = stop.wrapping_up
-	return data
+	var total_contacts := 0
+	var total_air_contacts := 0
+	var max_impact := 0.0
+	var any_wall := false
+	var valid_part_count := 0
+	var anomaly_parts: Array[Dictionary] = []
+	var has_bounds := false
+	var bounds_world := AABB()
+	var has_leader := false
+	var best_s := -INF
+	var leader: Dictionary = { }
+	var leading_part_id := ""
+	var primary_raw: Dictionary = { }
+	for index: int in bodies.size():
+		var body: DuelBody = bodies[index]
+		var raw := body.telemetry()
+		if index == 0:
+			primary_raw = raw
+		total_contacts += raw.contacts
+		total_air_contacts += raw.air_contacts
+		max_impact = maxf(max_impact, raw.impact_speed)
+		if raw.hit_wall:
+			any_wall = true
+		var pid := body.part_id()
+		var finite: bool = (
+			raw.transform.is_finite() and raw.anchor_world.is_finite()
+			and raw.center_world.is_finite() and raw.velocity.is_finite()
+			and raw.spin.is_finite() and is_finite(raw.s)
+		)
+		if not finite:
+			anomaly_parts.append(
+				{ "part_id": pid, "reason": "non_finite", "anchor_world": raw.anchor_world }
+			)
+			continue
+		if not DuelTrack.contains_point(lane, raw.anchor_world):
+			anomaly_parts.append(
+				{ "part_id": pid, "reason": "outside_enclosure", "anchor_world": raw.anchor_world }
+			)
+			continue
+		valid_part_count += 1
+		if not has_bounds:
+			bounds_world = AABB(raw.anchor_world, Vector3.ZERO)
+			has_bounds = true
+		else:
+			bounds_world = bounds_world.expand(raw.anchor_world)
+		if not has_leader or raw.s > best_s:
+			has_leader = true
+			best_s = raw.s
+			leader = raw
+			leading_part_id = pid
+	var chosen := leader if has_leader else primary_raw
+	var score_s: float = chosen.s if has_leader else NAN
+	return {
+		"transform": chosen.transform,
+		"anchor_world": chosen.anchor_world,
+		"center_world": chosen.center_world,
+		"impact_speed": max_impact,
+		"s": score_s,
+		"hit_wall": any_wall,
+		"contacts": total_contacts,
+		"air_contacts": total_air_contacts,
+		"velocity": chosen.velocity,
+		"spin": chosen.spin,
+		"quiet": stop.quiet,
+		"settled": stop.settled,
+		"wrapping_up": stop.wrapping_up,
+		"leading_part_id": leading_part_id,
+		"bounds_world": bounds_world,
+		"valid_part_count": valid_part_count,
+		"anomaly": not anomaly_parts.is_empty() or valid_part_count == 0,
+		"anomaly_parts": anomaly_parts,
+	}
 
 
-func mount_model(lane: int, model: Node3D) -> void:
-	_bodies[lane].add_child(model)
+func _lane_item_id(lane: int) -> String:
+	if _record.has("initial") and lane < _record.initial.size():
+		return str(_record.initial[lane].get("item", ""))
+	return _bodies[lane].part_id()
+
+
+func _valid_assembly_launch(spec: DuelAssembly.AssemblySpec, launch: Dictionary) -> bool:
+	if spec == null or spec.parts.is_empty() or launch.is_empty():
+		return false
+	if not launch.get("transform") is Transform3D or not launch.transform.is_finite():
+		return false
+	for key: String in ["velocity", "spin"]:
+		if not launch.get(key) is Vector3 or not launch[key].is_finite():
+			return false
+	var part_ids: Dictionary[String, bool] = { }
+	for part: DuelAssembly.PartSpec in spec.parts:
+		if part == null or part.id.is_empty() or part_ids.has(part.id):
+			return false
+		if part.colliders.is_empty() or not DuelAssembly.SURFACES.has(part.material_id):
+			return false
+		part_ids[part.id] = true
+	for joint: DuelAssembly.JointSpec in spec.joints:
+		if (
+			joint == null or joint.parent_id == joint.child_id
+			or not part_ids.has(joint.parent_id) or not part_ids.has(joint.child_id)
+		):
+			return false
+	return true
+
+
+func _mount_assembly(lane: int, spec: DuelAssembly.AssemblySpec, launch: Dictionary) -> void:
+	var part_transforms: Dictionary = launch.get("part_transforms", { })
+	var lane_list: Array[DuelBody] = []
+	var body_by_id: Dictionary[String, DuelBody] = { }
+	for index: int in spec.parts.size():
+		var part := spec.parts[index]
+		var body: DuelBody
+		if index == 0:
+			body = _bodies[lane]
+		else:
+			body = DuelBody.new()
+			body.freeze = true
+			body.backstop = track.backstop
+			body.deck = track.decks[lane]
+			_extra_bodies[lane].append(body)
+			add_child(body)
+		body.assemble_part(part, part.ccd)
+		if part_transforms.has(part.id) and part_transforms[part.id] is Transform3D:
+			body.transform = part_transforms[part.id]
+		else:
+			body.place(launch.transform)
+		lane_list.append(body)
+		body_by_id[part.id] = body
+	_lane_bodies[lane] = lane_list
+	for joint_spec: DuelAssembly.JointSpec in spec.joints:
+		var joint := _create_joint(joint_spec, launch.transform, body_by_id)
+		_lane_joints[lane].append(joint)
+
+
+func _create_joint(
+	spec: DuelAssembly.JointSpec,
+	base_pose: Transform3D,
+	body_by_id: Dictionary[String, DuelBody],
+) -> Joint3D:
+	var joint: Joint3D
+	match spec.kind:
+		"pin", "ball":
+			joint = PinJoint3D.new()
+		"hinge":
+			joint = HingeJoint3D.new()
+		_:
+			var fixed := Generic6DOFJoint3D.new()
+			fixed.set_flag_x(Generic6DOFJoint3D.FLAG_ENABLE_ANGULAR_LIMIT, true)
+			fixed.set_flag_y(Generic6DOFJoint3D.FLAG_ENABLE_ANGULAR_LIMIT, true)
+			fixed.set_flag_z(Generic6DOFJoint3D.FLAG_ENABLE_ANGULAR_LIMIT, true)
+			joint = fixed
+	if not spec.id.is_empty():
+		joint.name = spec.id
+	joint.transform = base_pose * spec.local_transform
+	joint.exclude_nodes_from_collision = spec.exclude_nodes_from_collision
+	add_child(joint)
+	joint.node_a = joint.get_path_to(body_by_id[spec.parent_id])
+	joint.node_b = joint.get_path_to(body_by_id[spec.child_id])
+	return joint
 
 
 func _sample() -> void:
@@ -368,7 +630,9 @@ func _load(match_seed: int, attempt: int, initial: Array) -> void:
 		var body := _bodies[lane]
 		body.assemble(DuelItems.get_item(launch.item))
 		body.place(launch.transform)
+		_lane_bodies[lane] = [body]
 		_stops.append(Stop.new())
+		_latched.append({ })
 	state = State.READY
 
 
@@ -380,9 +644,23 @@ class Stop:
 
 
 	func advance(linear: float, angular: float) -> void:
+		advance_parts(PackedFloat64Array([linear]), PackedFloat64Array([angular]))
+
+
+	func advance_parts(linear: PackedFloat64Array, angular: PackedFloat64Array) -> void:
 		if settled:
 			return
 		elapsed += 1
 		wrapping_up = elapsed >= WRAP_STEP
-		quiet = quiet + 1 if linear < QUIET_LINEAR and angular < QUIET_ANGULAR else 0
+		var all_quiet := not linear.is_empty() and linear.size() == angular.size()
+		for index: int in linear.size():
+			var lin := linear[index]
+			var ang := angular[index]
+			if (
+				not is_finite(lin) or not is_finite(ang)
+				or lin >= QUIET_LINEAR or ang >= QUIET_ANGULAR
+			):
+				all_quiet = false
+				break
+		quiet = quiet + 1 if all_quiet else 0
 		settled = quiet >= QUIET_STEPS

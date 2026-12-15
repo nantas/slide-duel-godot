@@ -4,6 +4,13 @@ extends RefCounted
 # 同平台、同构建、同配置按固定步模拟。二进制保留 Godot 原生值，不经过文本舍入。
 const TOLERANCE := 0.0
 const BASIS := "同平台、同 Godot 构建和物理指纹，固定步且原生二进制无十进制舍入，逐字段精确相等。"
+const AGGREGATE_OBSERVATIONS := [
+	"leading_part_id",
+	"bounds_world",
+	"valid_part_count",
+	"anomaly",
+	"anomaly_parts",
+]
 const OBSERVATIONS := [
 	"center_world",
 	"impact_speed",
@@ -11,6 +18,11 @@ const OBSERVATIONS := [
 	"quiet",
 	"settled",
 	"wrapping_up",
+	"leading_part_id",
+	"bounds_world",
+	"valid_part_count",
+	"anomaly",
+	"anomaly_parts",
 ]
 
 
@@ -27,6 +39,17 @@ static func result(record: Dictionary) -> Dictionary:
 		return { }
 	var player: Dictionary = record.final[0]
 	var ai: Dictionary = record.final[1]
+	var player_anchor: Vector3 = player.get("anchor_world", Vector3.ZERO)
+	var ai_anchor: Vector3 = ai.get("anchor_world", Vector3.ZERO)
+	if (
+		player.get("anomaly", false) or ai.get("anomaly", false) or not is_finite(player.s)
+		or not is_finite(ai.s) or not player_anchor.is_finite() or not ai_anchor.is_finite()
+	):
+		return {
+			"anomaly": true,
+			"player_anomaly_parts": player.get("anomaly_parts", []),
+			"ai_anomaly_parts": ai.get("anomaly_parts", []),
+		}
 	return DuelMatch.measure(
 		record.get("round_number", 1),
 		record.initial[0].item,
@@ -35,6 +58,10 @@ static func result(record: Dictionary) -> Dictionary:
 		ai.s,
 		player.hit_wall,
 		ai.hit_wall,
+		player.get("leading_part_id", record.initial[0].item),
+		ai.get("leading_part_id", record.initial[1].item),
+		player_anchor,
+		ai_anchor,
 	)
 
 
@@ -122,14 +149,33 @@ static func record_difference(source: Dictionary, actual: Dictionary) -> Diction
 	var current := actual.duplicate(true)
 	if not expected.has("fingerprint") and current.has("final"):
 		current.erase("fingerprint")
-		for lane: Dictionary in current.final:
+		for lane_index: int in current.final.size():
+			var lane: Dictionary = current.final[lane_index]
+			var expected_lane: Dictionary = (
+				expected.final[lane_index]
+				if (
+					expected.get("final") is Array and lane_index < expected.final.size()
+					and expected.final[lane_index] is Dictionary
+				)
+				else { }
+			)
 			for key: String in OBSERVATIONS:
-				lane.erase(key)
+				if not expected_lane.has(key):
+					lane.erase(key)
 		if not expected.has("engine_version"):
 			for key: String in ["engine_version", "physics_hz", "wall_hit_steps", "wrapped_up"]:
 				current.erase(key)
 			for lane: Dictionary in current.final:
 				lane.erase("anchor_world")
+	elif (
+		expected.get("final") is Array and not expected.final.is_empty()
+		and expected.final[0] is Dictionary
+		and not expected.final[0].has("leading_part_id") and current.get("final") is Array
+	):
+		# #9 基线记录尚无多部件聚合字段，回放时只剔除这组新增字段并保持其余字段零容差对齐。
+		for lane: Dictionary in current.final:
+			for key: String in AGGREGATE_OBSERVATIONS:
+				lane.erase(key)
 	var last := 0
 	if actual.has("stop_steps") and not actual.stop_steps.is_empty():
 		last = actual.stop_steps.max()

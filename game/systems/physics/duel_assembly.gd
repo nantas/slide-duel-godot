@@ -23,8 +23,140 @@ static var _references: Dictionary[String, PartSpec] = { }
 
 static func spec_for(item: DuelItems.Item) -> AssemblySpec:
 	var spec := AssemblySpec.new()
+	spec.id = item.id
 	spec.parts.append(PartSpec.new(item))
 	return spec
+
+
+static func synthetic_overtake() -> AssemblySpec:
+	var spec := AssemblySpec.new()
+	spec.id = "synthetic_overtake"
+	spec.parts.append(
+		PartSpec.custom(
+			"near_foam",
+			[DuelItems.Collider.new("cuboid", Vector3(0.09, 0.045, 0.075), Vector3.ZERO, 0.008)],
+			"foam",
+			0.06,
+			Transform3D(Basis.IDENTITY, Vector3(-0.22, 0.0, 0.16)),
+			Vector3.ZERO,
+			Vector3.ZERO,
+			false,
+			Color("5cc8ff"),
+		)
+	)
+	spec.parts.append(
+		PartSpec.custom(
+			"far_ball",
+			[DuelItems.Collider.new("ball", Vector3.ONE * 0.078)],
+			"solid_rubber",
+			0.22,
+			Transform3D(Basis.IDENTITY, Vector3(0.22, 0.033, -0.16)),
+			Vector3.ZERO,
+			Vector3.ZERO,
+			false,
+			Color("ff7a59"),
+		)
+	)
+	return spec
+
+
+static func synthetic_wall_rebound() -> AssemblySpec:
+	var spec := AssemblySpec.new()
+	spec.id = "synthetic_wall_rebound"
+	spec.parts.append(
+		PartSpec.custom(
+			"rebound_ball",
+			[DuelItems.Collider.new("ball", Vector3.ONE * 0.08)],
+			"solid_rubber",
+			0.22,
+			Transform3D(Basis.IDENTITY, Vector3(-0.22, 0.04, 0.14)),
+			Vector3.ZERO,
+			Vector3.ZERO,
+			true,
+			Color("ff8c42"),
+		)
+	)
+	spec.parts.append(
+		PartSpec.custom(
+			"anchor_block",
+			[DuelItems.Collider.new("cuboid", Vector3(0.08, 0.04, 0.08), Vector3.ZERO, 0.008)],
+			"ceramic",
+			0.32,
+			Transform3D(Basis.IDENTITY, Vector3(0.22, 0.0, -0.14)),
+			Vector3.ZERO,
+			Vector3.ZERO,
+			false,
+			Color("ffd166"),
+		)
+	)
+	return spec
+
+
+static func synthetic_jointed() -> AssemblySpec:
+	var spec := AssemblySpec.new()
+	spec.id = "synthetic_jointed"
+	spec.parts.append(
+		PartSpec.custom(
+			"link_front",
+			[DuelItems.Collider.new("cuboid", Vector3(0.08, 0.035, 0.09), Vector3.ZERO, 0.006)],
+			"paperback",
+			0.25,
+			Transform3D(Basis.IDENTITY, Vector3(0.0, 0.0, 0.13)),
+			Vector3.ZERO,
+			Vector3.ZERO,
+			false,
+			Color("7ce577"),
+		)
+	)
+	spec.parts.append(
+		PartSpec.custom(
+			"link_rear",
+			[DuelItems.Collider.new("cuboid", Vector3(0.08, 0.035, 0.09), Vector3.ZERO, 0.006)],
+			"metal_plastic",
+			0.25,
+			Transform3D(Basis.IDENTITY, Vector3(0.0, 0.0, -0.13)),
+			Vector3.ZERO,
+			Vector3.ZERO,
+			false,
+			Color("c58af9"),
+		)
+	)
+	spec.joints.append(
+		JointSpec.new(
+			"link_front",
+			"link_rear",
+			"pin",
+			Transform3D(Basis.IDENTITY, Vector3.ZERO),
+			"coupler",
+		)
+	)
+	return spec
+
+
+static func synthetic_launch(
+	spec: AssemblySpec,
+	lane: int,
+	origin_offset: Vector3 = Vector3(0.0, 0.16, 0.34),
+	velocity: Vector3 = Vector3.ZERO,
+	spin: Vector3 = Vector3.ZERO,
+	part_velocities: Dictionary = { },
+	part_spins: Dictionary = { },
+) -> Dictionary:
+	var origin := Vector3(
+		DuelTrack.CENTERS[lane] + origin_offset.x,
+		origin_offset.y,
+		origin_offset.z,
+	)
+	return {
+		"item": spec.id,
+		"fixture": "synthetic",
+		"ratios": Vector3.ZERO,
+		"transform": Transform3D(Basis.IDENTITY, origin),
+		"velocity": velocity,
+		"spin": spin,
+		"part_velocities": part_velocities.duplicate(),
+		"part_spins": part_spins.duplicate(),
+	}
 
 
 # 目录中每种材质已有一个按米、千克标定的参照物。用其等效密度和单位面积阻力推导新规格。
@@ -61,27 +193,85 @@ class PartSpec:
 	var material_id: String
 	var scoring_anchor: Vector3
 	var center_of_mass: Vector3
+	var ccd := false
+	var color := Color.WHITE
 	var geometry: DuelItems.Geometry
 
 
-	func _init(item: DuelItems.Item) -> void:
+	static func custom(
+		part_id: String,
+		part_colliders: Array[DuelItems.Collider],
+		material: String,
+		mass_kg: float = 0.0,
+		local: Transform3D = Transform3D.IDENTITY,
+		anchor: Vector3 = Vector3.ZERO,
+		com: Vector3 = Vector3.ZERO,
+		enable_ccd: bool = false,
+		tint: Color = Color.WHITE,
+	) -> PartSpec:
+		var part := PartSpec.new()
+		part.id = part_id
+		part.colliders = part_colliders
+		part.local_transform = local
+		part.explicit_mass = mass_kg
+		part.material_id = material
+		part.scoring_anchor = anchor
+		part.center_of_mass = com
+		part.ccd = enable_ccd
+		part.color = tint
+		part.geometry = DuelItems.Geometry.for_parts(part_colliders, com)
+		return part
+
+
+	func _init(item: DuelItems.Item = null) -> void:
+		if item == null:
+			return
 		id = item.id
 		colliders = item.colliders
 		explicit_mass = item.mass
 		material_id = item.material
 		scoring_anchor = item.scoring_anchor
 		center_of_mass = item.center_of_mass
+		ccd = item.ccd
 		geometry = item.geometry()
 
 
 class JointSpec:
+	var id: String
 	var parent_id: String
 	var child_id: String
+	var kind := "fixed"
+	var local_transform := Transform3D.IDENTITY
+	var exclude_nodes_from_collision := true
+
+
+	func _init(
+		parent: String = "",
+		child: String = "",
+		joint_kind: String = "fixed",
+		frame: Transform3D = Transform3D.IDENTITY,
+		joint_id: String = "",
+		exclude_collision: bool = true,
+	) -> void:
+		id = joint_id
+		parent_id = parent
+		child_id = child
+		kind = joint_kind
+		local_transform = frame
+		exclude_nodes_from_collision = exclude_collision
 
 
 class AssemblySpec:
+	var id := ""
 	var parts: Array[PartSpec] = []
 	var joints: Array[JointSpec] = []
+
+
+	func part_by_id(part_id: String) -> PartSpec:
+		for part: PartSpec in parts:
+			if part.id == part_id:
+				return part
+		return null
 
 
 class AssemblyState:

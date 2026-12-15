@@ -85,6 +85,10 @@ func test_live_round_settles_once_and_scores_the_frozen_anchor() -> void:
 	assert_bool(result.player.hit_end_wall).is_equal(record.final[0].hit_wall)
 	assert_float(result.player.s).is_equal(record.final[0].transform.origin.z / 0.25)
 	assert_float(result.player.remaining).is_equal(35 - result.player.s)
+	assert_str(result.player.leading_part_id).is_equal(record.final[0].leading_part_id)
+	assert_vector(result.player.anchor_world).is_equal(record.final[0].anchor_world)
+	assert_str(result.ai.leading_part_id).is_equal(record.final[1].leading_part_id)
+	assert_vector(result.ai.anchor_world).is_equal(record.final[1].anchor_world)
 	var frozen := race.telemetry(0)
 	for i: int in 5:
 		await get_tree().physics_frame
@@ -376,6 +380,44 @@ func test_exit_during_pickup_clears_the_pointer_even_after_camera_teardown() -> 
 	game.get_parent().remove_child(game)
 	assert_str(game.table.held).is_empty()
 	assert_str(game.duel.player_selection().held).is_empty()
+
+
+func test_main_rejects_anomalous_settlement_without_advancing_match_state() -> void:
+	var game := _start_round()
+	game.act("rubber_ball")
+	game.act("confirm")
+	for i: int in 420:
+		if game.snapshot().phase == PHASE.PREPARE:
+			break
+		await get_tree().physics_frame
+	assert_int(game.snapshot().phase).is_equal(PHASE.PREPARE)
+	game.act("release")
+	assert_int(game.snapshot().phase).is_equal(PHASE.RACING)
+	var rejected: Array[Dictionary] = []
+	game.settlement_rejected.connect(
+		func(diag: Dictionary) -> void:
+			rejected.append(diag),
+	)
+	var bad_record := {
+		"final": [
+			{
+				"s": NAN,
+				"hit_wall": false,
+				"leading_part_id": "",
+				"anchor_world": Vector3(0.0, -10.0, 20.0),
+				"valid_part_count": 0,
+				"anomaly": true,
+				"anomaly_parts": [{ "part_id": "rubber_ball", "reason": "outside_enclosure" }],
+			},
+			game.race.telemetry(1),
+		],
+	}
+	game.call("_settle", bad_record)
+	assert_int(rejected.size()).is_equal(1)
+	assert_str(rejected[0].reason).is_equal("physics_anomaly")
+	assert_int(game.snapshot().phase).is_equal(PHASE.RACING)
+	assert_array(game.records).is_empty()
+	assert_array(game.snapshot().history).is_empty()
 
 
 func _play_round(game: DuelGame, id: String) -> void:
