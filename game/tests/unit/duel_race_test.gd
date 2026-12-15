@@ -224,13 +224,148 @@ func test_synthetic_two_part_wall_rebound_retains_wall_hit_and_scores_farthest_v
 	assert_int(records.size()).is_equal(1)
 	assert_array(wall_events).is_equal([0])
 	var final0: Dictionary = records[0].final[0]
+	var bodies := race.lane_bodies(0)
+	var max_part_s := maxf(bodies[0].telemetry().s, bodies[1].telemetry().s)
 	assert_bool(final0.hit_wall).is_true()
 	assert_int(records[0].wall_hit_steps[0]).is_greater(0)
 	assert_str(final0.leading_part_id).is_equal("anchor_block")
 	assert_bool(final0.anomaly).is_false()
 	assert_int(final0.valid_part_count).is_equal(2)
+	assert_float(final0.s).is_equal(max_part_s)
 	assert_float(final0.s).is_equal(DuelTrack.score(final0.anchor_world))
 	assert_dict(race.telemetry(0)).is_equal(final0)
+
+
+func test_step_480_scheduler_applies_wrap_up_damping_to_all_parts() -> void:
+	var race := auto_free(DuelRace.new()) as DuelRace
+	add_child(race)
+	var spec := DuelAssembly.synthetic_overtake()
+	var launch := DuelAssembly.synthetic_launch(spec, 0, Vector3(0.0, 0.16, 0.34))
+	assert_bool(race.prepare_assemblies([spec], [launch], "synthetic_overtake")).is_true()
+	var bodies := race.lane_bodies(0)
+	assert_int(bodies.size()).is_equal(2)
+	# 两部件初始弹性均严格大于 0（foam_sponge=0.04, rubber_ball=0.72）。
+	assert_float(bodies[0].physics_material_override.bounce).is_greater(0.0)
+	assert_float(bodies[1].physics_material_override.bounce).is_greater(0.0)
+	var obs := { "step_479_ok": false, "step_480_ok": false, "step_481_ok": false }
+	var records: Array[Dictionary] = []
+	var on_sample := func(step: int, lanes: Array[Dictionary]) -> void:
+		var lane0 := lanes[0]
+		if step == 479:
+			obs.step_479_ok = (
+				not lane0.wrapping_up and not lane0.settled
+				and bodies[0].physics_material_override.bounce > 0.0
+				and bodies[1].physics_material_override.bounce > 0.0
+			)
+		elif step == 480:
+			obs.step_480_ok = lane0.wrapping_up and not lane0.settled
+		elif step == 481:
+			obs.step_481_ok = (
+				lane0.wrapping_up and not lane0.settled
+				and is_zero_approx(bodies[0].physics_material_override.bounce)
+				and is_zero_approx(bodies[1].physics_material_override.bounce)
+			)
+	race.sampled.connect(on_sample)
+	race.finished.connect(
+		func(rec: Dictionary) -> void:
+			records.append(rec),
+	)
+	assert_bool(race.release()).is_true()
+	for tick: int in 900:
+		await get_tree().physics_frame
+		if not records.is_empty():
+			break
+	race.sampled.disconnect(on_sample)
+	assert_bool(obs.step_479_ok).is_true()
+	assert_bool(obs.step_480_ok).is_true()
+	assert_bool(obs.step_481_ok).is_true()
+	assert_int(records.size()).is_equal(1)
+	assert_bool(records[0].wrapped_up[0]).is_true()
+	assert_int(records[0].stop_steps[0]).is_greater(481)
+
+
+func test_inflight_transient_enclosure_breach_aborts_and_recovers_after_clear() -> void:
+	var race := auto_free(DuelRace.new()) as DuelRace
+	add_child(race)
+	var spec := DuelAssembly.synthetic_overtake()
+	var launch := DuelAssembly.synthetic_launch(spec, 0, Vector3(0.0, 0.16, 0.34))
+	assert_bool(race.prepare_assemblies([spec], [launch])).is_true()
+	var bodies := race.lane_bodies(0)
+	var anomalies: Array[Dictionary] = []
+	var records: Array[Dictionary] = []
+	race.anomaly_detected.connect(
+		func(diag: Dictionary) -> void:
+			anomalies.append(diag),
+	)
+	race.finished.connect(
+		func(rec: Dictionary) -> void:
+			records.append(rec),
+	)
+	assert_bool(race.release()).is_true()
+	for tick: int in 4:
+		await get_tree().physics_frame
+	# 第 4 步将副件移至圆弧下方（真实越壳），等 1 物理步后立刻移回合法内部位置。
+	bodies[1].position = Vector3(-0.75, -2.5, 0.34)
+	await get_tree().physics_frame
+	bodies[1].position = Vector3(DuelTrack.CENTERS[0], -DuelTrack.DROP + 0.2, 4.0)
+	for tick: int in 40:
+		await get_tree().physics_frame
+	assert_int(anomalies.size()).is_equal(1)
+	assert_int(records.size()).is_zero()
+	assert_int(race.state).is_equal(DuelRace.State.ABORTED)
+	assert_int(anomalies[0].lane).is_equal(0)
+	assert_int(anomalies[0].step).is_greater(0)
+	assert_str(anomalies[0].part_id).is_equal("far_ball")
+	assert_str(anomalies[0].reason).is_equal("outside_enclosure")
+	assert_dict(race.first_anomaly()).is_equal(anomalies[0])
+	assert_bool(race.telemetry(0).anomaly).is_true()
+	assert_int(race.telemetry(0).valid_part_count).is_equal(1)
+	# 清理后下一轮恢复正常释放与结算。
+	race.clear()
+	assert_int(race.state).is_equal(DuelRace.State.EMPTY)
+	assert_dict(race.first_anomaly()).is_empty()
+	assert_bool(race.prepare_baseline("sponge", "sponge")).is_true()
+	assert_bool(race.release()).is_true()
+	for tick: int in 600:
+		await get_tree().physics_frame
+		if not records.is_empty():
+			break
+	assert_int(records.size()).is_equal(1)
+	assert_int(anomalies.size()).is_equal(1)
+	assert_bool(records[0].final[0].anomaly).is_false()
+
+
+func test_inflight_persistent_non_finite_velocity_aborts_immediately() -> void:
+	var race := auto_free(DuelRace.new()) as DuelRace
+	add_child(race)
+	var spec := DuelAssembly.synthetic_overtake()
+	var launch := DuelAssembly.synthetic_launch(spec, 0, Vector3(0.0, 0.16, 0.34))
+	assert_bool(race.prepare_assemblies([spec], [launch])).is_true()
+	var bodies := race.lane_bodies(0)
+	var anomalies: Array[Dictionary] = []
+	var records: Array[Dictionary] = []
+	race.anomaly_detected.connect(
+		func(diag: Dictionary) -> void:
+			anomalies.append(diag),
+	)
+	race.finished.connect(
+		func(rec: Dictionary) -> void:
+			records.append(rec),
+	)
+	assert_bool(race.release()).is_true()
+	await get_tree().physics_frame
+	bodies[0].linear_velocity = Vector3(NAN, 0.0, 0.0)
+	for tick: int in 10:
+		await get_tree().physics_frame
+		if not anomalies.is_empty():
+			break
+	assert_int(anomalies.size()).is_equal(1)
+	assert_int(records.size()).is_zero()
+	assert_int(race.state).is_equal(DuelRace.State.ABORTED)
+	assert_str(anomalies[0].part_id).is_equal("near_foam")
+	assert_str(anomalies[0].reason).is_equal("non_finite")
+	assert_bool(race.telemetry(0).anomaly).is_true()
+	assert_int(race.telemetry(0).valid_part_count).is_equal(1)
 
 
 func test_g4_enclosure_breach_and_non_finite_parts_diagnose_anomaly_without_fake_score() -> void:
@@ -240,8 +375,14 @@ func test_g4_enclosure_breach_and_non_finite_parts_diagnose_anomaly_without_fake
 	var launch := DuelAssembly.synthetic_launch(spec, 0, Vector3(0.0, -DuelTrack.DROP + 0.15, 4.0))
 	assert_bool(race.prepare_assemblies([spec], [launch])).is_true()
 	var bodies := race.lane_bodies(0)
-	# 1) 单个部件穿出封壳（超出终点板或侧墙）：标记异常并记录诊断部件。
-	bodies[1].position = Vector3(DuelTrack.CENTERS[0], -DuelTrack.DROP + 0.2, DuelTrack.END + 0.25)
+	# 1) 单个部件穿出封壳（弧下与上部侧封片外）：标记异常并记录诊断部件。
+	bodies[1].position = Vector3(-0.75, -2.5, 0.34)
+	var under_arc := race.telemetry(0)
+	assert_bool(under_arc.anomaly).is_true()
+	assert_int(under_arc.valid_part_count).is_equal(1)
+	assert_str(under_arc.anomaly_parts[0].part_id).is_equal("far_ball")
+	assert_str(under_arc.anomaly_parts[0].reason).is_equal("outside_enclosure")
+	bodies[1].position = Vector3(-0.105, 0.6, 4.375)
 	var partial := race.telemetry(0)
 	assert_bool(partial.anomaly).is_true()
 	assert_int(partial.valid_part_count).is_equal(1)

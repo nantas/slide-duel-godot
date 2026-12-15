@@ -4,18 +4,34 @@ const PRESET_CATALOG := 0
 const PRESET_OVERTAKE := 1
 const PRESET_WALL_REBOUND := 2
 const PRESET_JOINTED := 3
+const PRESET_SAME_CELL := 4
+
+const CAMERA_OVERVIEW := 0
+const CAMERA_RIG := 1
+
+const PHASE := DuelMatch.Phase
 
 var _arena := DuelArena.new()
+var _overview_camera: Camera3D
+var _pixels: DuelPixelViewport
+var _rig: DuelCameraRig
 var _preset: OptionButton
+var _camera_mode: OptionButton
 var _items: Array[OptionButton] = []
 var _pose: OptionButton
 var _status: Label
 var _readouts: Array[Label] = []
 var _dialog: FileDialog
+var _controls: Array[Control] = []
 var _record := { }
 var _synthetic_specs: Array[DuelAssembly.AssemblySpec] = []
 var _synthetic_launches: Array[Dictionary] = []
 var _remounting := false
+var _rig_view := { "phase": PHASE.RACING, "round_number": 1, "round_result": { } }
+var _quit_on_settle := false
+var _settle_hold := 0.0
+var _settle_hold_limit := 1.5
+var _settle_reached := false
 
 
 func _ready() -> void:
@@ -27,15 +43,54 @@ func _ready() -> void:
 	if "--probe" in args:
 		get_window().title = "双轨物理实验室 · 探针采集"
 		_build_view()
-		_arena.race.sampled.connect(_sample)
-		_arena.race.finished.connect(_finished)
+		_connect_race()
 		_probe.call_deferred(args)
 		return
 	get_window().title = "双轨物理实验室"
 	_build_view()
-	_arena.race.sampled.connect(_sample)
-	_arena.race.finished.connect(_finished)
+	_connect_race()
+	_apply_launch_args(args)
 	_start()
+
+
+func _process(delta: float) -> void:
+	if _pixels != null and _pixels.visible:
+		var lanes := _current_rig_lanes()
+		_rig.update(_pixels, _rig_view, delta, lanes, null, 1.0)
+	if _quit_on_settle and _settle_reached:
+		_settle_hold += delta
+		if _settle_hold >= _settle_hold_limit:
+			get_tree().quit(0)
+
+
+func _connect_race() -> void:
+	_arena.race.sampled.connect(_sample)
+	_arena.race.anomaly_detected.connect(_on_anomaly)
+	_arena.race.finished.connect(_finished)
+
+
+func _apply_launch_args(args: PackedStringArray) -> void:
+	if "--rig" in args:
+		_camera_mode.select(CAMERA_RIG)
+		_on_camera_mode_selected(CAMERA_RIG)
+	var preset_idx := args.find("--preset")
+	if preset_idx >= 0 and preset_idx + 1 < args.size():
+		match args[preset_idx + 1]:
+			"catalog":
+				_preset.select(PRESET_CATALOG)
+			"overtake":
+				_preset.select(PRESET_OVERTAKE)
+			"wall_rebound":
+				_preset.select(PRESET_WALL_REBOUND)
+			"jointed":
+				_preset.select(PRESET_JOINTED)
+			"same_cell":
+				_preset.select(PRESET_SAME_CELL)
+	if "--quit-on-settle" in args:
+		_quit_on_settle = true
+	var hold_idx := args.find("--settle-hold")
+	if hold_idx >= 0 and hold_idx + 1 < args.size():
+		_settle_hold_limit = maxf(0.1, float(args[hold_idx + 1]))
 
 
 func _batch() -> void:
@@ -45,18 +100,27 @@ func _batch() -> void:
 
 func _build_view() -> void:
 	_preset = OptionButton.new()
+	_camera_mode = OptionButton.new()
 	_pose = OptionButton.new()
 	_status = Label.new()
 	_dialog = FileDialog.new()
-	var camera := Camera3D.new()
-	camera.environment = _arena.environment
-	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.size = 6.8
-	add_child(camera)
-	camera.look_at_from_position(Vector3(-7, 7, 4.5), Vector3(0, -1.2, 4.5), Vector3.UP)
+	_overview_camera = Camera3D.new()
+	_overview_camera.environment = _arena.environment
+	_overview_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	_overview_camera.size = 6.8
+	add_child(_overview_camera)
+	_overview_camera.look_at_from_position(Vector3(-7, 7, 4.5), Vector3(0, -1.2, 4.5), Vector3.UP)
 	var light := DirectionalLight3D.new()
 	light.rotation_degrees = Vector3(-55, -20, 0)
 	add_child(light)
+	_pixels = DuelPixelViewport.new()
+	_pixels.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_pixels.visible = false
+	add_child(_pixels)
+	for cam: Camera3D in _pixels.cameras:
+		cam.environment = _arena.environment
+	_rig = DuelCameraRig.new()
+	add_child(_rig)
 	var overlay := MarginContainer.new()
 	add_child(overlay)
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -70,9 +134,16 @@ func _build_view() -> void:
 	_preset.add_item("合成双体 · 近件先停与后件反超")
 	_preset.add_item("合成双体 · 双体碰板回弹")
 	_preset.add_item("合成双体 · 带关节双体连续重挂")
+	_preset.add_item("合成双体 · 同格双机位与标尺")
 	_preset.item_selected.connect(_on_preset_selected)
 	preset_row.add_child(_preset)
-	_button(preset_row, "连续重挂 5 轮", _run_five_round_remount)
+	_controls.append(_preset)
+	_camera_mode.add_item("镜头 · 全局正交")
+	_camera_mode.add_item("镜头 · 正式跟拍 (DuelCameraRig)")
+	_camera_mode.item_selected.connect(_on_camera_mode_selected)
+	preset_row.add_child(_camera_mode)
+	_controls.append(_camera_mode)
+	_controls.append(_button(preset_row, "连续重挂 5 轮", _run_five_round_remount))
 	var row := HBoxContainer.new()
 	column.add_child(row)
 	for lane: int in 2:
@@ -84,13 +155,15 @@ func _build_view() -> void:
 		picker.select(DuelItems.IDS.find("mug" if lane == 0 else "penguin_tumbler"))
 		row.add_child(picker)
 		_items.append(picker)
+		_controls.append(picker)
 	_pose.add_item("baseline · 裸放")
 	for index: int in DuelItems.GAMEPLAY_COUNT:
 		_pose.add_item("gameplay · %02d" % (index + 1))
 	row.add_child(_pose)
-	_button(row, "按选择投放", _start)
-	_button(row, "同初态复跑", _reset)
-	_button(row, "加载投放记录", _dialog.popup_centered_ratio.bind(0.75))
+	_controls.append(_pose)
+	_controls.append(_button(row, "按选择投放", _start))
+	_controls.append(_button(row, "同初态复跑", _reset))
+	_controls.append(_button(row, "加载投放记录", _open_load_dialog))
 	_dialog.access = FileDialog.ACCESS_FILESYSTEM
 	_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	_dialog.filters = PackedStringArray(["*.bin ; 投放记录"])
@@ -116,14 +189,53 @@ func _build_view() -> void:
 
 
 func _on_preset_selected(_index: int) -> void:
+	if _remounting:
+		return
 	_start()
 
 
-func _button(row: HBoxContainer, title: String, action: Callable) -> void:
+func _on_camera_mode_selected(index: int) -> void:
+	var use_rig := index == CAMERA_RIG
+	_pixels.visible = use_rig
+	_overview_camera.current = not use_rig
+	if use_rig:
+		_rig.update(_pixels, _rig_view, 0.0, _current_rig_lanes(), null, 1.0)
+
+
+func _open_load_dialog() -> void:
+	if _remounting:
+		return
+	_dialog.popup_centered_ratio(0.75)
+
+
+func _button(row: HBoxContainer, title: String, action: Callable) -> Button:
 	var button := Button.new()
 	button.text = title
 	button.pressed.connect(action)
 	row.add_child(button)
+	return button
+
+
+func _set_controls_disabled(disabled: bool) -> void:
+	for control: Control in _controls:
+		if control is BaseButton:
+			(control as BaseButton).disabled = disabled
+
+
+func _current_rig_lanes() -> Array:
+	var race := _arena.race
+	if race.state in [DuelRace.State.EMPTY, DuelRace.State.ABORTED]:
+		return []
+	if not _record.has("initial") or _record.initial.size() != 2:
+		return []
+	var player := race.telemetry(0)
+	var ai := race.telemetry(1)
+	if (
+		player.get("anomaly", false) or ai.get("anomaly", false)
+		or not is_finite(player.get("s", NAN)) or not is_finite(ai.get("s", NAN))
+	):
+		return []
+	return [player, ai]
 
 
 func _preset_setup(preset_id: int) -> Dictionary:
@@ -184,12 +296,49 @@ func _preset_setup(preset_id: int) -> Dictionary:
 				as Array[Dictionary],
 				"source": "synthetic_jointed",
 			}
+		PRESET_SAME_CELL:
+			# 蓝轨双体（near_foam 先停于后方，far_ball 反超后停入同格）；
+			# 橙轨单体（sponge）同停入该整格，确保真实 DuelMatch.measure() 触发 SAME_CELL。
+			var blue := DuelAssembly.synthetic_overtake()
+			var orange := DuelAssembly.spec_for(DuelItems.get_item("sponge"))
+			var blue_launch := DuelAssembly.synthetic_launch(
+				blue,
+				0,
+				Vector3(0.0, -DuelTrack.DROP + 0.08, 6.4),
+				Vector3.ZERO,
+				Vector3.ZERO,
+				{ "near_foam": Vector3(0.0, 0.0, 0.0), "far_ball": Vector3(0.0, 0.0, 0.85) },
+			)
+			blue_launch["part_transforms"] = {
+				"near_foam": Transform3D(
+					Basis.IDENTITY,
+					Vector3(DuelTrack.CENTERS[0] - 0.16, -DuelTrack.DROP + 0.06, 6.50),
+				),
+				"far_ball": Transform3D(
+					Basis.IDENTITY,
+					Vector3(DuelTrack.CENTERS[0] + 0.16, -DuelTrack.DROP + 0.05, 6.15),
+				),
+			}
+			var orange_launch := DuelAssembly.synthetic_launch(
+				orange,
+				1,
+				Vector3(0.0, -DuelTrack.DROP + 0.05, 6.47),
+				Vector3(0.0, 0.0, 2.0),
+			)
+			return {
+				"specs": [blue, orange] as Array[DuelAssembly.AssemblySpec],
+				"launches": [blue_launch, orange_launch] as Array[Dictionary],
+				"source": "synthetic_same_cell",
+			}
 	return { }
 
 
 func _start() -> void:
 	if _remounting:
 		return
+	_settle_reached = false
+	_settle_hold = 0.0
+	_rig_view = { "phase": PHASE.RACING, "round_number": 1, "round_result": { } }
 	var race := _arena.race
 	race.clear()
 	_synthetic_specs.clear()
@@ -230,8 +379,10 @@ func _run_five_round_remount() -> void:
 	if _remounting:
 		return
 	_remounting = true
+	_set_controls_disabled(true)
 	var summary := await _verify_five_rounds()
 	_remounting = false
+	_set_controls_disabled(false)
 	_status.text = (
 		"连续 5 轮带关节重挂：%s  ·  回基线子体=%d  关节=%d  刚体=%d"
 		% [
@@ -246,6 +397,9 @@ func _run_five_round_remount() -> void:
 func _verify_five_rounds() -> Dictionary:
 	var race := _arena.race
 	race.clear()
+	_synthetic_specs.clear()
+	_synthetic_launches.clear()
+	_record = { }
 	await get_tree().process_frame
 	var base_children := race.get_child_count()
 	var base_bodies := race.find_children("*", "DuelBody", false, false).size()
@@ -255,25 +409,40 @@ func _verify_five_rounds() -> Dictionary:
 	for round_idx: int in 5:
 		var setup := _preset_setup(PRESET_JOINTED)
 		var prepared := race.prepare_assemblies(setup.specs, setup.launches, setup.source)
-		_arena.show_assemblies(setup.specs)
-		_arena.start_race()
 		var exit_order: Array[String] = []
-		for lane: int in 2:
-			for joint: Joint3D in race.lane_joints(lane):
-				joint.tree_exiting.connect(
-					func() -> void:
-						exit_order.append("joint"),
-				)
-			var bodies := race.lane_bodies(lane)
-			for i: int in range(1, bodies.size()):
-				bodies[i].tree_exiting.connect(
-					func() -> void:
-						exit_order.append("body"),
-				)
-		var launched := prepared and race.release()
-		for tick: int in 10:
-			await get_tree().physics_frame
+		var launched := false
+		var readout_ok := false
+		if prepared:
+			_synthetic_specs = setup.specs
+			_synthetic_launches = setup.launches
+			_record = race.launch_record()
+			_rig_view = { "phase": PHASE.RACING, "round_number": 1, "round_result": { } }
+			_arena.show_assemblies(setup.specs)
+			_arena.start_race()
+			for lane: int in 2:
+				for joint: Joint3D in race.lane_joints(lane):
+					joint.tree_exiting.connect(
+						func() -> void:
+							exit_order.append("joint"),
+					)
+				var bodies := race.lane_bodies(lane)
+				for i: int in range(1, bodies.size()):
+					bodies[i].tree_exiting.connect(
+						func() -> void:
+							exit_order.append("body"),
+					)
+			launched = race.release()
+			for tick: int in 10:
+				await get_tree().physics_frame
+			readout_ok = (
+				_readouts.size() == 2 and _readouts[0].visible and _readouts[1].visible
+				and _readouts[0].text.begins_with("synthetic_jointed ")
+				and _readouts[1].text.begins_with("synthetic_jointed ")
+			)
 		race.clear()
+		_synthetic_specs.clear()
+		_synthetic_launches.clear()
+		_record = { }
 		await get_tree().process_frame
 		var seen_body := false
 		var ordered := not exit_order.is_empty()
@@ -286,7 +455,8 @@ func _verify_five_rounds() -> Dictionary:
 		for body: DuelBody in race.find_children("*", "DuelBody", false, false):
 			residual_children += body.get_child_count()
 		var clean := (
-			launched and ordered and race.get_child_count() == base_children
+			prepared and launched and readout_ok and ordered
+			and race.get_child_count() == base_children
 			and race.find_children("*", "DuelBody", false, false).size() == base_bodies
 			and race.find_children("*", "Joint3D", false, false).size() == base_joints
 			and residual_children == 0
@@ -294,7 +464,14 @@ func _verify_five_rounds() -> Dictionary:
 		if not clean:
 			all_ordered = false
 		round_logs.append(
-			{ "round": round_idx + 1, "ordered": ordered, "exit_order": exit_order, "clean": clean }
+			{
+				"round": round_idx + 1,
+				"prepared": prepared,
+				"readout_ok": readout_ok,
+				"ordered": ordered,
+				"exit_order": exit_order,
+				"clean": clean,
+			}
 		)
 	return {
 		"ok": all_ordered,
@@ -307,6 +484,8 @@ func _verify_five_rounds() -> Dictionary:
 
 
 func _load_file(path: String) -> void:
+	if _remounting:
+		return
 	var record := DuelReplay.load_binary(path)
 	if record.get("record") is Dictionary:
 		record = record.record
@@ -317,7 +496,12 @@ func _load_file(path: String) -> void:
 
 
 func _reset() -> void:
+	if _remounting:
+		return
 	if not _synthetic_specs.is_empty():
+		_settle_reached = false
+		_settle_hold = 0.0
+		_rig_view = { "phase": PHASE.RACING, "round_number": 1, "round_result": { } }
 		_arena.race.clear()
 		if _arena.race.prepare_assemblies(
 			_synthetic_specs,
@@ -329,10 +513,18 @@ func _reset() -> void:
 			_arena.start_race()
 			_arena.race.release()
 		return
+	if _record.is_empty():
+		_start()
+		return
 	_replay(_record)
 
 
 func _replay(record: Dictionary) -> void:
+	if _remounting:
+		return
+	_settle_reached = false
+	_settle_hold = 0.0
+	_rig_view = { "phase": PHASE.RACING, "round_number": 1, "round_result": { } }
 	_synthetic_specs.clear()
 	_synthetic_launches.clear()
 	_arena.race.clear()
@@ -347,21 +539,41 @@ func _sample(step: int, lanes: Array[Dictionary]) -> void:
 	_update_readouts(lanes, false)
 
 
+func _on_anomaly(diagnostic: Dictionary) -> void:
+	var lanes: Array = diagnostic.get("lanes", [])
+	if not lanes.is_empty():
+		_update_readouts(lanes, true)
+	_status.text = (
+		"异常中止  步 %d  轨 %d  部件 %s  原因 %s（拒绝计分）"
+		% [
+			diagnostic.get("step", -1),
+			diagnostic.get("lane", -1),
+			diagnostic.get("part_id", ""),
+			diagnostic.get("reason", ""),
+		]
+	)
+
+
 func _update_readouts(lanes: Array, latched: bool) -> void:
+	var initial: Array = _record.get("initial", [])
 	for lane: int in _readouts.size():
 		var label := _readouts[lane]
 		label.visible = lane < lanes.size()
 		if not label.visible:
 			continue
 		var data: Dictionary = lanes[lane]
-		var launch: Dictionary = _record.initial[lane]
+		var launch: Dictionary = (
+			initial[lane]
+			if lane < initial.size() and initial[lane] is Dictionary
+			else { "item": data.get("leading_part_id", ""), "fixture": "unknown" }
+		)
 		var bounds: AABB = data.get("bounds_world", AABB())
 		var anomaly_list: Array = data.get("anomaly_parts", [])
 		var tag := "锁存" if latched else "实时"
 		label.text = "%s [%s]  %s  s = %.5f u  领先部件 %s (%d 有效)\n" % [
-			launch.item,
+			launch.get("item", ""),
 			tag,
-			launch.fixture,
+			launch.get("fixture", ""),
 			data.s,
 			data.get("leading_part_id", ""),
 			data.get("valid_part_count", 0),
@@ -400,9 +612,15 @@ func _finished(record: Dictionary) -> void:
 	elif not result.is_empty():
 		var titles := ["同距重投", "蓝轨胜", "橙轨胜"]
 		_status.text += "    %s" % titles[result.winner]
+		if result.get("same_cell", false):
+			_status.text += "    同格双机位"
+			_rig_view = { "phase": PHASE.SAME_CELL, "round_number": 1, "round_result": result }
+		else:
+			_rig_view = { "phase": PHASE.ROUND_RESULT, "round_number": 1, "round_result": result }
 	if _record.has("final"):
 		var diff := DuelReplay.record_difference(_record, record)
 		_status.text += "    原记录一致" if diff.is_empty() else "    偏离 %s" % diff
+	_settle_reached = true
 
 
 func _probe(args: PackedStringArray) -> void:
@@ -418,15 +636,20 @@ func _probe(args: PackedStringArray) -> void:
 		push_error("无法创建探针目录 " + out_dir)
 		get_tree().quit(1)
 		return
-	var summary := { "fingerprint": DuelRace.fingerprint(), "presets": { } }
+	var summary := { "fingerprint": DuelRace.fingerprint(), "presets": { }, "remount_modes": { } }
 	var headless := DisplayServer.get_name() == "headless"
+	var io_ok := true
 	for entry: Array in [
-		["overtake", PRESET_OVERTAKE],
-		["wall_rebound", PRESET_WALL_REBOUND],
-		["jointed", PRESET_JOINTED],
+		["overtake", PRESET_OVERTAKE, CAMERA_OVERVIEW],
+		["wall_rebound", PRESET_WALL_REBOUND, CAMERA_OVERVIEW],
+		["jointed", PRESET_JOINTED, CAMERA_OVERVIEW],
+		["same_cell", PRESET_SAME_CELL, CAMERA_RIG],
 	]:
 		var key: String = entry[0]
 		var preset_id: int = entry[1]
+		var cam_mode: int = entry[2]
+		_camera_mode.select(cam_mode)
+		_on_camera_mode_selected(cam_mode)
 		_preset.select(preset_id)
 		_start()
 		var history_leaders: Array[String] = []
@@ -445,17 +668,30 @@ func _probe(args: PackedStringArray) -> void:
 				break
 		_arena.race.sampled.disconnect(on_step)
 		_arena.race.finished.disconnect(on_done)
+		if cam_mode == CAMERA_RIG:
+			_rig.update(_pixels, _rig_view, 0.0, _current_rig_lanes(), null, 1.0)
 		if not headless:
 			await RenderingServer.frame_post_draw
-			get_viewport().get_texture().get_image().save_png(out_dir.path_join(key + ".png"))
+			await RenderingServer.frame_post_draw
+			var img := get_viewport().get_texture().get_image()
+			if img == null or img.save_png(out_dir.path_join(key + ".png")) != OK:
+				push_error("探针写入截图失败：" + key)
+				io_ok = false
 		var rec: Dictionary = finished_record[0] if not finished_record.is_empty() else { }
 		var final0: Dictionary = rec.final[0] if rec.has("final") else { }
+		var final1: Dictionary = rec.final[1] if rec.has("final") and rec.final.size() > 1 else { }
+		var res := DuelReplay.result(rec) if not rec.is_empty() else { }
 		summary.presets[key] = {
 			"settled": not rec.is_empty(),
 			"stop_steps": rec.get("stop_steps", []),
 			"wall_hit_steps": rec.get("wall_hit_steps", []),
 			"leader_transitions": history_leaders,
 			"lane0_s": final0.get("s", NAN),
+			"lane1_s": final1.get("s", NAN),
+			"same_cell": res.get("same_cell", false),
+			"split_active": _pixels.split,
+			"ruler0_points": _pixels.ruler_points(0).size(),
+			"ruler1_points": _pixels.ruler_points(1).size(),
 			"lane0_leading_part_id": final0.get("leading_part_id", ""),
 			"lane0_anchor_world": str(final0.get("anchor_world", Vector3.ZERO)),
 			"lane0_bounds_size": str(final0.get("bounds_world", AABB()).size),
@@ -463,18 +699,51 @@ func _probe(args: PackedStringArray) -> void:
 			"lane0_anomaly": final0.get("anomaly", true),
 			"lane0_valid_part_count": final0.get("valid_part_count", 0),
 		}
-	summary["five_round_remount"] = await _verify_five_rounds()
-	var file := FileAccess.open(out_dir.path_join("probe.json"), FileAccess.WRITE)
-	if file != null:
+	_camera_mode.select(CAMERA_OVERVIEW)
+	_on_camera_mode_selected(CAMERA_OVERVIEW)
+	# 验证 3 种前序操作之后切入 5 轮带关节重挂均无越界且读数一致：
+	# 1) 目录单体 2) 单轨记录 3) 双轨合成预设
+	_preset.select(PRESET_CATALOG)
+	_start()
+	await get_tree().physics_frame
+	summary.remount_modes["after_catalog"] = await _verify_five_rounds()
+	_arena.race.clear()
+	var single_ok := _arena.race.prepare_single("mug", DuelItems.baseline_fixture("mug"))
+	_record = _arena.race.launch_record()
+	if single_ok:
+		_arena.race.release()
+		await get_tree().physics_frame
+	summary.remount_modes["after_single_lane"] = await _verify_five_rounds()
+	_preset.select(PRESET_OVERTAKE)
+	_start()
+	await get_tree().physics_frame
+	summary.remount_modes["after_synthetic"] = await _verify_five_rounds()
+	summary["five_round_remount"] = summary.remount_modes.after_synthetic
+	var json_path := out_dir.path_join("probe.json")
+	var file := FileAccess.open(json_path, FileAccess.WRITE)
+	if file == null:
+		push_error("探针写入 JSON 失败：" + json_path)
+		io_ok = false
+	else:
 		file.store_string(JSON.stringify(summary, "\t"))
+		if file.get_error() != OK:
+			push_error("探针写盘错误：" + json_path)
+			io_ok = false
 		file.close()
 	print("physics_lab probe 完成：", out_dir)
 	var ok: bool = (
-		summary.presets.overtake.settled and summary.presets.overtake.leader_transitions.size() >= 2
+		io_ok and summary.presets.overtake.settled
+		and summary.presets.overtake.leader_transitions.size() >= 2
 		and summary.presets.overtake.lane0_leading_part_id == "far_ball"
 		and not summary.presets.overtake.lane0_anomaly and summary.presets.wall_rebound.settled
 		and summary.presets.wall_rebound.lane0_hit_wall
 		and not summary.presets.wall_rebound.lane0_anomaly and summary.presets.jointed.settled
-		and not summary.presets.jointed.lane0_anomaly and summary.five_round_remount.ok
+		and not summary.presets.jointed.lane0_anomaly and summary.presets.same_cell.settled
+		and summary.presets.same_cell.same_cell and summary.presets.same_cell.split_active
+		and summary.presets.same_cell.ruler0_points == 4
+		and summary.presets.same_cell.ruler1_points == 4
+		and summary.presets.same_cell.lane0_leading_part_id == "far_ball"
+		and not summary.presets.same_cell.lane0_anomaly and summary.remount_modes.after_catalog.ok
+		and summary.remount_modes.after_single_lane.ok and summary.remount_modes.after_synthetic.ok
 	)
 	get_tree().quit(0 if ok else 1)

@@ -26,6 +26,9 @@ const STOP_SIZE := Vector3(WIDTH + 6.0 * UNIT + WALL * 2.0, 0.7 + THICKNESS, 0.5
 const STOP_CENTER := Vector3(0, -DROP + STOP_SIZE.y / 2.0 - THICKNESS, END + STOP_SIZE.z / 2.0)
 const BOX_MIN := Vector3(-WIDTH / 2.0 + 0.015, 0.014 + 0.002, 0.02 + 0.015)
 const BOX_MAX := Vector3(WIDTH / 2.0 - 0.015, 0.514, 0.66 - 0.015)
+# 覆盖 36 段圆弧弦高误差（~0.64 mm）、CLEARANCE（2 mm）与空气墙接触数值容差，
+# 绝不将侧墙厚度（WALL = 60 mm）或底板厚度（THICKNESS = 140 mm）当作可通行内腔。
+const ENCLOSURE_TOLERANCE := 0.005
 
 static var _deck_planes := _build_deck_planes()
 
@@ -53,26 +56,59 @@ static func score(anchor: Vector3) -> float:
 	return clampf(anchor.z / UNIT, 0.0, DuelMatch.FINISH)
 
 
-# 物理封壳包含侧墙/顶盖/前后空气墙的 WALL 厚度与滑面承托的 THICKNESS 厚度，
-# 且双轨之间保持严格不重叠（|CENTERS| = 0.75 > WIDTH/2 + WALL = 0.685）。
-static func enclosure_bounds(lane: int, margin: float = WALL) -> AABB:
-	var bottom := maxf(THICKNESS, margin)
-	var min_point := Vector3(CENTERS[lane] - WIDTH * 0.5 - margin, -DROP - bottom, -margin)
-	var size := Vector3(
-		WIDTH + 2.0 * margin,
-		WALL_HEIGHT + DROP + bottom + margin,
-		END + 2.0 * margin,
-	)
-	return AABB(min_point, size)
-
-
-static func contains_point(lane: int, point: Vector3, margin: float = WALL) -> bool:
+# 严格按轨道实际内腔局部几何判定：水平在侧墙与上部侧封片内（±WIDTH/2），
+# 纵向在前后空气墙与黄板内（[0, END]），顶部在顶盖内（<= WALL_HEIGHT），
+# 底部位于 36 段圆弧弦面与平直滑面构成的凸滑面之上。
+static func contains_point(
+	lane: int,
+	point: Vector3,
+	tolerance: float = ENCLOSURE_TOLERANCE,
+) -> bool:
 	if not point.is_finite() or lane < 0 or lane >= CENTERS.size():
 		return false
-	var bottom := maxf(THICKNESS, margin)
+	if absf(point.x - CENTERS[lane]) > WIDTH * 0.5 + tolerance:
+		return false
+	if point.z < -tolerance or point.z > END + tolerance:
+		return false
+	if point.y > WALL_HEIGHT + tolerance:
+		return false
+	var profile := Vector3(0.0, point.y, point.z)
+	for plane: Plane in _deck_planes:
+		if plane.distance_to(profile) < -tolerance:
+			return false
+	return true
+
+
+# 判断刚体部件整体是否仍在轨道封壳内：
+# 质心必须严格位于内腔（contains_point）；若锚点与质心偏心（如细长柄部），
+# 允许锚点在下部 60 mm 实体侧墙壁厚内贴靠，但仍须在滑面之上、顶盖/前后板与侧墙外表面之内。
+static func contains_part(
+	lane: int,
+	center_world: Vector3,
+	anchor_world: Vector3,
+	tolerance: float = ENCLOSURE_TOLERANCE,
+) -> bool:
+	if not contains_point(lane, center_world, tolerance):
+		return false
+	if contains_point(lane, anchor_world, tolerance):
+		return true
+	if anchor_world.is_equal_approx(center_world):
+		return false
+	if (
+		not anchor_world.is_finite() or anchor_world.z < -tolerance
+		or anchor_world.z > END + tolerance or anchor_world.y > WALL_HEIGHT + tolerance
+	):
+		return false
+	var profile := Vector3(0.0, anchor_world.y, anchor_world.z)
+	var min_deck_dist := INF
+	for plane: Plane in _deck_planes:
+		var dist := plane.distance_to(profile)
+		if dist < -tolerance:
+			return false
+		min_deck_dist = minf(min_deck_dist, dist)
 	return (
-		absf(point.x - CENTERS[lane]) <= WIDTH * 0.5 + margin and point.y >= -DROP - bottom
-		and point.y <= WALL_HEIGHT + margin and point.z >= -margin and point.z <= END + margin
+		min_deck_dist <= WALL_HEIGHT + tolerance
+		and absf(anchor_world.x - CENTERS[lane]) <= WIDTH * 0.5 + WALL + tolerance
 	)
 
 

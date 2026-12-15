@@ -622,6 +622,23 @@ func test_same_cell_dual_cameras_and_rulers_align_to_latched_anchor_world() -> v
 		assert_vector(ruler[1]).is_equal_approx(expected_end, Vector2(0.01, 0.01))
 
 
+func test_stage_hud_ignores_anomalous_or_nan_race_telemetry() -> void:
+	var game := _tabletop()
+	_race(game)
+	var hud := _hud()
+	hud.present(game.snapshot())
+	hud.update_race({ "s": 12.0, "hit_wall": false }, { "s": 10.0, "hit_wall": false })
+	var lead := hud.find_child("Lead", true, false) as Label
+	var before_text := lead.text
+	assert_str(before_text).contains("玩家领先")
+	hud.update_race(
+		{ "s": NAN, "hit_wall": false, "anomaly": true },
+		{ "s": 10.0, "hit_wall": false, "anomaly": false },
+	)
+	assert_str(lead.text).is_equal(before_text)
+	assert_bool("nan" in lead.text.to_lower()).is_false()
+
+
 func _different_items_at_reveal() -> DuelMatch:
 	var game := _tabletop()
 	_pick(game)

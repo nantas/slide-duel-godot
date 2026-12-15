@@ -420,6 +420,94 @@ func test_main_rejects_anomalous_settlement_without_advancing_match_state() -> v
 	assert_array(game.snapshot().history).is_empty()
 
 
+func test_main_rejects_inflight_transient_breach_and_recovers_on_next_round() -> void:
+	var game := _start_round()
+	game.act("rubber_ball")
+	game.act("confirm")
+	for i: int in 420:
+		if game.snapshot().phase == PHASE.PREPARE:
+			break
+		await get_tree().physics_frame
+	assert_int(game.snapshot().phase).is_equal(PHASE.PREPARE)
+	var rejected: Array[Dictionary] = []
+	game.settlement_rejected.connect(
+		func(diag: Dictionary) -> void:
+			rejected.append(diag),
+	)
+	game.act("release")
+	assert_int(game.snapshot().phase).is_equal(PHASE.RACING)
+	for tick: int in 3:
+		await get_tree().physics_frame
+	# 运行期短暂越过上部侧封片，1 步后再移回合法内腔：首次异常不得丢失，不得正常结算。
+	var player_body := game.race.lane_bodies(0)[0]
+	player_body.position = Vector3(-0.105, 0.6, 4.375)
+	await get_tree().physics_frame
+	player_body.position = Vector3(DuelTrack.CENTERS[0], -DuelTrack.DROP + 0.15, 4.0)
+	for tick: int in 25:
+		await get_tree().physics_frame
+	assert_int(rejected.size()).is_equal(1)
+	assert_str(rejected[0].reason).is_equal("physics_anomaly")
+	assert_str(rejected[0].anomaly_reason).is_equal("outside_enclosure")
+	assert_int(rejected[0].lane).is_equal(0)
+	assert_int(game.race.state).is_equal(DuelRace.State.ABORTED)
+	assert_int(game.snapshot().phase).is_equal(PHASE.RACING)
+	assert_array(game.records).is_empty()
+	assert_array(game.snapshot().history).is_empty()
+	var lead := game.hud.find_child("Lead", true, false) as Label
+	if lead != null:
+		assert_bool("nan" in lead.text.to_lower()).is_false()
+	# 清理异常态后，同一对局实例可重新准备并正常完成该轮结算。
+	game.race.clear()
+	assert_int(game.race.state).is_equal(DuelRace.State.EMPTY)
+	assert_dict(game.race.first_anomaly()).is_empty()
+	var placement := game.duel.placement()
+	assert_bool(game.race.prepare(game.match_seed, 1, placement)).is_true()
+	game.arena.show_launch(placement)
+	game.arena.start_race()
+	assert_bool(game.race.release()).is_true()
+	for i: int in 960:
+		await get_tree().physics_frame
+		if not game.records.is_empty():
+			break
+	assert_int(game.records.size()).is_equal(1)
+	assert_int(rejected.size()).is_equal(1)
+	assert_dict(game.last_anomaly).is_empty()
+	assert_bool(game.snapshot().phase in [PHASE.ROUND_RESULT, PHASE.SAME_CELL]).is_true()
+
+
+func test_main_rejects_inflight_non_finite_velocity_without_nan_hud() -> void:
+	var game := _start_round()
+	game.act("rubber_ball")
+	game.act("confirm")
+	for i: int in 420:
+		if game.snapshot().phase == PHASE.PREPARE:
+			break
+		await get_tree().physics_frame
+	var rejected: Array[Dictionary] = []
+	game.settlement_rejected.connect(
+		func(diag: Dictionary) -> void:
+			rejected.append(diag),
+	)
+	game.act("release")
+	await get_tree().physics_frame
+	game.race.lane_bodies(0)[0].linear_velocity = Vector3(NAN, 0.0, 0.0)
+	for tick: int in 10:
+		await get_tree().physics_frame
+		await get_tree().process_frame
+		if not rejected.is_empty():
+			break
+	assert_int(rejected.size()).is_equal(1)
+	assert_str(rejected[0].reason).is_equal("physics_anomaly")
+	assert_str(rejected[0].anomaly_reason).is_equal("non_finite")
+	assert_int(game.snapshot().phase).is_equal(PHASE.RACING)
+	assert_array(game.records).is_empty()
+	assert_array(game.snapshot().history).is_empty()
+	for label_name: String in ["Lead", "Lane0", "Lane1"]:
+		var label := game.hud.find_child(label_name, true, false) as Label
+		if label != null:
+			assert_bool("nan" in label.text.to_lower()).is_false()
+
+
 func _play_round(game: DuelGame, id: String) -> void:
 	assert_int(game.snapshot().phase).is_equal(PHASE.TABLETOP)
 	game.act(id)

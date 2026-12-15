@@ -6,6 +6,7 @@ signal wall_bounce(lane: int)
 signal motion(lane: int, item_id: String, speed: float)
 signal lane_settled(lane: int)
 signal sampled(step: int, lanes: Array[Dictionary])
+signal anomaly_detected(diagnostic: Dictionary)
 signal finished(record: Dictionary)
 
 enum State {
@@ -14,6 +15,7 @@ enum State {
 	QUEUED,
 	RUNNING,
 	FINISHED,
+	ABORTED,
 }
 
 const HZ := 60
@@ -32,6 +34,7 @@ var _lane_joints: Array = [[], []]
 var _latched: Array[Dictionary] = []
 var _stops: Array[Stop] = []
 var _record: Dictionary = { }
+var _first_anomaly: Dictionary = { }
 
 @onready var track := DuelTrack.new(false)
 
@@ -145,6 +148,8 @@ func _physics_process(_delta: float) -> void:
 				var spin: Vector3 = part_spins.get(pid, launch.spin)
 				body.launch(velocity, spin)
 		state = State.RUNNING
+		if _check_and_abort_anomalies():
+			return
 		_sample()
 		return
 	if state != State.RUNNING:
@@ -169,6 +174,8 @@ func _physics_process(_delta: float) -> void:
 		stop.advance_parts(linear_speeds, angular_speeds)
 		if any_wall and _record.wall_hit_steps[lane] == 0:
 			_record.wall_hit_steps[lane] = steps
+	if _check_and_abort_anomalies():
+		return
 	_sample()
 	var done := true
 	for lane: int in active:
@@ -234,6 +241,7 @@ func clear() -> void:
 	_latched.clear()
 	_stops.clear()
 	_record = { }
+	_first_anomaly = { }
 	steps = 0
 	state = State.EMPTY
 
@@ -364,7 +372,7 @@ func release() -> bool:
 
 ## 只读取已锁定的两侧初态，完全重新模拟，不回填旧落点。
 func replay(record: Dictionary) -> bool:
-	if state not in [State.EMPTY, State.FINISHED] or not _valid_record(record):
+	if state not in [State.EMPTY, State.FINISHED, State.ABORTED] or not _valid_record(record):
 		return false
 	clear()
 	_load(record.seed, record.attempt, record.initial.duplicate(true))
@@ -372,6 +380,10 @@ func replay(record: Dictionary) -> bool:
 		if record.has(key):
 			_record[key] = record[key]
 	return release()
+
+
+func first_anomaly() -> Dictionary:
+	return _first_anomaly.duplicate(true)
 
 
 func telemetry(lane: int) -> Dictionary:
@@ -383,6 +395,42 @@ func telemetry(lane: int) -> Dictionary:
 func mount_model(lane: int, model: Node3D, part_index: int = 0) -> void:
 	var bodies: Array = _lane_bodies[lane]
 	bodies[part_index].add_child(model)
+
+
+func _check_and_abort_anomalies() -> bool:
+	var snapshots: Array[Dictionary] = []
+	var first_lane := -1
+	for lane: int in _stops.size():
+		var snap := telemetry(lane)
+		snapshots.append(snap)
+		if first_lane < 0 and snap.get("anomaly", false):
+			first_lane = lane
+	if first_lane < 0:
+		return false
+	# 首次异常即刻锁存并进入独立异常终止路径，绝不丢失过程异常或落入正常计分。
+	for lane: int in _stops.size():
+		for body: DuelBody in _lane_bodies[lane]:
+			body.linear_velocity = Vector3.ZERO
+			body.angular_velocity = Vector3.ZERO
+			body.freeze = true
+		_latched[lane] = snapshots[lane].duplicate(true)
+	var failed_snap: Dictionary = snapshots[first_lane]
+	var anomaly_parts: Array = failed_snap.get("anomaly_parts", [])
+	var first_part: Dictionary = anomaly_parts[0] if not anomaly_parts.is_empty() else { }
+	_first_anomaly = {
+		"step": steps,
+		"lane": first_lane,
+		"part_id": str(first_part.get("part_id", "")),
+		"reason": str(first_part.get("reason", "unknown")),
+		"anchor_world": first_part.get("anchor_world", Vector3.ZERO),
+		"anomaly_parts": anomaly_parts.duplicate(true),
+		"lanes": snapshots.duplicate(true),
+	}
+	_record["anomaly"] = _first_anomaly.duplicate(true)
+	_record["final"] = snapshots.duplicate(true)
+	state = State.ABORTED
+	anomaly_detected.emit(_first_anomaly.duplicate(true))
+	return true
 
 
 func _build_telemetry(lane: int) -> Dictionary:
@@ -422,7 +470,7 @@ func _build_telemetry(lane: int) -> Dictionary:
 				{ "part_id": pid, "reason": "non_finite", "anchor_world": raw.anchor_world }
 			)
 			continue
-		if not DuelTrack.contains_point(lane, raw.anchor_world):
+		if not DuelTrack.contains_part(lane, raw.center_world, raw.anchor_world):
 			anomaly_parts.append(
 				{ "part_id": pid, "reason": "outside_enclosure", "anchor_world": raw.anchor_world }
 			)

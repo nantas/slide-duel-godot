@@ -227,3 +227,39 @@ func test_rotated_parts_fit_both_extremes_of_the_horizontal_drop_box() -> void:
 					assert_bool(safe.grow(0.000001).encloses(box)) \
 							.override_failure_message(key) \
 							.is_true()
+
+
+func test_contains_point_matches_local_curved_arc_and_upper_side_sheet_boundaries() -> void:
+	# 评审指出的关键越壳点：圆弧下方（距弧面约 0.849 m）与越过右侧上部封片 2 cm。
+	assert_bool(DuelTrack.contains_point(0, Vector3(-0.75, -2.5, 0.34))).is_false()
+	assert_bool(DuelTrack.contains_point(0, Vector3(-0.105, 0.6, 4.375))).is_false()
+	# 其他方向越壳：左/右侧上部封片、顶盖上方、起点后墙、终点黄板、平直段底板下、非有限。
+	for bad: Vector3 in [
+		Vector3(DuelTrack.CENTERS[0] - DuelTrack.WIDTH * 0.5 - 0.02, 0.6, 4.375),
+		Vector3(DuelTrack.CENTERS[0], DuelTrack.WALL_HEIGHT + 0.02, 4.0),
+		Vector3(DuelTrack.CENTERS[0], 0.2, -0.02),
+		Vector3(DuelTrack.CENTERS[0], -DuelTrack.DROP + 0.2, DuelTrack.END + 0.02),
+		Vector3(DuelTrack.CENTERS[0], -DuelTrack.DROP - 0.02, 5.0),
+		Vector3(NAN, 0.0, 1.0),
+		Vector3(DuelTrack.CENTERS[0], INF, 1.0),
+	]:
+		assert_bool(DuelTrack.contains_point(0, bad)).is_false()
+	# 贴边合法点：沿圆弧 36 段各面内侧、上部侧封片内侧、顶盖内侧、平直段与起终点内侧。
+	for lane: int in 2:
+		var cx: float = DuelTrack.CENTERS[lane]
+		for good: Vector3 in [
+			Vector3(cx, 0.01, 0.0),
+			Vector3(cx, 0.5, 0.34),
+			Vector3(cx + DuelTrack.WIDTH * 0.5 - 0.001, 0.6, 4.375),
+			Vector3(cx - DuelTrack.WIDTH * 0.5 + 0.001, 0.6, 4.375),
+			Vector3(cx, DuelTrack.WALL_HEIGHT - 0.001, 4.375),
+			Vector3(cx, -DuelTrack.DROP + 0.001, 5.0),
+			Vector3(cx, -DuelTrack.DROP + 0.05, DuelTrack.END - 0.001),
+		]:
+			assert_bool(DuelTrack.contains_point(lane, good)).is_true()
+		for seg: int in [0, 9, 18, 27, 35]:
+			var f := DuelTrack.frame(DuelTrack.ARC * (seg + 0.5) / DuelTrack.SEGMENTS)
+			var inside := f.origin + f.basis.y * 0.002 + Vector3.RIGHT * cx
+			var outside := f.origin - f.basis.y * 0.02 + Vector3.RIGHT * cx
+			assert_bool(DuelTrack.contains_point(lane, inside)).is_true()
+			assert_bool(DuelTrack.contains_point(lane, outside)).is_false()

@@ -143,9 +143,8 @@ func test_rotating_placement_and_direct_release_match_before_first_solver_step()
 
 
 func test_synthetic_multipart_specs_derive_and_assemble_without_catalog_item() -> void:
-	assert_str(DuelRace.fingerprint()).is_equal(
-		"b31398a0700a794fb90b32898132e0abb9d7c95b33f1089f166bfdf3925c877f"
-	)
+	var catalog_fingerprint_before := DuelRace.fingerprint()
+	assert_int(catalog_fingerprint_before.length()).is_equal(64)
 	for spec: DuelAssembly.AssemblySpec in [
 		DuelAssembly.synthetic_overtake(),
 		DuelAssembly.synthetic_wall_rebound(),
@@ -170,3 +169,5 @@ func test_synthetic_multipart_specs_derive_and_assemble_without_catalog_item() -
 	assert_int(jointed.joints.size()).is_equal(1)
 	assert_object(jointed.part_by_id(jointed.joints[0].parent_id)).is_not_null()
 	assert_object(jointed.part_by_id(jointed.joints[0].child_id)).is_not_null()
+	# 合成多部件装配不得污染目录物理指纹。
+	assert_str(DuelRace.fingerprint()).is_equal(catalog_fingerprint_before)

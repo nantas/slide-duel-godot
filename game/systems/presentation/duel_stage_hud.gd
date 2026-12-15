@@ -147,7 +147,15 @@ func set_countdown(seconds: float) -> void:
 func update_race(player: Dictionary, ai: Dictionary) -> void:
 	if _stage != PHASE.RACING:
 		return
-	_live = Vector2(player.s, ai.s)
+	var player_s: Variant = player.get("s", NAN)
+	var ai_s: Variant = ai.get("s", NAN)
+	if (
+		player.get("anomaly", false) or ai.get("anomaly", false)
+		or not (player_s is float or player_s is int) or not (ai_s is float or ai_s is int)
+		or not is_finite(player_s) or not is_finite(ai_s)
+	):
+		return
+	_live = Vector2(player_s, ai_s)
 	if ai.hit_wall and is_inf(_wall_at):
 		_wall_at = _clock
 	_update_race()
