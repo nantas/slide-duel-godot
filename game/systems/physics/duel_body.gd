@@ -30,6 +30,11 @@ static func _shape(part: DuelItems.Collider) -> Shape3D:
 		var sphere := SphereShape3D.new()
 		sphere.radius = half.x
 		return sphere
+	if part.shape == "capsule":
+		var capsule := CapsuleShape3D.new()
+		capsule.radius = half.x
+		capsule.height = 2.0 * half.y
+		return capsule
 	if part.shape == "cylinder":
 		var cylinder := CylinderShape3D.new()
 		cylinder.height = 2.0 * half.y
@@ -69,7 +74,7 @@ func part_id() -> String:
 
 
 func assemble(spec: DuelItems.Item, tabletop := false) -> void:
-	var part := DuelAssembly.spec_for(spec).parts[0]
+	var part := DuelAssembly.PartSpec.new(spec)
 	assemble_part(part, spec.ccd, tabletop)
 	item = spec
 
@@ -92,7 +97,7 @@ func assemble_part(part: DuelAssembly.PartSpec, ccd := false, tabletop := false)
 		collision.shape = _shape(collider)
 		add_child(collision)
 	inertia = assembly.inertia
-	var params: Array = SURFACES[part.material_id]
+	var params := DuelAssembly.surface(part.material_id)
 	var surface := PhysicsMaterial.new()
 	surface.friction = params[0]
 	surface.bounce = params[1]
@@ -108,6 +113,8 @@ func assemble_part(part: DuelAssembly.PartSpec, ccd := false, tabletop := false)
 
 func place(pose: Transform3D) -> void:
 	transform = pose * assembly.part.local_transform
+	if is_inside_tree():
+		force_update_transform()
 
 
 func launch(velocity: Vector3, spin: Vector3) -> void:

@@ -17,6 +17,7 @@ const IDS: Array[String] = [
 	"piggy_bank",
 	"poop_plush",
 ]
+const SAMPLE_IDS: Array[String] = ["hotdog"]
 const DISPLAY_IDS := IDS
 const SIMULATION_IDS := IDS
 const PLAYABLE_IDS: Array[String] = [
@@ -53,6 +54,18 @@ const SPINS := [
 
 static func get_item(id: String) -> Item:
 	match id:
+		"hotdog":
+			# 整件外包盒用于桌面抓取和投放限位。释放后按 DuelAssembly 的部件规格模拟。
+			return Item.new(
+				id,
+				"热狗",
+				Vector3(0.18, 0.072, 0.084),
+				Vector3(0, -0.006, 0),
+				"foam",
+				0.14,
+				[Collider.new("cuboid", Vector3(0.09, 0.036, 0.042), Vector3.ZERO, 0.022)],
+				[Vector3(1.35, 0, 0), Vector3(PI, 0, 0)],
+			)
 		"sponge":
 			return Item.new(
 				id,
@@ -345,8 +358,36 @@ static func get_item(id: String) -> Item:
 	return null
 
 
+static func can_display(id: String) -> bool:
+	return id in DISPLAY_IDS or id in SAMPLE_IDS
+
+
+static func can_simulate(id: String) -> bool:
+	return id in SIMULATION_IDS or id in SAMPLE_IDS
+
+
+static func race_fixture(id: String, fixture_id: String) -> Fixture:
+	if id in SAMPLE_IDS:
+		return sample_fixture(id, fixture_id)
+	return gameplay_fixture(id, fixture_id)
+
+
+static func sample_fixture(id: String, fixture_id: String) -> Fixture:
+	if id not in SAMPLE_IDS:
+		return null
+	var index := ["hotdog_cradled", "hotdog_inverted"].find(fixture_id)
+	if index < 0:
+		return null
+	var fixture := Fixture.new(fixture_id)
+	fixture.quaternion = Basis \
+			.from_euler(get_item(id).poses[index], EULER_ORDER_XYZ) \
+			.get_rotation_quaternion()
+	fixture.validated = true
+	return fixture
+
+
 static func baseline_fixture(id: String) -> Fixture:
-	if id not in SIMULATION_IDS:
+	if not can_simulate(id):
 		return null
 	var fixture := Fixture.new(id + "_baseline")
 	fixture.validated = true
@@ -510,6 +551,9 @@ class Geometry:
 				"ball":
 					area += 4.0 * PI * half.x ** 2
 					volume += 4.0 / 3.0 * PI * half.x ** 3
+				"capsule":
+					area += 4.0 * PI * half.x * half.y
+					volume += 2.0 * PI * half.x ** 2 * (half.y - half.x / 3.0)
 				"cylinder":
 					area += 2.0 * PI * half.x * (half.x + 2.0 * half.y)
 					volume += 2.0 * PI * half.x ** 2 * half.y
@@ -528,6 +572,18 @@ class Geometry:
 		var diagonal := (Vector3.ONE * half.length_squared() - half * half) / 3.0
 		if part.shape == "ball":
 			diagonal = Vector3.ONE * 0.4 * half.x * half.x
+		elif part.shape == "capsule":
+			# 沿 Y 轴分为圆柱和两端半球，按体积加权后再转到刚体坐标系。
+			var r := half.x
+			var h := half.y - r
+			var caps := 2.0 * r / (3.0 * h + 2.0 * r)
+			var axial := lerpf(0.5, 0.4, caps) * r * r
+			var transverse := lerpf(
+				r * r / 4.0 + h * h / 3.0,
+				0.4 * r * r + h * h + 0.75 * h * r,
+				caps,
+			)
+			diagonal = Vector3(transverse, axial, transverse)
 		elif part.shape == "cylinder":
 			var transverse := half.x * half.x / 4.0 + half.y * half.y / 3.0
 			diagonal = Vector3(transverse, half.x * half.x / 2.0, transverse)

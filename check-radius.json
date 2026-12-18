@@ -11,6 +11,19 @@
   },
   {
     "checks": [
+      "just check blender"
+    ],
+    "files": [
+      "game/assets/duel_assets.json",
+      "game/assets/duel_local/models/*.glb",
+      "just/assets/mod.just",
+      "just/check/mod.just",
+      "scripts/blender/",
+      "scripts/blender_export.py"
+    ]
+  },
+  {
+    "checks": [
       "just check sculta"
     ],
     "files": [
@@ -71,6 +84,7 @@
     ],
     "files": [
       "check-radius.json",
+      "game/assets/duel_assets.json",
       "just/**/*.just",
       "just/**/*.py",
       "justfile",

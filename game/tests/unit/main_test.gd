@@ -3,6 +3,67 @@ extends GdUnitTestSuite
 const PHASE := DuelMatch.Phase
 
 
+func test_mixed_round_keeps_whole_pose_until_release_and_clears_both_lanes() -> void:
+	var game := _main(10)
+	game.match_samples = {
+		"hotdog": { "tier": DuelPool.Tier.MEDIUM, "poses": ["hotdog_inverted"] }
+	}
+	game.act("start")
+	game.act("advance")
+	await get_tree().physics_frame
+	var prop := game.table.body_for("hotdog")
+	assert_float(prop.mass).is_equal_approx(0.14, 0.000001)
+	assert_int(DuelItemModel.meshes(prop).size()).is_equal(2)
+	assert_int(prop.find_children("*", "CollisionShape3D", false, false).size()).is_equal(1)
+	var sounds := _sounds(game)
+	var start := _screen(game, prop.global_position)
+	_touch(game, 0, start, true)
+	assert_str(game.table.held).is_equal("hotdog")
+	game.table.apply_rotation(Quaternion(Vector3.UP, 0.4), Vector3.ZERO, "center")
+	var orientation := prop.global_basis.get_rotation_quaternion()
+	var end := Vector2(160, 570)
+	_drag(game, 0, start, end)
+	_touch(game, 0, end, false)
+	assert_str(game.table.pending).is_equal("hotdog")
+	assert_bool(game.duel.player_selection().orientation.is_equal_approx(orientation)).is_true()
+	assert_array(sounds).is_empty()
+	game.duel.advance_tabletop(8.0)
+	game.act("confirm")
+	assert_str(game.duel.placement().ai_fixture_id).is_equal("hotdog_inverted")
+	game.act("advance")
+	assert_bool(game.prep.orientation.is_equal_approx(orientation)).is_true()
+	game.prep.apply_rotation(Quaternion(Vector3.RIGHT, 0.3), Vector3.ZERO, "center")
+	game.prep.step()
+	var preview := Transform3D(Basis(game.prep.orientation), game.prep.origin)
+	for body: DuelBody in game.race.lane_bodies(0):
+		assert_bool(body.freeze).is_true()
+		var expected := preview * body.assembly.part.local_transform
+		assert_bool(body.transform.is_equal_approx(expected)).is_true()
+	game.act("release")
+	assert_bool(game.race.launch_record().initial[0].transform.is_equal_approx(preview)).is_true()
+	for tick: int in 1200:
+		await get_tree().physics_frame
+		if game.race.state == DuelRace.State.FINISHED:
+			break
+	assert_int(game.race.state).is_equal(DuelRace.State.FINISHED)
+	assert_int(game.records.size()).is_equal(1)
+	var result: Dictionary = game.snapshot().round_result
+	assert_dict(result).is_equal(DuelReplay.result(game.records[0]))
+	for lane: int in 2:
+		assert_bool(game.pixels.cameras[lane].global_transform.is_finite()).is_true()
+		assert_int(game.race.telemetry(lane).valid_part_count).is_equal(2)
+	assert_array(_active_motions(game.audio)).is_empty()
+	game.act("advance")
+	assert_int(game.race.state).is_equal(DuelRace.State.EMPTY)
+	for lane: int in 2:
+		assert_int(game.race.lane_bodies(lane).size()).is_equal(1)
+	if not result.exact_tie:
+		assert_object(game.table.used_display("hotdog")).is_not_null()
+	assert_bool(game.arena.replay(game.records[0])).is_true()
+	assert_int(game.race.lane_bodies(0).size()).is_equal(2)
+	game.race.clear()
+
+
 func test_main_scene_loads() -> void:
 	var scene_path: String = ProjectSettings.get_setting("application/run/main_scene")
 	var scene := load(scene_path) as PackedScene

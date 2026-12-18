@@ -5,6 +5,7 @@ const PRESET_OVERTAKE := 1
 const PRESET_WALL_REBOUND := 2
 const PRESET_JOINTED := 3
 const PRESET_SAME_CELL := 4
+const PRESET_HOTDOG := 5
 
 const CAMERA_OVERVIEW := 0
 const CAMERA_RIG := 1
@@ -32,6 +33,25 @@ var _quit_on_settle := false
 var _settle_hold := 0.0
 var _settle_hold_limit := 1.5
 var _settle_reached := false
+
+
+static func hotdog_launches() -> Array[Dictionary]:
+	var item := DuelItems.get_item("hotdog")
+	var spec := DuelAssembly.spec_for(item)
+	# 蓝轨沿平直段切向滑出，橙轨从常规投放区反扣自由落下。两件共享初速。
+	var slide := DuelAssembly.synthetic_launch(
+		spec,
+		0,
+		Vector3(0, -DuelTrack.DROP + item.dimensions.y * 0.5 + 0.025, DuelTrack.FLAT_Z + 0.2),
+		Vector3.BACK * 2.0,
+	)
+	slide.fixture = "hotdog_slide"
+	var pose := DuelItems.sample_fixture(item.id, "hotdog_inverted")
+	var inverted := DuelAssembly.synthetic_launch(spec, 1)
+	inverted.fixture = pose.id
+	inverted.transform = DuelTrack.placement(item, 1, pose)
+	inverted.ratios = Vector3(pose.lateral_ratio, pose.lift_ratio, pose.s_ratio)
+	return [slide, inverted]
 
 
 func _ready() -> void:
@@ -86,6 +106,8 @@ func _apply_launch_args(args: PackedStringArray) -> void:
 				_preset.select(PRESET_JOINTED)
 			"same_cell":
 				_preset.select(PRESET_SAME_CELL)
+			"hotdog":
+				_preset.select(PRESET_HOTDOG)
 	if "--quit-on-settle" in args:
 		_quit_on_settle = true
 	var hold_idx := args.find("--settle-hold")
@@ -135,6 +157,7 @@ func _build_view() -> void:
 	_preset.add_item("合成双体 · 双体碰板回弹")
 	_preset.add_item("合成双体 · 带关节双体连续重挂")
 	_preset.add_item("合成双体 · 同格双机位与标尺")
+	_preset.add_item("热狗 · 蓝轨合滑与橙轨分离")
 	_preset.item_selected.connect(_on_preset_selected)
 	preset_row.add_child(_preset)
 	_controls.append(_preset)
@@ -343,7 +366,12 @@ func _start() -> void:
 	race.clear()
 	_synthetic_specs.clear()
 	_synthetic_launches.clear()
-	if _preset.selected != PRESET_CATALOG:
+	if _preset.selected == PRESET_HOTDOG:
+		var spec := DuelAssembly.spec_for(DuelItems.get_item("hotdog"))
+		if not race.prepare_assemblies([spec, spec], hotdog_launches(), "lab"):
+			_status.text = "hotdog 投放姿态无效"
+			return
+	elif _preset.selected != PRESET_CATALOG:
 		var setup := _preset_setup(_preset.selected)
 		_synthetic_specs = setup.specs
 		_synthetic_launches = setup.launches
@@ -356,20 +384,23 @@ func _start() -> void:
 		if not race.release():
 			_status.text = "需要 60 Hz 物理步"
 		return
-	var a := DuelItems.IDS[_items[0].selected]
-	var b := DuelItems.IDS[_items[1].selected]
-	var prepared := false
-	if _pose.selected == 0:
-		prepared = race.prepare_baseline(a, b)
 	else:
-		var suffix := "_gp_%d" % _pose.selected
-		var pose := DuelItems.gameplay_fixture(a, a + suffix)
-		prepared = race.prepare_pair(0, 1, a, pose, b, b + suffix)
-	if not prepared:
-		_status.text = "姿态无效"
-		return
+		var a := DuelItems.IDS[_items[0].selected]
+		var b := DuelItems.IDS[_items[1].selected]
+		var prepared := false
+		if _pose.selected == 0:
+			prepared = race.prepare_baseline(a, b)
+		else:
+			var suffix := "_gp_%d" % _pose.selected
+			var pose := DuelItems.gameplay_fixture(a, a + suffix)
+			prepared = race.prepare_pair(0, 1, a, pose, b, b + suffix)
+		if not prepared:
+			_status.text = "姿态无效"
+			return
 	_record = race.launch_record()
-	_arena.show_launch({ "player_item": a, "ai_item": b })
+	_arena.show_launch(
+		{ "player_item": _record.initial[0].item, "ai_item": _record.initial[1].item }
+	)
 	_arena.start_race()
 	if not race.release():
 		_status.text = "需要 60 Hz 物理步"
@@ -620,6 +651,15 @@ func _finished(record: Dictionary) -> void:
 	if _record.has("final"):
 		var diff := DuelReplay.record_difference(_record, record)
 		_status.text += "    原记录一致" if diff.is_empty() else "    偏离 %s" % diff
+	if _quit_on_settle:
+		for lane: int in record.final.size():
+			print(
+				record.initial[lane].fixture,
+				" ",
+				record.final[lane],
+				" steps=",
+				record.stop_steps[lane],
+			)
 	_settle_reached = true
 
 
@@ -644,6 +684,7 @@ func _probe(args: PackedStringArray) -> void:
 		["wall_rebound", PRESET_WALL_REBOUND, CAMERA_OVERVIEW],
 		["jointed", PRESET_JOINTED, CAMERA_OVERVIEW],
 		["same_cell", PRESET_SAME_CELL, CAMERA_RIG],
+		["hotdog", PRESET_HOTDOG, CAMERA_RIG],
 	]:
 		var key: String = entry[0]
 		var preset_id: int = entry[1]

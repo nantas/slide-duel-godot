@@ -2,6 +2,44 @@
   "repository": "nantas/slide-duel",
   "commit": "3973f50ede0c45dc0dcf444151996e0b8c0b59ae",
   "sculta": "0.4.6",
+  "blender_models": {
+    "hotdog": {
+      "source": "scripts/blender/hotdog.py",
+      "target": "duel_local/models/hotdog.glb",
+      "tool": "Blender",
+      "version": "5.3.1",
+      "sha256": "811f55e4fdeba314124874decec28cefa753777b20da509310c63944c6da1ee1",
+      "license": "Project original. All rights reserved.",
+      "provenance": "Original procedural mesh. Physics reference: nantas/slide-duel@eceabcda3d5e0512a2367f8a704bc647da2994a6 src/physics/items.ts, capsule per #40.",
+      "dimensions": [0.18, 0.072, 0.084],
+      "center": [0, 0, 0],
+      "anchor": [0, 0, 0],
+      "clearance": 0.0025,
+      "parts": {
+        "bun": {
+          "position": [0, -0.009, 0],
+          "dimensions": [0.164, 0.054, 0.084],
+          "mass": 0.06,
+          "materials": ["crust", "crumb"],
+          "colliders": [
+            {"shape": "box", "offset": [0, -0.018, 0], "size": [0.162, 0.018, 0.07]},
+            {"shape": "box", "offset": [0, 0.0045, -0.03325], "size": [0.164, 0.045, 0.0175]},
+            {"shape": "box", "offset": [0, 0.0045, 0.03325], "size": [0.164, 0.045, 0.0175]}
+          ]
+        },
+        "sausage": {
+          "position": [0, 0.0065, 0],
+          "dimensions": [0.18, 0.0515, 0.044],
+          "visual_overhang": [0, 0.0075, 0],
+          "mass": 0.08,
+          "materials": ["frankfurter", "mustard"],
+          "colliders": [
+            {"shape": "capsule", "offset": [0, 0, 0], "axis": "x", "radius": 0.022, "height": 0.18}
+          ]
+        }
+      }
+    }
+  },
   "files": [
     {
       "source": "assets/sculta/sponge.sculta",

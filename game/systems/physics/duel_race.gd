@@ -269,7 +269,7 @@ func prepare_pair(
 	ai_id: String,
 	ai_fixture_id: String,
 ) -> bool:
-	var ai := DuelItems.gameplay_fixture(ai_id, ai_fixture_id)
+	var ai := DuelItems.race_fixture(ai_id, ai_fixture_id)
 	if state != State.EMPTY or ai == null or not ai.validated:
 		return false
 	if DuelItems.get_item(player_id) == null or not _valid_pose(player):
@@ -355,7 +355,8 @@ func adjust(pose: DuelItems.Fixture) -> bool:
 		return false
 	var initial := _launch(_bodies[0].item.id, 0, pose)
 	_record.initial[0] = initial
-	_bodies[0].place(initial.transform)
+	for body: DuelBody in _lane_bodies[0]:
+		body.place(initial.transform)
 	return true
 
 
@@ -528,7 +529,7 @@ func _valid_assembly_launch(spec: DuelAssembly.AssemblySpec, launch: Dictionary)
 	for part: DuelAssembly.PartSpec in spec.parts:
 		if part == null or part.id.is_empty() or part_ids.has(part.id):
 			return false
-		if part.colliders.is_empty() or not DuelAssembly.SURFACES.has(part.material_id):
+		if part.colliders.is_empty() or DuelAssembly.surface(part.material_id).is_empty():
 			return false
 		part_ids[part.id] = true
 	for joint: DuelAssembly.JointSpec in spec.joints:
@@ -559,6 +560,8 @@ func _mount_assembly(lane: int, spec: DuelAssembly.AssemblySpec, launch: Diction
 		body.assemble_part(part, part.ccd)
 		if part_transforms.has(part.id) and part_transforms[part.id] is Transform3D:
 			body.transform = part_transforms[part.id]
+			if body.is_inside_tree():
+				body.force_update_transform()
 		else:
 			body.place(launch.transform)
 		lane_list.append(body)
@@ -647,7 +650,7 @@ func _valid_record(record: Dictionary) -> bool:
 				return false
 		return true
 	var ai: Dictionary = record.initial[1]
-	var fixture := DuelItems.gameplay_fixture(ai.item, ai.fixture)
+	var fixture := DuelItems.race_fixture(ai.item, ai.fixture)
 	return fixture != null and fixture.validated
 
 
@@ -675,10 +678,10 @@ func _load(match_seed: int, attempt: int, initial: Array) -> void:
 	for lane: int in initial.size():
 		_record.wall_hit_steps.append(0)
 		var launch: Dictionary = initial[lane]
-		var body := _bodies[lane]
-		body.assemble(DuelItems.get_item(launch.item))
-		body.place(launch.transform)
-		_lane_bodies[lane] = [body]
+		var item := DuelItems.get_item(launch.item)
+		_mount_assembly(lane, DuelAssembly.spec_for(item), { "transform": launch.transform })
+		for body: DuelBody in _lane_bodies[lane]:
+			body.item = item
 		_stops.append(Stop.new())
 		_latched.append({ })
 	state = State.READY

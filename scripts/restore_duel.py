@@ -105,6 +105,7 @@ def read_inventory():
     model_ids = LEGACY_MODELS if commit == LEGACY_COMMIT else LEGACY_MODELS + EXTRA_MODELS
     files = {}
     groups = {}
+    # 只恢复锁定的上游 files。本仓自制的可选 blender_models 由离线导出命令独立维护。
     for entry in data['files']:
         path = assets.relative_path(entry['target'])
         source = assets.relative_path(entry['source'])

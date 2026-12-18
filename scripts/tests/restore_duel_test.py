@@ -41,8 +41,23 @@ class RestoreDuelTest(unittest.TestCase):
                                 input='\n'.join(paths + sidecars) + '\n', capture_output=True, check=True, timeout=10)
         self.assertEqual(set(result.stdout.splitlines()), set(paths))
 
+    def test_blender_models_leave_all_66_hashes_and_40_sources_unchanged(self):
+        current, sources = restore_duel.read_inventory()
+        data = json.loads(current.raw)
+        self.assertIn('hotdog', data.pop('blender_models'))
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'thirteen.json'
+            path.write_text(json.dumps(data, indent=2) + '\n')
+            with patch.object(restore_duel, 'MANIFEST', path):
+                old, old_sources = restore_duel.read_inventory()
+        self.assertEqual(hashlib.sha256(old.raw).hexdigest(),
+                         'd1f8b8bd70e9c3d3367142b2dcf04aecabd2f95b3cff3388c85e0cbd2d19b290')
+        self.assertEqual((current.files, sources), (old.files, old_sources))
+        self.assertNotIn('duel_local/models/hotdog.glb', current.files)
+
     def test_legacy_manifest_is_unchanged_and_still_accepted(self):
         data = json.loads(restore_duel.MANIFEST.read_text())
+        data.pop('blender_models', None)
         data['commit'] = '9fdbc3038c9379163694734bdc62ceec24108315'
         additions = ('microphone', 'plunger', 'penguin_tumbler', 'piggy_bank', 'poop_plush', 'mic_grille')
         data['files'] = [row for row in data['files'] if not any(name in row['target'] for name in additions)]

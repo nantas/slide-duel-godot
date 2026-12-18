@@ -7,6 +7,7 @@ const DESIGN_SIZE := Vector2i(360, 640)
 const PHASE := DuelMatch.Phase
 
 var match_seed := randi()
+var match_samples: Dictionary = { }
 ## 本次运行已结算的全部投放。records 只返回当前场次，重赛和返回菜单均保留原始记录。
 var session_records: Array[Dictionary] = []
 var last_anomaly: Dictionary = { }
@@ -140,8 +141,10 @@ func snapshot() -> Dictionary:
 func act(key: String) -> void:
 	match key:
 		"start":
-			if _can_start and duel.start_match():
+			if _can_start and duel.start_match(match_samples):
 				_refresh()
+			elif not duel.start_error.is_empty():
+				push_error(duel.start_error)
 		"advance", "next":
 			if duel.advance():
 				_refresh()

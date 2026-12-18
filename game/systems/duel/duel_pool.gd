@@ -57,6 +57,32 @@ static func build(
 	return items
 
 
+## 混合对局只接受单独登记的样品。每件都要给出档位和本场 AI 可抽的具名姿态。
+static func sample_error(samples: Dictionary) -> String:
+	var counts := [0, 0, 0, 0]
+	for id: Variant in samples:
+		if not id is String or id not in DuelItems.SAMPLE_IDS:
+			return "%s 未登记为样品" % str(id)
+		var entry: Variant = samples[id]
+		if not entry is Dictionary or not entry.has("tier"):
+			return "%s 缺少档位" % id
+		var tier: Variant = entry.tier
+		if not tier is int or tier not in [Tier.WEAK, Tier.MEDIUM, Tier.STRONG]:
+			return "%s 档位无效" % id
+		counts[tier] += 1
+		if counts[tier] > 2:
+			return "%s 超出同档两个桌面位置" % id
+		var poses: Variant = entry.get("poses")
+		if not (poses is PackedStringArray or poses is Array) or poses.is_empty():
+			return "%s 缺少姿态白名单" % id
+		var seen := PackedStringArray()
+		for pose: Variant in poses:
+			if not pose is String or pose in seen or DuelItems.sample_fixture(id, pose) == null:
+				return "%s 姿态无效或重复 %s" % [id, str(pose)]
+			seen.append(pose)
+	return ""
+
+
 ## 资格由物品目录判定。这里只验证快照完整、归属正确且没有重复抽签项。
 static func accepts_fixtures(fixtures: Dictionary[String, PackedStringArray]) -> bool:
 	if fixtures.size() != DuelItems.PLAYABLE_IDS.size():

@@ -4,6 +4,17 @@ const PERSONALITY := DuelAi.Personality
 const TIER := DuelPool.Tier
 
 
+func test_mixed_tier_map_allows_the_last_sample_for_each_personality() -> void:
+	var rng := RandomNumberGenerator.new()
+	var tiers := DuelPool.TIERS.duplicate()
+	tiers["hotdog"] = TIER.MEDIUM
+	var remaining := PackedStringArray(["hotdog"])
+	for kind: int in PERSONALITY.size():
+		var ai := DuelAi.new(kind as DuelAi.Personality)
+		assert_str(ai.choose(remaining, 1, 2, TIER.STRONG, rng, tiers)).is_equal("hotdog")
+		assert_str(ai.choose(remaining, 1, 2, TIER.STRONG, rng)).is_empty()
+
+
 func test_opening_preferences_and_tilt_when_behind() -> void:
 	var conservative := DuelAi.new(PERSONALITY.CONSERVATIVE)
 	var aggressive := DuelAi.new(PERSONALITY.AGGRESSIVE)
