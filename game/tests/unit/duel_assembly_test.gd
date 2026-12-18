@@ -140,3 +140,34 @@ func test_rotating_placement_and_direct_release_match_before_first_solver_step()
 		await race.sampled
 		assert_dict(starts.back()).is_equal(start)
 		race.clear()
+
+
+func test_synthetic_multipart_specs_derive_and_assemble_without_catalog_item() -> void:
+	var catalog_fingerprint_before := DuelRace.fingerprint()
+	assert_int(catalog_fingerprint_before.length()).is_equal(64)
+	for spec: DuelAssembly.AssemblySpec in [
+		DuelAssembly.synthetic_overtake(),
+		DuelAssembly.synthetic_wall_rebound(),
+		DuelAssembly.synthetic_jointed(),
+	]:
+		assert_int(spec.parts.size()).is_equal(2)
+		for part: DuelAssembly.PartSpec in spec.parts:
+			assert_str(part.id).is_not_empty()
+			assert_object(part.geometry).is_not_null()
+			var body := auto_free(DuelBody.new()) as DuelBody
+			body.assemble_part(part)
+			assert_object(body.item).is_null()
+			assert_str(body.part_id()).is_equal(part.id)
+			assert_bool(body.can_sleep).is_false()
+			assert_float(body.mass).is_greater(0.0)
+			assert_vector(body.deck_recovery(Transform3D.IDENTITY)).is_equal(Vector3.ZERO)
+			body.respond_to_deck(false)
+			body.launch(Vector3(0.0, 0.0, 1.0), Vector3.ZERO)
+			assert_bool(body.freeze).is_false()
+			body.clear()
+	var jointed := DuelAssembly.synthetic_jointed()
+	assert_int(jointed.joints.size()).is_equal(1)
+	assert_object(jointed.part_by_id(jointed.joints[0].parent_id)).is_not_null()
+	assert_object(jointed.part_by_id(jointed.joints[0].child_id)).is_not_null()
+	# 合成多部件装配不得污染目录物理指纹。
+	assert_str(DuelRace.fingerprint()).is_equal(catalog_fingerprint_before)

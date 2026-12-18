@@ -74,6 +74,9 @@ func camera_point(point: Vector2, lane: int = PLAYER) -> Vector2:
 
 
 func measure(lane: int, anchor: Vector3) -> void:
+	if not anchor.is_finite():
+		_rulers[lane].points = PackedVector2Array()
+		return
 	var start := cameras[lane].unproject_position(anchor) * pixel_scale
 	var stop := anchor
 	stop.z = DuelTrack.END
@@ -82,6 +85,14 @@ func measure(lane: int, anchor: Vector3) -> void:
 		[start, end, end + Vector2.UP * 7, end + Vector2.DOWN * 7]
 	)
 	_pins[lane].position = start
+
+
+func ruler_points(lane: int) -> PackedVector2Array:
+	return _rulers[lane].points
+
+
+func pin_position(lane: int) -> Vector2:
+	return _pins[lane].position
 
 
 func _resize() -> void:

@@ -26,8 +26,12 @@ const STOP_SIZE := Vector3(WIDTH + 6.0 * UNIT + WALL * 2.0, 0.7 + THICKNESS, 0.5
 const STOP_CENTER := Vector3(0, -DROP + STOP_SIZE.y / 2.0 - THICKNESS, END + STOP_SIZE.z / 2.0)
 const BOX_MIN := Vector3(-WIDTH / 2.0 + 0.015, 0.014 + 0.002, 0.02 + 0.015)
 const BOX_MAX := Vector3(WIDTH / 2.0 - 0.015, 0.514, 0.66 - 0.015)
+# 覆盖 36 段圆弧弦高误差（~0.64 mm）、CLEARANCE（2 mm）与空气墙接触数值容差，
+# 绝不将侧墙厚度（WALL = 60 mm）或底板厚度（THICKNESS = 140 mm）当作可通行内腔。
+const ENCLOSURE_TOLERANCE := 0.005
 
 static var _deck_planes := _build_deck_planes()
+static var _wall_quads := _build_wall_quads()
 
 var air_walls: Array[StaticBody3D] = []
 var backstop: StaticBody3D
@@ -51,6 +55,59 @@ static func distance_at(z: float) -> float:
 
 static func score(anchor: Vector3) -> float:
 	return clampf(anchor.z / UNIT, 0.0, DuelMatch.FINISH)
+
+
+# 严格按轨道实际内腔局部几何判定：水平在侧墙与上部侧封片内（±WIDTH/2），
+# 纵向在前后空气墙与黄板内（[0, END]），顶部在顶盖内（<= WALL_HEIGHT），
+# 底部位于 36 段圆弧弦面与平直滑面构成的凸滑面之上。
+static func contains_point(
+	lane: int,
+	point: Vector3,
+	tolerance: float = ENCLOSURE_TOLERANCE,
+) -> bool:
+	if not point.is_finite() or lane < 0 or lane >= CENTERS.size():
+		return false
+	if absf(point.x - CENTERS[lane]) > WIDTH * 0.5 + tolerance:
+		return false
+	if point.z < -tolerance or point.z > END + tolerance:
+		return false
+	if point.y > WALL_HEIGHT + tolerance:
+		return false
+	var profile := Vector3(0.0, point.y, point.z)
+	for plane: Plane in _deck_planes:
+		if plane.distance_to(profile) < -tolerance:
+			return false
+	return true
+
+
+# 判断刚体部件整体是否仍在轨道封壳内：
+# 质心必须严格位于内腔（contains_point）；若锚点与质心偏心（如细长柄部），
+# 仅允许锚点落在真实 36+1 段实体侧墙断面（严格排除起点三角封片与上部空气封片）的 60 mm 墙厚内，
+# 且仍须位于滑面之上、顶盖/前后板与侧墙外表面之内。
+static func contains_part(
+	lane: int,
+	center_world: Vector3,
+	anchor_world: Vector3,
+	tolerance: float = ENCLOSURE_TOLERANCE,
+) -> bool:
+	if not contains_point(lane, center_world, tolerance):
+		return false
+	if contains_point(lane, anchor_world, tolerance):
+		return true
+	if anchor_world.is_equal_approx(center_world):
+		return false
+	if (
+		not anchor_world.is_finite() or anchor_world.z < -tolerance
+		or anchor_world.z > END + tolerance or anchor_world.y > WALL_HEIGHT + tolerance
+	):
+		return false
+	if absf(anchor_world.x - CENTERS[lane]) > WIDTH * 0.5 + WALL + tolerance:
+		return false
+	var profile := Vector3(0.0, anchor_world.y, anchor_world.z)
+	for plane: Plane in _deck_planes:
+		if plane.distance_to(profile) < -tolerance:
+			return false
+	return _in_solid_side_wall(profile, tolerance)
 
 
 # 沿碰撞网格的实际弦面消除交叠。曲率恒定，圆心到球心的方向决定最近的弦。
@@ -134,6 +191,56 @@ static func faces(width: float, bottom: float, top: float, samples: int) -> Pack
 		previous = section
 	_quad(result, previous[3], previous[2], previous[1], previous[0])
 	return result
+
+
+# 严格按与 faces(WALL, 0.0, WALL_HEIGHT, SEGMENTS) 同源的 37 个凸四边形断面做精确 2D 欧氏距离判定，
+# 零近似误差地排除起点三角空气封片、圆弧弦顶点外侧与弧直交界上沿空气封片。
+static func _in_solid_side_wall(profile: Vector3, tolerance: float) -> bool:
+	var p := Vector2(profile.z, profile.y)
+	var tol := maxf(tolerance, 0.0)
+	var tol_sq := tol * tol
+	for quad: PackedVector2Array in _wall_quads:
+		var has_pos := false
+		var has_neg := false
+		for j: int in 4:
+			var v0 := quad[j]
+			var v1 := quad[(j + 1) % 4]
+			var cross := (v1 - v0).cross(p - v0)
+			if cross > 0.0:
+				has_pos = true
+			elif cross < 0.0:
+				has_neg = true
+		if not (has_pos and has_neg):
+			return true
+		if tol > 0.0:
+			for j: int in 4:
+				var closest := Geometry2D.get_closest_point_to_segment(
+					p,
+					quad[j],
+					quad[(j + 1) % 4],
+				)
+				if p.distance_squared_to(closest) <= tol_sq:
+					return true
+	return false
+
+
+static func _build_wall_quads() -> Array[PackedVector2Array]:
+	var quads: Array[PackedVector2Array] = []
+	for i: int in SEGMENTS + 1:
+		var d0 := ARC * i / SEGMENTS
+		var d1 := ARC * (i + 1) / SEGMENTS if i < SEGMENTS else distance_at(END)
+		var f0 := frame(d0)
+		var f1 := frame(d1)
+		var b0 := f0.origin
+		var b1 := f1.origin
+		var t1 := f1 * (Vector3.UP * WALL_HEIGHT)
+		var t0 := f0 * (Vector3.UP * WALL_HEIGHT)
+		quads.append(
+			PackedVector2Array(
+				[Vector2(b0.z, b0.y), Vector2(b1.z, b1.y), Vector2(t1.z, t1.y), Vector2(t0.z, t0.y)]
+			)
+		)
+	return quads
 
 
 static func _build_deck_planes() -> Array[Plane]:

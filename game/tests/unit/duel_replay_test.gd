@@ -129,6 +129,44 @@ func test_single_replay_uses_recorded_transform_velocity_and_spin_without_redraw
 	assert_dict(trace.record.initial[0]).is_equal(initial)
 
 
+func test_aggregate_observations_checked_strictly_while_issue9_records_remain_compatible() -> void:
+	var race := auto_free(DuelRace.new()) as DuelRace
+	add_child(race)
+	assert_bool(race.prepare_baseline("stapler", "book")).is_true()
+	assert_bool(race.release()).is_true()
+	var reference := await _trace(race)
+	# #9 记录已有 fingerprint 和 #9 观测字段，但尚无 #10 聚合字段。
+	var issue9: Dictionary = reference.record.duplicate(true)
+	for lane: Dictionary in issue9.final:
+		for key: String in DuelReplay.AGGREGATE_OBSERVATIONS:
+			lane.erase(key)
+	assert_dict(DuelReplay.record_difference(issue9, reference.record)).is_empty()
+	issue9.final[0]["anchor_world"] += Vector3(0.0, 0.0, 0.01)
+	assert_str(DuelReplay.record_difference(issue9, reference.record).field).is_equal(
+		"anchor_world"
+	)
+	# #10 记录及逐步对比严格校验每个聚合字段。
+	var mutated := reference.duplicate(true)
+	mutated.samples[2].lanes[0]["leading_part_id"] = "other_part"
+	assert_str(DuelReplay.compare(reference, mutated).field).is_equal("leading_part_id")
+	mutated = reference.duplicate(true)
+	mutated.samples[2].lanes[1]["bounds_world"] = AABB(Vector3.ZERO, Vector3.ONE)
+	assert_str(DuelReplay.compare(reference, mutated).field).is_equal("bounds_world")
+	mutated = reference.duplicate(true)
+	mutated.record.final[0]["anomaly"] = true
+	assert_str(DuelReplay.record_difference(reference.record, mutated.record).field).is_equal(
+		"anomaly"
+	)
+	var result := DuelReplay.result(reference.record)
+	assert_str(result.player.leading_part_id).is_equal("stapler")
+	assert_str(result.ai.leading_part_id).is_equal("book")
+	assert_vector(result.player.anchor_world).is_equal(reference.record.final[0].anchor_world)
+	assert_vector(result.ai.anchor_world).is_equal(reference.record.final[1].anchor_world)
+	var anomalous := DuelReplay.result(mutated.record)
+	assert_bool(anomalous.get("anomaly", false)).is_true()
+	assert_bool(anomalous.has("winner")).is_false()
+
+
 func _trace(race: DuelRace) -> Dictionary:
 	var records: Array[Dictionary] = []
 	var samples: Array[Dictionary] = []

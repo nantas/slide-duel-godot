@@ -91,6 +91,19 @@ func show_launch(placement: Dictionary) -> AABB:
 	return DuelItemModel.bounds(player)
 
 
+func show_assemblies(specs: Array[DuelAssembly.AssemblySpec]) -> void:
+	_rack.show()
+	_doors.show()
+	race.show()
+	for lane: int in specs.size():
+		var spec := specs[lane]
+		for part_index: int in spec.parts.size():
+			var part := spec.parts[part_index]
+			var model := _part_model(part)
+			_layer(model, lane)
+			race.mount_model(lane, model, part_index)
+
+
 func replay(record: Dictionary) -> bool:
 	if not race.replay(record):
 		return false
@@ -235,9 +248,17 @@ func _model(spec: DuelItems.Item) -> Node3D:
 		model.tree_exiting.connect(_release_model.bind(model), CONNECT_ONE_SHOT)
 		return model
 	# 公开检出缺少受限的 GLB 时仍可按碰撞规格操作。
-	model = Node3D.new()
-	for part: DuelItems.Collider in spec.colliders:
-		var mesh := _box(model, part.half_extents * 2.0, part.offset, Color.WHITE)
+	return _collider_model(spec.colliders, Color.WHITE)
+
+
+func _part_model(part: DuelAssembly.PartSpec) -> Node3D:
+	return _collider_model(part.colliders, part.color)
+
+
+func _collider_model(colliders: Array[DuelItems.Collider], color: Color) -> Node3D:
+	var model := Node3D.new()
+	for part: DuelItems.Collider in colliders:
+		var mesh := _box(model, part.half_extents * 2.0, part.offset, color)
 		mesh.basis = part.local_transform().basis
 		if part.shape == "ball":
 			var sphere := SphereMesh.new()

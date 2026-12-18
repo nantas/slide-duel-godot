@@ -484,6 +484,105 @@ func test_uniform_fixture_draw_uses_owned_validated_ids_only() -> void:
 		assert_int(count).is_between(180, 340)
 
 
+func test_settle_persists_leading_part_and_anchor_and_rejects_g4_anomalies() -> void:
+	var game := _start(913)
+	var chosen: String = game.snapshot().player_remaining[0]
+	assert_bool(_race(game, chosen)).is_true()
+	var anchor_a := Vector3(-0.75, -2.65, 7.625)
+	var anchor_b := Vector3(0.75, -2.65, 6.25)
+	# G4：任意穿壳/非有限异常均被拒绝，不产生正常出界胜负，也不推进阶段或历史。
+	assert_bool(
+		game.settle(30.5, 25.0, false, false, "far_ball", "anchor_b", anchor_a, anchor_b, true)
+	).is_false()
+	assert_bool(
+		game.settle(
+			30.5,
+			25.0,
+			false,
+			false,
+			"far_ball",
+			"anchor_b",
+			anchor_a,
+			anchor_b,
+			false,
+			true,
+		)
+	).is_false()
+	assert_bool(
+		game.settle(30.5, 25.0, false, false, "far_ball", "anchor_b", Vector3(NAN, 0, 0), anchor_b)
+	).is_false()
+	assert_bool(
+		game.settle_telemetry(
+			{
+				"s": 30.5,
+				"hit_wall": false,
+				"leading_part_id": "far_ball",
+				"anchor_world": anchor_a,
+				"valid_part_count": 1,
+				"anomaly": true,
+			},
+			{
+				"s": 25.0,
+				"hit_wall": false,
+				"leading_part_id": "ai_part",
+				"anchor_world": anchor_b,
+				"valid_part_count": 1,
+				"anomaly": false,
+			},
+		)
+	).is_false()
+	assert_bool(
+		game.settle_telemetry(
+			{
+				"s": NAN,
+				"hit_wall": false,
+				"leading_part_id": "",
+				"anchor_world": anchor_a,
+				"valid_part_count": 0,
+				"anomaly": true,
+			},
+			{
+				"s": 25.0,
+				"hit_wall": false,
+				"leading_part_id": "ai_part",
+				"anchor_world": anchor_b,
+				"valid_part_count": 1,
+				"anomaly": false,
+			},
+		)
+	).is_false()
+	assert_int(game.snapshot().phase).is_equal(PHASE.RACING)
+	assert_array(game.snapshot().history).is_empty()
+	assert_bool(
+		game.settle_telemetry(
+			{
+				"s": 30.5,
+				"hit_wall": true,
+				"leading_part_id": "far_ball",
+				"anchor_world": anchor_a,
+				"valid_part_count": 2,
+				"anomaly": false,
+			},
+			{
+				"s": 25.0,
+				"hit_wall": false,
+				"leading_part_id": "ai_part",
+				"anchor_world": anchor_b,
+				"valid_part_count": 1,
+				"anomaly": false,
+			},
+		)
+	).is_true()
+	var view := game.snapshot()
+	assert_int(view.phase).is_equal(PHASE.ROUND_RESULT)
+	assert_str(view.round_result.player.leading_part_id).is_equal("far_ball")
+	assert_vector(view.round_result.player.anchor_world).is_equal(anchor_a)
+	assert_str(view.round_result.ai.leading_part_id).is_equal("ai_part")
+	assert_vector(view.round_result.ai.anchor_world).is_equal(anchor_b)
+	assert_str(view.history[0].player.leading_part_id).is_equal("far_ball")
+	assert_vector(view.history[0].player.anchor_world).is_equal(anchor_a)
+
+
 func _start(match_seed: int, presentation_seed: int = 111) -> DuelMatch:
 	var game := DuelMatch.new(_fixtures(), match_seed, presentation_seed)
 	assert_bool(game.start_match()).is_true()

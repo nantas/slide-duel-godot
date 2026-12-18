@@ -476,8 +476,15 @@ class Geometry:
 
 
 	static func for_item(item: Item) -> Geometry:
-		var key := [item.center_of_mass]
-		for part: Collider in item.colliders:
+		return for_parts(item.colliders, item.center_of_mass)
+
+
+	static func for_parts(
+		colliders: Array[Collider],
+		center_of_mass: Vector3 = Vector3.ZERO,
+	) -> Geometry:
+		var key := [center_of_mass]
+		for part: Collider in colliders:
 			key.append_array(
 				[
 					part.shape,
@@ -488,16 +495,16 @@ class Geometry:
 				]
 			)
 		if not _cache.has(key):
-			_cache[key] = Geometry.new(item)
+			_cache[key] = Geometry.new(colliders, center_of_mass)
 		return _cache[key]
 
 
-	func _init(item: Item) -> void:
-		bounds = item.colliders[0].bounds()
-		for part: Collider in item.colliders:
+	func _init(colliders: Array[Collider], center_of_mass: Vector3 = Vector3.ZERO) -> void:
+		bounds = colliders[0].bounds()
+		for part: Collider in colliders:
 			weight_sum += part.mass_weight
 			bounds = bounds.merge(part.bounds())
-			unit_inertia.append(_inertia(part, part.local_transform().basis, item.center_of_mass))
+			unit_inertia.append(_inertia(part, part.local_transform().basis, center_of_mass))
 			var half := part.half_extents
 			match part.shape:
 				"ball":

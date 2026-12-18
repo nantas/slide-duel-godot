@@ -1,12 +1,15 @@
 class_name DuelGame
 extends Control
 
+signal settlement_rejected(diagnostic: Dictionary)
+
 const DESIGN_SIZE := Vector2i(360, 640)
 const PHASE := DuelMatch.Phase
 
 var match_seed := randi()
 ## 本次运行已结算的全部投放。records 只返回当前场次，重赛和返回菜单均保留原始记录。
 var session_records: Array[Dictionary] = []
+var last_anomaly: Dictionary = { }
 var records: Array[Dictionary]:
 	get:
 		return session_records.slice(_match_start)
@@ -71,6 +74,7 @@ func _ready() -> void:
 	race.wall_bounce.connect(audio.on_race_wall_bounce)
 	race.motion.connect(audio.on_race_motion)
 	race.lane_settled.connect(audio.on_race_lane_settled)
+	race.anomaly_detected.connect(_on_race_anomaly)
 	race.finished.connect(_settle)
 	_refresh()
 
@@ -179,10 +183,17 @@ func adjust_player(pose: DuelItems.Fixture) -> bool:
 
 func _update_camera(delta: float) -> void:
 	var lanes := []
-	if _view.phase >= PHASE.PREPARE:
-		lanes = [race.telemetry(0), race.telemetry(1)]
-		if _view.phase == PHASE.RACING:
-			hud.update_race(lanes[0], lanes[1])
+	if _view.phase >= PHASE.PREPARE and race.state != DuelRace.State.ABORTED:
+		var player := race.telemetry(0)
+		var ai := race.telemetry(1)
+		var healthy: bool = (
+			not player.get("anomaly", false) and not ai.get("anomaly", false)
+			and is_finite(player.get("s", NAN)) and is_finite(ai.get("s", NAN))
+		)
+		if healthy:
+			lanes = [player, ai]
+			if _view.phase == PHASE.RACING:
+				hud.update_race(lanes[0], lanes[1])
 	rig.update(pixels, _view, delta, lanes, montage, _dpr)
 	trackball.camera_basis = pixels.cameras[0].global_basis
 
@@ -253,17 +264,55 @@ func _release(pose: DuelItems.Fixture) -> void:
 		audio.on_go(_view.attempt)
 
 
+func _on_race_anomaly(diagnostic: Dictionary) -> void:
+	if _view.phase != PHASE.RACING:
+		return
+	var lanes: Array = diagnostic.get("lanes", [])
+	var player: Dictionary = lanes[0] if lanes.size() > 0 else race.telemetry(0)
+	var ai: Dictionary = lanes[1] if lanes.size() > 1 else race.telemetry(1)
+	_reject_settlement("physics_anomaly", player, ai, diagnostic)
+
+
 func _settle(record: Dictionary) -> void:
 	if _view.phase != PHASE.RACING:
 		return
 	var player: Dictionary = record.final[0]
 	var ai: Dictionary = record.final[1]
-	if duel.settle(player.s, ai.s, player.hit_wall, ai.hit_wall):
+	if player.get("anomaly", false) or ai.get("anomaly", false):
+		_reject_settlement("physics_anomaly", player, ai)
+		return
+	if duel.settle_telemetry(player, ai):
+		last_anomaly = { }
 		record["match_id"] = _view.match_id
 		record["round_number"] = _view.round_number
 		session_records.append(record)
 		_refresh()
 		audio.on_round_settled(_view.round_result, _view.match_winner)
+	else:
+		_reject_settlement("invalid_telemetry", player, ai)
+
+
+func _reject_settlement(
+	reason: String,
+	player: Dictionary,
+	ai: Dictionary,
+	diagnostic: Dictionary = { },
+) -> void:
+	audio.stop_race_motion()
+	last_anomaly = {
+		"reason": reason,
+		"step": diagnostic.get("step", race.steps),
+		"lane": diagnostic.get("lane", -1),
+		"part_id": diagnostic.get("part_id", ""),
+		"anomaly_reason": diagnostic.get("reason", ""),
+		"player_anomaly_parts": player.get("anomaly_parts", []),
+		"ai_anomaly_parts": ai.get("anomaly_parts", []),
+		"player_s": player.get("s"),
+		"ai_s": ai.get("s"),
+	}
+	settlement_rejected.emit(last_anomaly.duplicate(true))
+	if settlement_rejected.get_connections().is_empty():
+		push_error("物理封壳或遥测异常，拒绝结算：%s" % last_anomaly)
 
 
 func _refresh() -> void:
@@ -283,9 +332,11 @@ func _refresh() -> void:
 func _enter_stage(previous: int) -> void:
 	match _view.phase:
 		PHASE.MENU, PHASE.VS:
+			last_anomaly = { }
 			_match_start = session_records.size()
 			arena.show_menu()
 		PHASE.TABLETOP:
+			last_anomaly = { }
 			if previous != PHASE.CONFIRM:
 				trackball.set_attempt(_view.attempt)
 				prep.set_attempt(_view.attempt)

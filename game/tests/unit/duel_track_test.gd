@@ -227,3 +227,136 @@ func test_rotated_parts_fit_both_extremes_of_the_horizontal_drop_box() -> void:
 					assert_bool(safe.grow(0.000001).encloses(box)) \
 							.override_failure_message(key) \
 							.is_true()
+
+
+func test_contains_point_matches_local_curved_arc_and_upper_side_sheet_boundaries() -> void:
+	# 评审指出的关键越壳点：圆弧下方（距弧面约 0.849 m）与越过右侧上部封片 2 cm。
+	assert_bool(DuelTrack.contains_point(0, Vector3(-0.75, -2.5, 0.34))).is_false()
+	assert_bool(DuelTrack.contains_point(0, Vector3(-0.105, 0.6, 4.375))).is_false()
+	# 其他方向越壳：左/右侧上部封片、顶盖上方、起点后墙、终点黄板、平直段底板下、非有限。
+	for bad: Vector3 in [
+		Vector3(DuelTrack.CENTERS[0] - DuelTrack.WIDTH * 0.5 - 0.02, 0.6, 4.375),
+		Vector3(DuelTrack.CENTERS[0], DuelTrack.WALL_HEIGHT + 0.02, 4.0),
+		Vector3(DuelTrack.CENTERS[0], 0.2, -0.02),
+		Vector3(DuelTrack.CENTERS[0], -DuelTrack.DROP + 0.2, DuelTrack.END + 0.02),
+		Vector3(DuelTrack.CENTERS[0], -DuelTrack.DROP - 0.02, 5.0),
+		Vector3(NAN, 0.0, 1.0),
+		Vector3(DuelTrack.CENTERS[0], INF, 1.0),
+	]:
+		assert_bool(DuelTrack.contains_point(0, bad)).is_false()
+	# 贴边合法点：沿圆弧 36 段各面内侧、上部侧封片内侧、顶盖内侧、平直段与起终点内侧。
+	for lane: int in 2:
+		var cx: float = DuelTrack.CENTERS[lane]
+		for good: Vector3 in [
+			Vector3(cx, 0.01, 0.0),
+			Vector3(cx, 0.5, 0.34),
+			Vector3(cx + DuelTrack.WIDTH * 0.5 - 0.001, 0.6, 4.375),
+			Vector3(cx - DuelTrack.WIDTH * 0.5 + 0.001, 0.6, 4.375),
+			Vector3(cx, DuelTrack.WALL_HEIGHT - 0.001, 4.375),
+			Vector3(cx, -DuelTrack.DROP + 0.001, 5.0),
+			Vector3(cx, -DuelTrack.DROP + 0.05, DuelTrack.END - 0.001),
+		]:
+			assert_bool(DuelTrack.contains_point(lane, good)).is_true()
+		for seg: int in [0, 9, 18, 27, 35]:
+			var f := DuelTrack.frame(DuelTrack.ARC * (seg + 0.5) / DuelTrack.SEGMENTS)
+			var inside := f.origin + f.basis.y * 0.002 + Vector3.RIGHT * cx
+			var outside := f.origin - f.basis.y * 0.02 + Vector3.RIGHT * cx
+			assert_bool(DuelTrack.contains_point(lane, inside)).is_true()
+			assert_bool(DuelTrack.contains_point(lane, outside)).is_false()
+
+
+func test_contains_part_rejects_start_triangle_and_allows_lower_wall() -> void:
+	# 模拟目录 plunger 偏心距（锚点相对质心偏移 0.115 m）：
+	# 1) 穿出起点三角无厚度侧封片（y=0.6, z=0.5 处位于实体侧墙起点切线之上）：必须判为越壳。
+	var tri_center := Vector3(-1.280, 0.6, 0.5)
+	var tri_anchor := Vector3(-1.395, 0.6, 0.5)
+	assert_bool(DuelTrack.contains_point(0, tri_center)).is_true()
+	assert_bool(DuelTrack.contains_point(0, tri_anchor)).is_false()
+	assert_bool(DuelTrack.contains_part(0, tri_center, tri_anchor)).is_false()
+	# 紧贴起点三角封片上方（z=0.5 时起点切线 y=0.05255，y=0.08 已落入空气封片）：必须拒绝。
+	var near_tri := DuelTrack.contains_part(
+		0,
+		Vector3(-1.280, 0.08, 0.5),
+		Vector3(-1.395, 0.08, 0.5),
+	)
+	assert_bool(near_tri).is_false()
+	# 平直段上部无厚度侧封片（y=-1.4 > -DROP+WALL_HEIGHT=-1.531）与圆弧内沿上方空气封片：必须拒绝。
+	var flat_upper := DuelTrack.contains_part(
+		0,
+		Vector3(-1.280, -1.4, 4.375),
+		Vector3(-1.395, -1.4, 4.375),
+	)
+	assert_bool(flat_upper).is_false()
+	var arc_upper := DuelTrack.contains_part(
+		0,
+		Vector3(-1.280, -0.5, 1.5),
+		Vector3(-1.395, -0.5, 1.5),
+	)
+	assert_bool(arc_upper).is_false()
+	# 超出下部实体侧墙外表面（WIDTH/2 + WALL = 0.685）：必须拒绝。
+	var beyond_wall := DuelTrack.contains_part(
+		0,
+		Vector3(-1.335, -2.66, 4.375),
+		Vector3(-1.45, -2.66, 4.375),
+	)
+	assert_bool(beyond_wall).is_false()
+	# 2) 精确上沿边界检验（弧直交界、42° 圆弧弦顶点及零容差外侧，严禁近似漏报）：
+	# 弧直交界平直段上沿外 5.288 mm：y=-1.5259, z=3.037 -> false；4.5 mm 内 -> true。
+	var seam_out := DuelTrack.contains_part(
+		0,
+		Vector3(-1.280, -1.5259, 3.037),
+		Vector3(-1.395, -1.5259, 3.037),
+	)
+	assert_bool(seam_out).is_false()
+	var seam_in := DuelTrack.contains_part(
+		0,
+		Vector3(-1.280, -DuelTrack.DROP + DuelTrack.WALL_HEIGHT + 0.0045, 3.037),
+		Vector3(-1.395, -DuelTrack.DROP + DuelTrack.WALL_HEIGHT + 0.0045, 3.037),
+	)
+	assert_bool(seam_in).is_true()
+	# 42° 圆弧顶点上沿外 5.319 mm：y=-1.05205262, z=1.79895997 -> false。
+	var arc_vertex_out := DuelTrack.contains_part(
+		0,
+		Vector3(-1.280, -1.05205262, 1.79895997),
+		Vector3(-1.395, -1.05205262, 1.79895997),
+	)
+	assert_bool(arc_vertex_out).is_false()
+	# 42° 圆弧顶点正上方 4.5 mm（在 5 mm 容差内）：true。
+	var mid_frame := DuelTrack.frame(DuelTrack.ARC * 0.5)
+	var mid_top := mid_frame * (Vector3.UP * DuelTrack.WALL_HEIGHT)
+	var mid_in := mid_top + mid_frame.basis.y * 0.0045
+	var arc_vertex_in := DuelTrack.contains_part(
+		0,
+		Vector3(-1.280, mid_in.y, mid_in.z),
+		Vector3(-1.395, mid_in.y, mid_in.z),
+	)
+	assert_bool(arc_vertex_in).is_true()
+	# 零容差检验：距弧段上沿外 0.320 mm -> false；正落上沿顶点 -> true。
+	var zero_tol_out := DuelTrack.contains_part(
+		0,
+		Vector3(-1.280, -1.05576825, 1.79561424),
+		Vector3(-1.395, -1.05576825, 1.79561424),
+		0.0,
+	)
+	assert_bool(zero_tol_out).is_false()
+	var zero_tol_on := DuelTrack.contains_part(
+		0,
+		Vector3(-1.280, mid_top.y, mid_top.z),
+		Vector3(-1.395, mid_top.y, mid_top.z),
+		0.0,
+	)
+	assert_bool(zero_tol_on).is_true()
+	# 3) 下部实体侧墙断面内贴靠（平直段蓝轨与圆弧末端右轨实测 plunger 接触点）：合法通过。
+	var flat_lower := DuelTrack.contains_part(
+		0,
+		Vector3(-1.280, -2.66, 4.375),
+		Vector3(-1.395, -2.66, 4.375),
+	)
+	assert_bool(flat_lower).is_true()
+	assert_bool(
+		DuelTrack.contains_part(
+			1,
+			Vector3(1.320605, -2.664604, 2.911679),
+			Vector3(1.409717, -2.723063, 2.868474),
+		)
+	).is_true()

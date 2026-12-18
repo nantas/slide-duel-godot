@@ -85,6 +85,10 @@ func test_live_round_settles_once_and_scores_the_frozen_anchor() -> void:
 	assert_bool(result.player.hit_end_wall).is_equal(record.final[0].hit_wall)
 	assert_float(result.player.s).is_equal(record.final[0].transform.origin.z / 0.25)
 	assert_float(result.player.remaining).is_equal(35 - result.player.s)
+	assert_str(result.player.leading_part_id).is_equal(record.final[0].leading_part_id)
+	assert_vector(result.player.anchor_world).is_equal(record.final[0].anchor_world)
+	assert_str(result.ai.leading_part_id).is_equal(record.final[1].leading_part_id)
+	assert_vector(result.ai.anchor_world).is_equal(record.final[1].anchor_world)
 	var frozen := race.telemetry(0)
 	for i: int in 5:
 		await get_tree().physics_frame
@@ -376,6 +380,160 @@ func test_exit_during_pickup_clears_the_pointer_even_after_camera_teardown() -> 
 	game.get_parent().remove_child(game)
 	assert_str(game.table.held).is_empty()
 	assert_str(game.duel.player_selection().held).is_empty()
+
+
+func test_main_rejects_anomalous_settlement_without_advancing_match_state() -> void:
+	var game := _start_round()
+	game.act("rubber_ball")
+	game.act("confirm")
+	for i: int in 420:
+		if game.snapshot().phase == PHASE.PREPARE:
+			break
+		await get_tree().physics_frame
+	assert_int(game.snapshot().phase).is_equal(PHASE.PREPARE)
+	game.act("release")
+	assert_int(game.snapshot().phase).is_equal(PHASE.RACING)
+	var rejected: Array[Dictionary] = []
+	game.settlement_rejected.connect(
+		func(diag: Dictionary) -> void:
+			rejected.append(diag),
+	)
+	var bad_record := {
+		"final": [
+			{
+				"s": NAN,
+				"hit_wall": false,
+				"leading_part_id": "",
+				"anchor_world": Vector3(0.0, -10.0, 20.0),
+				"valid_part_count": 0,
+				"anomaly": true,
+				"anomaly_parts": [{ "part_id": "rubber_ball", "reason": "outside_enclosure" }],
+			},
+			game.race.telemetry(1),
+		],
+	}
+	game.call("_settle", bad_record)
+	assert_int(rejected.size()).is_equal(1)
+	assert_str(rejected[0].reason).is_equal("physics_anomaly")
+	assert_int(game.snapshot().phase).is_equal(PHASE.RACING)
+	assert_array(game.records).is_empty()
+	assert_array(game.snapshot().history).is_empty()
+
+
+func test_main_rejects_inflight_transient_breach_and_recovers_on_next_round() -> void:
+	var game := _start_round()
+	game.act("rubber_ball")
+	game.act("confirm")
+	for i: int in 420:
+		if game.snapshot().phase == PHASE.PREPARE:
+			break
+		await get_tree().physics_frame
+	assert_int(game.snapshot().phase).is_equal(PHASE.PREPARE)
+	var rejected: Array[Dictionary] = []
+	game.settlement_rejected.connect(
+		func(diag: Dictionary) -> void:
+			rejected.append(diag),
+	)
+	game.act("release")
+	assert_int(game.snapshot().phase).is_equal(PHASE.RACING)
+	var motion_started := false
+	for tick: int in 45:
+		await get_tree().physics_frame
+		if not _active_motions(game.audio).is_empty():
+			motion_started = true
+			break
+	assert_bool(motion_started).is_true()
+	# 运行期短暂越过上部侧封片，1 步后再移回合法内腔：首次异常不得丢失，且持续滑行音立即停止。
+	var player_body := game.race.lane_bodies(0)[0]
+	player_body.position = Vector3(-0.105, 0.6, 4.375)
+	await get_tree().physics_frame
+	player_body.position = Vector3(DuelTrack.CENTERS[0], -DuelTrack.DROP + 0.15, 4.0)
+	for tick: int in 25:
+		await get_tree().physics_frame
+	await get_tree().process_frame
+	assert_int(rejected.size()).is_equal(1)
+	assert_str(rejected[0].reason).is_equal("physics_anomaly")
+	assert_str(rejected[0].anomaly_reason).is_equal("outside_enclosure")
+	assert_int(rejected[0].lane).is_equal(0)
+	assert_int(game.race.state).is_equal(DuelRace.State.ABORTED)
+	assert_int(game.snapshot().phase).is_equal(PHASE.RACING)
+	assert_array(game.records).is_empty()
+	assert_array(game.snapshot().history).is_empty()
+	assert_array(_active_motions(game.audio)).is_empty()
+	assert_array(_all_motions(game.audio)).is_empty()
+	var lead := game.hud.find_child("Lead", true, false) as Label
+	if lead != null:
+		assert_bool("nan" in lead.text.to_lower()).is_false()
+	# 清理异常态后，同一对局实例可重新准备，持续滑行音再次正常起声并完成该轮结算。
+	game.race.clear()
+	assert_int(game.race.state).is_equal(DuelRace.State.EMPTY)
+	assert_dict(game.race.first_anomaly()).is_empty()
+	var placement := game.duel.placement()
+	assert_bool(game.race.prepare(game.match_seed, 1, placement)).is_true()
+	game.arena.show_launch(placement)
+	game.arena.start_race()
+	assert_bool(game.race.release()).is_true()
+	var motion_resumed := false
+	for i: int in 960:
+		await get_tree().physics_frame
+		if not _active_motions(game.audio).is_empty():
+			motion_resumed = true
+		if not game.records.is_empty():
+			break
+	assert_bool(motion_resumed).is_true()
+	assert_int(game.records.size()).is_equal(1)
+	assert_int(rejected.size()).is_equal(1)
+	assert_dict(game.last_anomaly).is_empty()
+	assert_bool(game.snapshot().phase in [PHASE.ROUND_RESULT, PHASE.SAME_CELL]).is_true()
+
+
+func test_main_rejects_inflight_non_finite_velocity_without_nan_hud() -> void:
+	var game := _start_round()
+	game.act("rubber_ball")
+	game.act("confirm")
+	for i: int in 420:
+		if game.snapshot().phase == PHASE.PREPARE:
+			break
+		await get_tree().physics_frame
+	var rejected: Array[Dictionary] = []
+	game.settlement_rejected.connect(
+		func(diag: Dictionary) -> void:
+			rejected.append(diag),
+	)
+	game.act("release")
+	await get_tree().physics_frame
+	game.race.lane_bodies(0)[0].linear_velocity = Vector3(NAN, 0.0, 0.0)
+	for tick: int in 10:
+		await get_tree().physics_frame
+		await get_tree().process_frame
+		if not rejected.is_empty():
+			break
+	assert_int(rejected.size()).is_equal(1)
+	assert_str(rejected[0].reason).is_equal("physics_anomaly")
+	assert_str(rejected[0].anomaly_reason).is_equal("non_finite")
+	assert_int(game.snapshot().phase).is_equal(PHASE.RACING)
+	assert_array(game.records).is_empty()
+	assert_array(game.snapshot().history).is_empty()
+	for label_name: String in ["Lead", "Lane0", "Lane1"]:
+		var label := game.hud.find_child(label_name, true, false) as Label
+		if label != null:
+			assert_bool("nan" in label.text.to_lower()).is_false()
+
+
+func _active_motions(audio: DuelAudioDirector) -> Array[DuelAudioDirector.Motion]:
+	var active: Array[DuelAudioDirector.Motion] = []
+	for player: Node in audio.get_children():
+		if player is DuelAudioDirector.Motion and player.playing:
+			active.append(player)
+	return active
+
+
+func _all_motions(audio: DuelAudioDirector) -> Array[DuelAudioDirector.Motion]:
+	var all: Array[DuelAudioDirector.Motion] = []
+	for player: Node in audio.get_children():
+		if player is DuelAudioDirector.Motion:
+			all.append(player)
+	return all
 
 
 func _play_round(game: DuelGame, id: String) -> void:
