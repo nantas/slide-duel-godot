@@ -69,7 +69,15 @@ sculta *ARGS:
     @case "$#:${1:-}" in 1:-h|1:--help) exec just help check sculta ;; esac; \
       exec python3 -B scripts/sculta.py check "$@"
 
-# 运行全部素材、Sculta、格式、lint、标点、工具测试和单测。
+[doc("只读核对 Blender 模型源、清单、GLB 与初始装配间隙，无需安装 Blender。")]
+[metadata("usage", "[ID]")]
+[metadata("argument", "[ID]", "模型 ID，省略时检查所有登记的 Blender 模型。")]
+[metadata("example", "just check blender hotdog")]
+blender *ARGS:
+    @case "${1:-}" in -h|--help) exec just help check blender ;; esac; \
+      exec python3 -B scripts/blender_export.py check "$@"
+
+# 运行全部素材、Sculta、Blender、格式、lint、标点、工具测试和单测。
 all ARG="":
     @case "${1:-}" in -h|--help) exec just help check all ;; '') ;; *) echo 'Usage: just check all' >&2; exit 2 ;; esac; \
-      just check assets && just check sculta && just check fmt && just check lint && just check punctuation && just check scripts && exec just check unit
+      just check assets && just check sculta && just check blender && just check fmt && just check lint && just check punctuation && just check scripts && exec just check unit

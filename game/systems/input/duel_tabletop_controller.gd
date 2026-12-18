@@ -122,6 +122,10 @@ func setup(
 	_attempt = attempt
 	for index: int in initial_pool.size():
 		var id := initial_pool[index]
+		if not DuelItems.can_display(id):
+			push_error("%s 未登记桌面模型" % id)
+			clear()
+			return
 		var item := DuelItems.get_item(id)
 		var model: Node3D = make_model.call(item)
 		if id not in player_remaining:

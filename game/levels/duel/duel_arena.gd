@@ -81,14 +81,10 @@ func show_launch(placement: Dictionary) -> AABB:
 	_rack.show()
 	_doors.show()
 	race.show()
-	var player := _model(DuelItems.get_item(placement.player_item))
-	_layer(player, 0)
-	race.mount_model(0, player)
+	var visual := _mount_item(0, placement.player_item)
 	if placement.has("ai_item"):
-		var opponent := _model(DuelItems.get_item(placement.ai_item))
-		_layer(opponent, 1)
-		race.mount_model(1, opponent)
-	return DuelItemModel.bounds(player)
+		_mount_item(1, placement.ai_item)
+	return visual
 
 
 func show_assemblies(specs: Array[DuelAssembly.AssemblySpec]) -> void:
@@ -122,6 +118,26 @@ func hide_table() -> void:
 
 func start_race() -> void:
 	_doors.hide()
+
+
+func _mount_item(lane: int, id: String) -> AABB:
+	var model := _model(DuelItems.get_item(id))
+	_layer(model, lane)
+	var visual := DuelItemModel.bounds(model)
+	var bodies := race.lane_bodies(lane)
+	if bodies.size() == 1:
+		race.mount_model(lane, model)
+		return visual
+	for body: DuelBody in bodies:
+		var part := model.get_node(NodePath(body.part_id())) as Node3D
+		part.owner = null
+		model.remove_child(part)
+		# GLB 根部件已有初始位移。独立刚体的 place() 已应用同一局部变换。
+		part.transform = Transform3D.IDENTITY
+		part.tree_exiting.connect(_release_model.bind(part), CONNECT_ONE_SHOT)
+		body.add_child(part)
+	model.free()
+	return visual
 
 
 func _layer(root: Node3D, lane: int) -> void:
@@ -239,13 +255,24 @@ func _strip(rail: Node3D, x: float, width: float, bottom: float, top: float, col
 func _model(spec: DuelItems.Item) -> Node3D:
 	var model: Node3D
 	if (
-		asset_available(spec.model_path)
-		and (spec.texture_path.is_empty() or asset_available(spec.texture_path))
+		spec.id in DuelItems.SAMPLE_IDS
+		or (
+			asset_available(spec.model_path)
+			and (spec.texture_path.is_empty() or asset_available(spec.texture_path))
+		)
 	):
 		model = DuelItemModel.create(spec)
 	if model != null:
 		DuelVisuals.shade_model(model)
 		model.tree_exiting.connect(_release_model.bind(model), CONNECT_ONE_SHOT)
+		return model
+	if spec.id in DuelItems.SAMPLE_IDS:
+		model = Node3D.new()
+		for part: DuelAssembly.PartSpec in DuelAssembly.spec_for(spec).parts:
+			var piece := _part_model(part)
+			piece.name = part.id
+			piece.transform = part.local_transform
+			model.add_child(piece)
 		return model
 	# 公开检出缺少受限的 GLB 时仍可按碰撞规格操作。
 	return _collider_model(spec.colliders, Color.WHITE)
@@ -265,6 +292,11 @@ func _collider_model(colliders: Array[DuelItems.Collider], color: Color) -> Node
 			sphere.radius = part.half_extents.x
 			sphere.height = sphere.radius * 2.0
 			mesh.mesh = sphere
+		elif part.shape == "capsule":
+			var capsule := CapsuleMesh.new()
+			capsule.radius = part.half_extents.x
+			capsule.height = part.half_extents.y * 2.0
+			mesh.mesh = capsule
 		elif part.shape == "cylinder":
 			var cylinder := CylinderMesh.new()
 			cylinder.height = part.half_extents.y * 2.0

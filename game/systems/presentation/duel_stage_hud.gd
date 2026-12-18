@@ -656,7 +656,10 @@ func _badges(result: Dictionary, parent: Control, rect: Rect2) -> void:
 
 func _rates(player: String, ai: String) -> Vector2i:
 	var invalid := Vector2i(-1, -1)
-	if winrate_table.is_empty():
+	if (
+		winrate_table.is_empty() or player not in DuelItems.PLAYABLE_IDS
+		or ai not in DuelItems.PLAYABLE_IDS
+	):
 		return invalid
 	var probability: Variant = winrate_table.get(player + "__" + ai)
 	if not probability is float and not probability is int:

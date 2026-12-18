@@ -22,6 +22,8 @@ enum Side {
 const FINISH := 35.0
 const WINS := 3
 
+var start_error := ""
+var _tiers: Dictionary[String, DuelPool.Tier] = DuelPool.TIERS.duplicate()
 var _fixtures: Dictionary[String, PackedStringArray] = { }
 var _decision := RandomNumberGenerator.new()
 var _placement := RandomNumberGenerator.new()
@@ -169,12 +171,15 @@ func placement() -> Dictionary:
 	}
 
 
-func start_match() -> bool:
+func start_match(samples: Dictionary = { }) -> bool:
 	if _phase != Phase.MENU or _fixtures.is_empty():
+		return false
+	start_error = DuelPool.sample_error(samples)
+	if not start_error.is_empty():
 		return false
 	var index := _decision.randi_range(0, DuelAi.Personality.size() - 1)
 	_opponent = DuelAi.new(index as DuelAi.Personality)
-	_start(false)
+	_start(false, samples)
 	return true
 
 
@@ -355,19 +360,31 @@ func settle_telemetry(player: Dictionary, ai: Dictionary) -> bool:
 	)
 
 
-func _start(is_rematch: bool) -> void:
+func _start(is_rematch: bool, samples: Dictionary = { }) -> void:
 	var previous_pool := _initial_pool.duplicate() if is_rematch else PackedStringArray()
 	_clear_match()
 	_match_id += 1
 	_rematch = is_rematch
 	_presentation.new_opponent()
 	_initial_pool = DuelPool.build(_rematch, _decision, previous_pool)
+	# 保持六个桌面位置，样品替换同档抽到的正式物品。
+	for id: String in samples:
+		var tier: DuelPool.Tier = samples[id].tier
+		_tiers[id] = tier
+		_fixtures[id] = PackedStringArray(samples[id].poses).duplicate()
+		for slot: int in _initial_pool.size():
+			if DuelPool.TIERS.get(_initial_pool[slot]) == tier:
+				_initial_pool[slot] = id
+				break
 	_player_remaining = _initial_pool.duplicate()
 	_ai_remaining = _player_remaining.duplicate()
 	_phase = Phase.VS
 
 
 func _clear_match() -> void:
+	for id: String in DuelItems.SAMPLE_IDS:
+		_tiers.erase(id)
+		_fixtures.erase(id)
 	_clear_round()
 	_presentation.reset_tabletop()
 	_round_number = 1
@@ -397,8 +414,15 @@ func _enter_tabletop() -> void:
 	_attempt += 1
 	var last_tier := DuelPool.Tier.NONE
 	if _opponent.predicts() and not _history.is_empty():
-		last_tier = DuelPool.TIERS[_history.back().player.item]
-	_ai_pick = _opponent.choose(_ai_remaining, _player_score, _ai_score, last_tier, _decision)
+		last_tier = _tiers[_history.back().player.item]
+	_ai_pick = _opponent.choose(
+		_ai_remaining,
+		_player_score,
+		_ai_score,
+		last_tier,
+		_decision,
+		_tiers,
+	)
 	_presentation.begin_tabletop(_ai_remaining)
 	_phase = Phase.TABLETOP
 

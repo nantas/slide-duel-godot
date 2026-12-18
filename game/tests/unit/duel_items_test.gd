@@ -19,6 +19,70 @@ const RELEASES := {
 }
 
 
+func test_hotdog_is_a_separate_sample_with_named_poses_only() -> void:
+	assert_bool("hotdog" in DuelItems.SAMPLE_IDS).is_true()
+	assert_bool(DuelItems.can_display("hotdog")).is_true()
+	assert_bool(DuelItems.can_simulate("hotdog")).is_true()
+	for ids: Array in [
+		DuelItems.IDS,
+		DuelItems.DISPLAY_IDS,
+		DuelItems.SIMULATION_IDS,
+		DuelItems.PLAYABLE_IDS,
+		DuelItems.PHYSICS_CONFIRMED_IDS,
+	]:
+		assert_bool("hotdog" in ids).is_false()
+	assert_bool(DuelPool.TIERS.has("hotdog")).is_false()
+	assert_bool(DuelSounds.TIMBRES.has("hotdog")).is_false()
+	assert_object(DuelItems.baseline_fixture("hotdog")).is_not_null()
+	assert_object(DuelItems.gameplay_fixture("hotdog", "hotdog_gp_1")).is_null()
+	assert_object(DuelItems.sample_fixture("hotdog", "hotdog_cradled")).is_not_null()
+	assert_object(DuelItems.sample_fixture("hotdog", "hotdog_gp_1")).is_null()
+
+
+func test_hotdog_import_matches_manifest_and_reports_invalid_parts() -> void:
+	var item := DuelItems.get_item("hotdog")
+	var manifest: Dictionary = JSON.parse_string(
+		FileAccess.get_file_as_string("res://assets/duel_assets.json")
+	)
+	var asset: Dictionary = manifest.blender_models.hotdog
+	assert_str(item.model_path).is_equal("res://assets/" + asset.target)
+	assert_str(FileAccess.get_sha256(item.model_path)).is_equal(asset.sha256)
+	assert_vector(item.dimensions).is_equal(_vector(asset.dimensions))
+	assert_vector(item.scoring_anchor).is_equal(_vector(asset.anchor))
+	var model := auto_free(DuelItemModel.create(item)) as Node3D
+	assert_str(DuelItemModel.assembly_error(item, model)).is_empty()
+	var center := DuelItemModel.bounds(model).get_center()
+	assert_bool(center.is_equal_approx(_vector(asset.center))).is_true()
+	var spec := DuelAssembly.spec_for(item)
+	for part: DuelAssembly.PartSpec in spec.parts:
+		var ref: Dictionary = asset.parts[part.id]
+		var mesh := model.get_node(NodePath(part.id)) as MeshInstance3D
+		assert_bool(mesh.position.is_equal_approx(_vector(ref.position))).is_true()
+		var size := DuelItemModel.bounds(mesh).size
+		assert_bool(size.is_equal_approx(_vector(ref.dimensions))).is_true()
+		assert_float(part.explicit_mass).is_equal_approx(ref.mass, 0.000001)
+		assert_int(part.colliders.size()).is_equal(ref.colliders.size())
+		for i: int in part.colliders.size():
+			var shape := part.colliders[i]
+			var source: Dictionary = ref.colliders[i]
+			assert_vector(shape.offset).is_equal(_vector(source.offset))
+			if source.shape == "box":
+				assert_vector(shape.half_extents * 2).is_equal(_vector(source.size))
+			else:
+				assert_float(shape.half_extents.x).is_equal_approx(source.radius, 0.000001)
+				assert_float(shape.half_extents.y * 2).is_equal_approx(source.height, 0.000001)
+	var sausage := model.get_node("sausage") as Node3D
+	sausage.position = Vector3.ZERO
+	assert_str(DuelItemModel.assembly_error(item, model)).contains("hotdog").contains("sausage")
+	sausage.name = "missing"
+	assert_str(DuelItemModel.assembly_error(item, model)).contains("hotdog").contains("缺少部件")
+	item.model_path = "res://missing.glb"
+	assert_str(DuelItemModel.missing_reference(item)).is_equal(item.model_path)
+	assert_str(DuelItemModel.assembly_error(item, null)).contains("hotdog").contains(
+		item.model_path
+	)
+
+
 func test_all_thirteen_can_start_a_match() -> void:
 	assert_array(DuelItems.IDS).is_equal(RELEASES.keys())
 	assert_array(DuelItems.DISPLAY_IDS).is_equal(RELEASES.keys())
@@ -218,3 +282,7 @@ func test_nested_transform_displacement_and_wrong_orientation_are_detected() -> 
 	assert_str(DuelItemModel.alignment_error(item, DuelItemModel.bounds(root))).contains("中心错位")
 	pivot.rotation = Vector3.ZERO
 	assert_str(DuelItemModel.alignment_error(item, DuelItemModel.bounds(root))).contains("尺寸不符")
+
+
+func _vector(values: Array) -> Vector3:
+	return Vector3(values[0], values[1], values[2])

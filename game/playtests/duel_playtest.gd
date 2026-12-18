@@ -21,9 +21,18 @@ var _opponent: DuelAi
 func _ready() -> void:
 	_target = _argument("--capture-dir")
 	_game.match_seed = int(_argument("--seed"))
+	if "--mixed-hotdog" in _args:
+		_game.match_samples = {
+			"hotdog": {
+				"tier": DuelPool.Tier.MEDIUM,
+				"poses": ["hotdog_cradled", "hotdog_inverted"],
+			},
+		}
 	add_child(_game)
 	_game.hud.action.connect(_log_action)
-	if "--matches" in _args or "--acceptance" in _args:
+	if "--mixed-hotdog" in _args and "--quit-on-settle" in _args:
+		_mixed_round.call_deferred()
+	elif "--matches" in _args or "--acceptance" in _args:
 		_check_matches.call_deferred()
 	elif "--auto" in _args:
 		_run.call_deferred()
@@ -39,6 +48,25 @@ func _notification(what: int) -> void:
 		if _screens.is_empty():
 			_capture("manual")
 		_write()
+
+
+func _mixed_round() -> void:
+	_game.act("start")
+	_game.act("advance")
+	_game.act("hotdog")
+	_game.act("confirm")
+	if not await _wait_for(PHASE.PREPARE, 540):
+		get_tree().quit(1)
+		return
+	_game.act("release")
+	for tick: int in 1200:
+		await get_tree().physics_frame
+		if not _game.records.is_empty():
+			print("混合对局 ", _game.snapshot().round_result)
+			get_tree().quit(0)
+			return
+	push_error("hotdog 未能结算 %s" % _game.last_anomaly)
+	get_tree().quit(1)
 
 
 func _check_matches() -> void:
@@ -493,6 +521,8 @@ func _play_round() -> bool:
 		return false
 	var pool: PackedStringArray = _game.snapshot().player_remaining
 	var choice := "rubber_ball" if "rubber_ball" in pool else pool[0]
+	if "hotdog" in pool:
+		choice = "hotdog"
 	var body := _game.table.body_for(choice)
 	var collider := body.get_child(0) as CollisionShape3D
 	_swipe(_screen(collider.global_position), Vector2(160, 570))

@@ -5,6 +5,65 @@ const SIDE := DuelMatch.Side
 const STATUS := DuelPresentation.Status
 
 
+func test_malformed_sample_overrides_fail_before_drawing_the_pool() -> void:
+	var game := DuelMatch.new(_fixtures(), 10)
+	var tier := DuelPool.Tier.MEDIUM
+	for invalid: Dictionary in [
+		{ "poses": ["hotdog_cradled"] },
+		{ "tier": DuelPool.Tier.NONE, "poses": ["hotdog_cradled"] },
+		{ "tier": 99, "poses": ["hotdog_cradled"] },
+		{ "tier": tier },
+		{ "tier": tier, "poses": [] },
+		{ "tier": tier, "poses": ["hotdog_gp_1"] },
+		{ "tier": tier, "poses": ["hotdog_cradled", "book_gp_1"] },
+		{ "tier": tier, "poses": ["hotdog_cradled", "hotdog_cradled"] },
+	]:
+		assert_bool(game.start_match({ "hotdog": invalid })).is_false()
+		assert_str(game.start_error).contains("hotdog")
+		assert_int(game.snapshot().phase).is_equal(DuelMatch.Phase.MENU)
+		assert_bool(game.snapshot().initial_pool.is_empty()).is_true()
+	assert_bool(game.start_match()).is_true()
+	assert_str(game.start_error).is_empty()
+	assert_bool("hotdog" in game.snapshot().initial_pool).is_false()
+
+
+func test_mixed_draw_reveal_consumption_and_formal_rematch() -> void:
+	var game := DuelMatch.new(_fixtures(), 10)
+	var poses := ["hotdog_inverted"]
+	var override := { "hotdog": { "tier": DuelPool.Tier.MEDIUM, "poses": poses } }
+	assert_bool(game.start_match(override)).is_true()
+	poses[0] = "hotdog_cradled"
+	var opening := game.snapshot()
+	assert_array(opening.player_remaining).is_equal(opening.ai_remaining)
+	assert_int(opening.initial_pool.count("hotdog")).is_equal(1)
+	assert_int(opening.initial_pool.size()).is_equal(6)
+	assert_bool(game.advance()).is_true()
+	assert_bool(_offer(game, "hotdog")).is_true()
+	assert_bool(game.cancel_confirmation()).is_true()
+	assert_bool(game.placement().is_empty()).is_true()
+	assert_bool(_race(game, "hotdog")).is_true()
+	assert_str(game.placement().ai_item).is_equal("hotdog")
+	assert_str(game.placement().ai_fixture_id).is_equal("hotdog_inverted")
+	assert_str(game.snapshot().revealed.player).is_equal("hotdog")
+	assert_bool(game.settle(2, 1)).is_true()
+	for side: String in ["player_remaining", "ai_remaining"]:
+		assert_bool("hotdog" in game.snapshot()[side]).is_false()
+		assert_int(game.snapshot()[side].size()).is_equal(5)
+	for round_index: int in 2:
+		assert_bool(game.advance()).is_true()
+		assert_bool(game.snapshot().revealed.is_empty()).is_true()
+		assert_bool(_race(game, game.snapshot().player_remaining[0])).is_true()
+		assert_bool(game.settle(2, 1)).is_true()
+	assert_bool(game.rematch()).is_true()
+	var view := game.snapshot()
+	assert_array(view.player_remaining).is_equal(view.ai_remaining)
+	assert_bool(view.history.is_empty()).is_true()
+	assert_int(view.initial_pool.size()).is_equal(6)
+	for i: int in 6:
+		assert_bool(view.initial_pool[i] in DuelItems.PLAYABLE_IDS).is_true()
+		assert_int(DuelPool.TIERS[view.initial_pool[i]]).is_equal(1 + i / 2)
+
+
 func test_menu_to_early_victory_and_back() -> void:
 	var game := DuelMatch.new(_fixtures(), 42)
 	assert_int(game.snapshot().phase).is_equal(PHASE.MENU)

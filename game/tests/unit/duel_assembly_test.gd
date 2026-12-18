@@ -1,6 +1,41 @@
 extends GdUnitTestSuite
 
 
+func test_hotdog_assembly_has_clearance_and_one_untranslated_mesh_per_body() -> void:
+	var arena := auto_free(DuelArena.new()) as DuelArena
+	add_child(arena)
+	var race := arena.race
+	assert_bool(race.prepare_single("hotdog", DuelItems.baseline_fixture("hotdog"))).is_true()
+	var whole := arena.show_launch({ "player_item": "hotdog" })
+	assert_bool(whole.size.is_equal_approx(Vector3(0.18, 0.072, 0.084))).is_true()
+	var parts := race.lane_bodies(0)
+	assert_int(parts.size()).is_equal(2)
+	assert_array(race.lane_joints(0)).is_empty()
+	assert_str(parts[0].part_id()).is_equal("bun")
+	assert_str(parts[1].part_id()).is_equal("sausage")
+	var launch: Transform3D = race.launch_record().initial[0].transform
+	for body: DuelBody in parts:
+		var visual := body.get_node(NodePath(body.part_id())) as MeshInstance3D
+		assert_bool(visual.transform.is_equal_approx(Transform3D.IDENTITY)).is_true()
+		assert_bool(
+			visual.global_transform.is_equal_approx(launch * body.assembly.part.local_transform)
+		).is_true()
+	var boxes := parts[0].find_children("*", "CollisionShape3D", false, false)
+	assert_int(boxes.size()).is_equal(3)
+	var shapes := parts[1].find_children("*", "CollisionShape3D", false, false)
+	assert_int(shapes.size()).is_equal(1)
+	var shape := shapes[0] as CollisionShape3D
+	var capsule := shape.shape as CapsuleShape3D
+	assert_bool(shape.basis.y.is_equal_approx(Vector3.RIGHT)).is_true()
+	assert_float(capsule.height).is_equal_approx(0.18, 0.000001)
+	assert_float(capsule.radius).is_equal_approx(0.022, 0.000001)
+	for box: CollisionShape3D in boxes:
+		var bounds := box.shape as BoxShape3D
+		var distance := (shape.global_position - box.global_position).abs() - bounds.size * 0.5
+		var gap := distance.max(Vector3.ZERO).length() - capsule.radius
+		assert_float(gap).is_equal_approx(0.0025, 0.000001)
+
+
 func test_catalog_uses_cached_geometry_and_preserves_each_explicit_mass() -> void:
 	for id: String in DuelItems.IDS:
 		var item := DuelItems.get_item(id)

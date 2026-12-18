@@ -1,5 +1,80 @@
 extends GdUnitTestSuite
 
+const PHYSICS_LAB := preload("res://playtests/physics_lab_playtest.gd")
+
+
+func test_hotdog_slide_and_inverted_launches_settle_and_score_valid_parts() -> void:
+	# 使用与实验室一样独立的物理空间，隔离其他场景的刚体注册顺序。
+	var world := auto_free(SubViewport.new()) as SubViewport
+	world.own_world_3d = true
+	add_child(world)
+	var race := auto_free(DuelRace.new()) as DuelRace
+	world.add_child(race)
+	var spec := DuelAssembly.spec_for(DuelItems.get_item("hotdog"))
+	var launches: Array[Dictionary] = PHYSICS_LAB.hotdog_launches()
+	assert_bool(race.prepare_assemblies([spec, spec], launches, "lab")).is_true()
+	var max_gaps := [0.0, 0.0]
+	var first_speeds := [0.0, 0.0]
+	var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
+	var gravity_step := Vector3.DOWN * gravity * DuelRace.STEP
+	var on_step := func(step: int, lanes: Array[Dictionary]) -> void:
+		for lane: int in 2:
+			var bodies := race.lane_bodies(lane)
+			var gap := bodies[0].position.distance_to(bodies[1].position)
+			max_gaps[lane] = maxf(max_gaps[lane], gap)
+			if step == 0:
+				assert_int(lanes[lane].contacts).is_zero()
+				assert_float(gap).is_equal_approx(0.0155, 0.000001)
+			if step <= 1:
+				# Jolt 可在正间隙上预报接触，首步的速度变化应只来自重力。
+				assert_bool(lanes[lane].anomaly).is_false()
+				assert_float(lanes[lane].impact_speed).is_zero()
+				for body: DuelBody in bodies:
+					first_speeds[lane] = maxf(first_speeds[lane], body.linear_velocity.length())
+					var expected: Vector3 = launches[lane].velocity + gravity_step * step
+					assert_bool(body.linear_velocity.is_equal_approx(expected)).is_true()
+					assert_vector(body.angular_velocity).is_equal(Vector3.ZERO)
+	race.sampled.connect(on_step)
+	assert_bool(race.release()).is_true()
+	for tick: int in 900:
+		await get_tree().physics_frame
+		if race.state != DuelRace.State.RUNNING and race.state != DuelRace.State.QUEUED:
+			break
+	race.sampled.disconnect(on_step)
+	assert_dict(race.first_anomaly()).is_empty()
+	assert_int(race.state).is_equal(DuelRace.State.FINISHED)
+	for lane: int in 2:
+		var final := race.telemetry(lane)
+		var bodies := race.lane_bodies(lane)
+		var gap := bodies[0].position.distance_to(bodies[1].position)
+		var bun := DuelTrack.score(bodies[0].position)
+		var sausage := DuelTrack.score(bodies[1].position)
+		print(
+			"hotdog %d v=%.6f max=%.6f gap=%.6f bun=%.6f sausage=%.6f %s s=%.6f n=%d"
+			% [
+				lane,
+				first_speeds[lane],
+				max_gaps[lane],
+				gap,
+				bun,
+				sausage,
+				final.leading_part_id,
+				final.s,
+				race.launch_record().stop_steps[lane],
+			]
+		)
+		assert_int(final.valid_part_count).is_equal(2)
+		assert_bool(final.settled).is_true()
+		assert_float(final.s).is_equal(maxf(bun, sausage))
+		assert_str(final.leading_part_id).is_equal("bun" if bun >= sausage else "sausage")
+		for body: DuelBody in bodies:
+			assert_bool(body.freeze).is_true()
+		if lane == 0:
+			assert_float(bodies[0].position.z).is_greater(launches[lane].transform.origin.z)
+			assert_float(max_gaps[lane]).is_less(DuelItems.get_item("hotdog").dimensions.z * 0.5)
+		else:
+			assert_float(gap).is_greater(DuelItems.get_item("hotdog").dimensions.x)
+
 
 func test_twenty_seven_consecutive_steps_strictly_below_both_speed_limits() -> void:
 	for boundary: Vector2 in [Vector2(0, 0.5), Vector2(1, 0)]:
@@ -568,3 +643,38 @@ func test_five_round_jointed_remount_tears_down_joints_before_bodies() -> void:
 	assert_int(race.wall_bounce.get_connections().size()).is_equal(base_signals.wall_bounce)
 	assert_int(race.contact.get_connections().size()).is_equal(base_signals.contact)
 	assert_int(race.motion.get_connections().size()).is_equal(base_signals.motion)
+
+
+func test_mid_roll_replay_syncs_reused_body_transform_to_physics_server_immediately() -> void:
+	var race := auto_free(DuelRace.new()) as DuelRace
+	add_child(race)
+	var spec := DuelAssembly.spec_for(DuelItems.get_item("hotdog"))
+	var launches: Array[Dictionary] = PHYSICS_LAB.hotdog_launches()
+	assert_bool(race.prepare_assemblies([spec, spec], launches, "lab")).is_true()
+	var record := race.launch_record()
+	assert_bool(race.release()).is_true()
+	for tick: int in 12:
+		await get_tree().physics_frame
+	# 模拟运行中从输入回调直接复跑：不等待延迟变换刷新，物理体必须立即对齐到新初态。
+	race.clear()
+	assert_bool(race.replay(record)).is_true()
+	for lane: int in 2:
+		for body: DuelBody in race.lane_bodies(lane):
+			var phys: Transform3D = PhysicsServer3D.body_get_state(
+				body.get_rid(),
+				PhysicsServer3D.BODY_STATE_TRANSFORM,
+			)
+			assert_bool(phys.is_equal_approx(body.global_transform)).is_true()
+	# 同时覆盖带 part_transforms 的合成挂载路径。
+	var custom_launch := DuelAssembly.synthetic_launch(spec, 0)
+	var bun_pose := Transform3D(Basis.IDENTITY, Vector3(-0.75, 0.2, 0.34))
+	var sau_pose := Transform3D(Basis.IDENTITY, Vector3(-0.75, 0.2155, 0.34))
+	custom_launch["part_transforms"] = { "bun": bun_pose, "sausage": sau_pose }
+	race.clear()
+	assert_bool(race.prepare_assemblies([spec], [custom_launch], "synthetic")).is_true()
+	for body: DuelBody in race.lane_bodies(0):
+		var phys: Transform3D = PhysicsServer3D.body_get_state(
+			body.get_rid(),
+			PhysicsServer3D.BODY_STATE_TRANSFORM,
+		)
+		assert_bool(phys.is_equal_approx(body.global_transform)).is_true()

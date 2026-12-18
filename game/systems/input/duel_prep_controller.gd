@@ -86,7 +86,10 @@ func begin(
 	visual := AABB(),
 ) -> bool:
 	var item := DuelItems.get_item(item_id)
-	if item == null or not confirmed.is_normalized() or not confirmed.is_finite():
+	if (
+		not DuelItems.can_simulate(item_id) or item == null
+		or not confirmed.is_normalized() or not confirmed.is_finite()
+	):
 		return false
 	set_attempt(attempt)
 	if _item != null:

@@ -18,13 +18,80 @@ const SURFACES := {
 	"plush_fabric": [0.62, 0.17, 0.7, 1.4, 0.3, 0.6, 0.86],
 }
 
+# 样品材质不进入正式目录回放指纹。摩擦、回弹和旋转阻尼来自原型，空气阻力沿用同类材质。
+const SAMPLE_SURFACES := {
+	"sponge_foam": [0.537, 0.035, 1.0, 1.55, 0.35, 2.57, 0.75],
+	"soft_rubber": [0.68, 0.08, 1.0, 0.72, 0.22, 5.1, 2.6],
+}
+
 static var _references: Dictionary[String, PartSpec] = { }
+
+
+static func surface(material: String) -> Array:
+	return SAMPLE_SURFACES.get(material, SURFACES.get(material, []))
 
 
 static func spec_for(item: DuelItems.Item) -> AssemblySpec:
 	var spec := AssemblySpec.new()
 	spec.id = item.id
-	spec.parts.append(PartSpec.new(item))
+	if item.id == "hotdog":
+		spec.parts = [
+			PartSpec.custom(
+				"bun",
+				[
+					DuelItems
+					.Collider
+					.new(
+						"cuboid",
+						Vector3(0.081, 0.009, 0.035),
+						Vector3(0, -0.018, 0),
+						0.008,
+						Vector3.ZERO,
+						2.0,
+					),
+					DuelItems
+					.Collider
+					.new(
+						"cuboid",
+						Vector3(0.082, 0.0225, 0.00875),
+						Vector3(0, 0.0045, -0.03325),
+						0.0075,
+					),
+					DuelItems
+					.Collider
+					.new(
+						"cuboid",
+						Vector3(0.082, 0.0225, 0.00875),
+						Vector3(0, 0.0045, 0.03325),
+						0.0075,
+					),
+				],
+				"sponge_foam",
+				0.06,
+				Transform3D(Basis.IDENTITY, Vector3(0, -0.009, 0)),
+				Vector3.ZERO,
+				Vector3(0, -0.016, 0),
+			),
+			PartSpec.custom(
+				"sausage",
+				[
+					DuelItems
+					.Collider
+					.new(
+						"capsule",
+						Vector3(0.022, 0.09, 0.022),
+						Vector3.ZERO,
+						0.0,
+						Vector3(0, 0, -PI / 2),
+					)
+				],
+				"soft_rubber",
+				0.08,
+				Transform3D(Basis.IDENTITY, Vector3(0, 0.0065, 0)),
+			),
+		]
+	else:
+		spec.parts.append(PartSpec.new(item))
 	return spec
 
 
@@ -166,6 +233,10 @@ static func derive(part: PartSpec) -> AssemblyState:
 			var item := DuelItems.get_item(id)
 			if not _references.has(item.material):
 				_references[item.material] = PartSpec.new(item)
+		for id: String in DuelItems.SAMPLE_IDS:
+			for sample: PartSpec in spec_for(DuelItems.get_item(id)).parts:
+				if not _references.has(sample.material_id):
+					_references[sample.material_id] = sample
 	var reference := _references[part.material_id]
 	var state := AssemblyState.new()
 	state.part = part
@@ -175,7 +246,7 @@ static func derive(part: PartSpec) -> AssemblyState:
 	var ratio := (part.geometry.area / reference.geometry.area) * (
 		reference.explicit_mass / state.mass
 	)
-	var params: Array = SURFACES[part.material_id]
+	var params := surface(part.material_id)
 	state.drag = Vector3(params[3], params[4], params[3]) * ratio
 	state.angular_damp = params[5] * ratio
 	state.rolling = params[6] * ratio

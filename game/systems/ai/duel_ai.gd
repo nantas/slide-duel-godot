@@ -30,19 +30,26 @@ func choose(
 	ai_score: int,
 	last_tier: DuelPool.Tier,
 	rng: RandomNumberGenerator,
+	tiers: Dictionary[String, DuelPool.Tier] = DuelPool.TIERS,
 ) -> String:
 	if remaining.is_empty():
 		return ""
 	var weights := PackedFloat32Array()
 	for item: String in remaining:
-		if not DuelPool.TIERS.has(item):
+		if not tiers.has(item) or tiers[item] not in [TIER.WEAK, TIER.MEDIUM, TIER.STRONG]:
 			return ""
-		weights.append(weight(item, player_score, ai_score, last_tier))
+		weights.append(weight(item, player_score, ai_score, last_tier, tiers))
 	return remaining[rng.rand_weighted(weights)]
 
 
-func weight(item: String, player_score: int, ai_score: int, last_tier: DuelPool.Tier) -> float:
-	var tier := DuelPool.TIERS[item]
+func weight(
+	item: String,
+	player_score: int,
+	ai_score: int,
+	last_tier: DuelPool.Tier,
+	tiers: Dictionary[String, DuelPool.Tier] = DuelPool.TIERS,
+) -> float:
+	var tier := tiers[item]
 	if player_score == 2 and ai_score == 2:
 		return { TIER.WEAK: 1.0, TIER.MEDIUM: 1.3, TIER.STRONG: 1.6 }[tier]
 
