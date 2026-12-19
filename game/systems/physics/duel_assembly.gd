@@ -21,6 +21,7 @@ const SURFACES := {
 # 样品材质不进入正式目录回放指纹。摩擦、回弹和旋转阻尼来自原型，空气阻力沿用同类材质。
 const SAMPLE_SURFACES := {
 	"sponge_foam": [0.537, 0.035, 1.0, 1.55, 0.35, 2.57, 0.75],
+	"wood": [0.4, 0.25, 1.0, 0.4, 0.12, 1.6, 0.835],
 	"soft_rubber": [0.68, 0.08, 1.0, 0.72, 0.22, 5.1, 2.6],
 }
 
@@ -90,6 +91,29 @@ static func spec_for(item: DuelItems.Item) -> AssemblySpec:
 				Transform3D(Basis.IDENTITY, Vector3(0, 0.0065, 0)),
 			),
 		]
+	elif item.id == "nunchaku":
+		for i: int in DuelItems.STICK_ORIGINS.size():
+			spec.parts.append(
+				PartSpec.custom(
+					"stick_a" if i == 0 else "stick_b",
+					DuelItems.stick_colliders(),
+					item.material,
+					item.mass * 0.5,
+					Transform3D(Basis.IDENTITY, DuelItems.STICK_ORIGINS[i]),
+				)
+			)
+		var rope := JointSpec.new(
+			"stick_a",
+			"stick_b",
+			"rope",
+			Transform3D.IDENTITY,
+			"chain",
+			false,
+		)
+		rope.anchor_a = DuelItems.STICK_ANCHOR
+		rope.anchor_b = DuelItems.STICK_ANCHOR
+		rope.length = 0.156
+		spec.joints.append(rope)
 	else:
 		spec.parts.append(PartSpec.new(item))
 	return spec
@@ -314,6 +338,15 @@ class JointSpec:
 	var kind := "fixed"
 	var local_transform := Transform3D.IDENTITY
 	var exclude_nodes_from_collision := true
+	# 绳索始终使用两个部件各自的局部锚点。其他关节默认沿用装配局部坐标系下的公共帧。
+	var use_anchors := false
+	var anchor_a := Vector3.ZERO
+	var anchor_b := Vector3.ZERO
+	var axis := Vector3.BACK
+	var limit_enabled := false
+	var lower_limit := 0.0
+	var upper_limit := 0.0
+	var length := 0.0
 
 
 	func _init(
@@ -330,6 +363,25 @@ class JointSpec:
 		kind = joint_kind
 		local_transform = frame
 		exclude_nodes_from_collision = exclude_collision
+
+
+	func validation_error() -> String:
+		if kind not in ["fixed", "pin", "ball", "hinge", "rope"]:
+			return "未知关节类型 %s" % kind
+		if (
+			not local_transform.is_finite() or not anchor_a.is_finite()
+			or not anchor_b.is_finite() or not axis.is_finite() or not is_finite(length)
+			or not is_finite(lower_limit) or not is_finite(upper_limit)
+		):
+			return "关节参数必须为有限数"
+		if kind == "hinge":
+			if axis.length_squared() <= 1e-12 or not is_finite(axis.length_squared()):
+				return "铰链轴无法归一化"
+			if limit_enabled and lower_limit > upper_limit:
+				return "铰链角度下限超过上限"
+		if kind == "rope" and length <= 0.0:
+			return "绳长必须大于零"
+		return ""
 
 
 class AssemblySpec:

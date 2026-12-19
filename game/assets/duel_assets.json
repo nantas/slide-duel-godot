@@ -38,6 +38,48 @@
           ]
         }
       }
+    },
+    "nunchaku": {
+      "source": "scripts/blender/nunchaku.py",
+      "target": "duel_local/models/nunchaku.glb",
+      "tool": "Blender",
+      "version": "5.3.1",
+      "sha256": "015edee76b993bb4f04fecb1b318de962dd9d43ee46a7dcdc62159de8341d0a3",
+      "license": "Project original. All rights reserved.",
+      "provenance": "Ported from nantas/slide-duel@eceabcda3d5e0512a2367f8a704bc647da2994a6 assets/blender/nunchaku.py and src/physics/items.ts.",
+      "dimensions": [0.218, 0.300, 0.062],
+      "center": [0, 0, 0],
+      "anchor": [0, 0, 0],
+      "clearance": 0.094,
+      "parts": {
+        "stick_a": {
+          "position": [-0.078, -0.016, 0],
+          "dimensions": [0.062, 0.300, 0.062],
+          "mass": 0.5,
+          "materials": ["Honey wood", "Walnut bands", "Silver caps"],
+          "colliders": [
+            {"shape": "box", "offset": [0, 0, 0], "size": [0.062, 0.268, 0.062]},
+            {"shape": "ball", "offset": [0, 0.150, 0], "radius": 0.016}
+          ]
+        },
+        "stick_b": {
+          "position": [0.078, -0.016, 0],
+          "dimensions": [0.062, 0.300, 0.062],
+          "mass": 0.5,
+          "materials": ["Honey wood", "Walnut bands", "Silver caps"],
+          "colliders": [
+            {"shape": "box", "offset": [0, 0, 0], "size": [0.062, 0.268, 0.062]},
+            {"shape": "ball", "offset": [0, 0.150, 0], "radius": 0.016}
+          ]
+        }
+      },
+      "visual_parts": {
+        "chain_link": {
+          "position": [0, 0.134, 0],
+          "dimensions": [0.040, 0.029, 0.009],
+          "materials": ["Link steel"]
+        }
+      }
     }
   },
   "files": [

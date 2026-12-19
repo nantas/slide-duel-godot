@@ -64,6 +64,7 @@ desktop.ini
 /game/assets/duel_local/models/*.glb
 # 本仓自行建模的程序化样例，可随工程提交。
 !/game/assets/duel_local/models/hotdog.glb
+!/game/assets/duel_local/models/nunchaku.glb
 /game/assets/duel_local/ui/*.webp
 /game/assets/duel_local/fonts/*.woff2
 /game/assets/duel_local/fonts/ofl.txt

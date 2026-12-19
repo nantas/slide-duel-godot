@@ -50,7 +50,13 @@ func show_table(view: Dictionary, center := TABLE) -> void:
 	_doors.hide()
 	table.position = Vector3(center.x, 0, center.z)
 	table.show()
-	table.setup(view.attempt, view.initial_pool, view.player_remaining, view.history, _model)
+	table.setup(
+		view.attempt,
+		view.initial_pool,
+		view.player_remaining,
+		view.history,
+		create_item_model,
+	)
 	_pads.clear()
 	for index: int in view.initial_pool.size():
 		var id: String = view.initial_pool[index]
@@ -98,6 +104,7 @@ func show_assemblies(specs: Array[DuelAssembly.AssemblySpec]) -> void:
 			var model := _part_model(part)
 			_layer(model, lane)
 			race.mount_model(lane, model, part_index)
+		_mount_connectors(lane)
 
 
 func replay(record: Dictionary) -> bool:
@@ -120,8 +127,41 @@ func start_race() -> void:
 	_doors.hide()
 
 
+func create_item_model(spec: DuelItems.Item, preview := true) -> Node3D:
+	var model: Node3D
+	if DuelItemModel.missing_reference(spec).is_empty():
+		model = DuelItemModel.create(spec)
+	if model != null:
+		DuelVisuals.shade_model(model)
+		model.tree_exiting.connect(_release_model.bind(model), CONNECT_ONE_SHOT)
+	elif spec.id in DuelItems.SAMPLE_IDS:
+		model = Node3D.new()
+		for part: DuelAssembly.PartSpec in DuelAssembly.spec_for(spec).parts:
+			var piece := _part_model(part)
+			piece.name = part.id
+			piece.transform = part.local_transform
+			model.add_child(piece)
+	else:
+		# 公开检出缺少受限的 GLB 时仍可按碰撞规格操作。
+		return _collider_model(spec.colliders, Color.WHITE)
+	if preview and spec.id == "nunchaku":
+		var template := model.get_node_or_null("chain_link") as MeshInstance3D
+		var chain := DuelJointVisual.new("rope", template)
+		if template != null:
+			template.free()
+		model.add_child(chain)
+		var assembly := DuelAssembly.spec_for(spec)
+		var rope := assembly.joints[0]
+		chain.place(
+			assembly.parts[0].local_transform * rope.anchor_a,
+			assembly.parts[1].local_transform * rope.anchor_b,
+			rope.length,
+		)
+	return model
+
+
 func _mount_item(lane: int, id: String) -> AABB:
-	var model := _model(DuelItems.get_item(id))
+	var model := create_item_model(DuelItems.get_item(id), false)
 	_layer(model, lane)
 	var visual := DuelItemModel.bounds(model)
 	var bodies := race.lane_bodies(lane)
@@ -130,14 +170,33 @@ func _mount_item(lane: int, id: String) -> AABB:
 		return visual
 	for body: DuelBody in bodies:
 		var part := model.get_node(NodePath(body.part_id())) as Node3D
-		part.owner = null
+		_clear_owner(part)
 		model.remove_child(part)
 		# GLB 根部件已有初始位移。独立刚体的 place() 已应用同一局部变换。
 		part.transform = Transform3D.IDENTITY
 		part.tree_exiting.connect(_release_model.bind(part), CONNECT_ONE_SHOT)
 		body.add_child(part)
+	_mount_connectors(lane, model.get_node_or_null("chain_link") as MeshInstance3D)
 	model.free()
 	return visual
+
+
+func _clear_owner(node: Node) -> void:
+	node.owner = null
+	for child: Node in node.get_children():
+		_clear_owner(child)
+
+
+func _mount_connectors(lane: int, template: MeshInstance3D = null) -> void:
+	var body := race.lane_bodies(lane)[0]
+	for child: Node in body.get_children():
+		if child is DuelJointVisual:
+			child.free()
+	for joint: DuelRace.JointState in race.lane_joint_states(lane):
+		var visual := DuelJointVisual.new(joint.kind, template)
+		_layer(visual, lane)
+		body.add_child(visual)
+		visual.follow(joint)
 
 
 func _layer(root: Node3D, lane: int) -> void:
@@ -250,32 +309,6 @@ func _strip(rail: Node3D, x: float, width: float, bottom: float, top: float, col
 	strip.mesh = surface.commit()
 	strip.material_override = _paint(color)
 	rail.add_child(strip)
-
-
-func _model(spec: DuelItems.Item) -> Node3D:
-	var model: Node3D
-	if (
-		spec.id in DuelItems.SAMPLE_IDS
-		or (
-			asset_available(spec.model_path)
-			and (spec.texture_path.is_empty() or asset_available(spec.texture_path))
-		)
-	):
-		model = DuelItemModel.create(spec)
-	if model != null:
-		DuelVisuals.shade_model(model)
-		model.tree_exiting.connect(_release_model.bind(model), CONNECT_ONE_SHOT)
-		return model
-	if spec.id in DuelItems.SAMPLE_IDS:
-		model = Node3D.new()
-		for part: DuelAssembly.PartSpec in DuelAssembly.spec_for(spec).parts:
-			var piece := _part_model(part)
-			piece.name = part.id
-			piece.transform = part.local_transform
-			model.add_child(piece)
-		return model
-	# 公开检出缺少受限的 GLB 时仍可按碰撞规格操作。
-	return _collider_model(spec.colliders, Color.WHITE)
 
 
 func _part_model(part: DuelAssembly.PartSpec) -> Node3D:
