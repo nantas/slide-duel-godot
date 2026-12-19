@@ -41,16 +41,16 @@
 
 ## 物理实验室与逐步对比
 
-运行 `just lab playtest physics_lab` 打开[物理实验室](../game/playtests/physics_lab_playtest.gd)。分别选择蓝轨、橙轨的物品，选择 `baseline` 双侧裸放或一组 `gameplay` 实战姿态，点「按选择投放」。点「同初态复跑」会还原上次的两侧位姿、线速和角速。「加载投放记录」可读单条投放或导出的轨迹。正式对局仍只接受已验证的 AI 实战姿态。程序内用 `DuelRace.prepare_single(id, pose)` 准备单轨，再调用同一个 `release()`。
+运行 `just preview`，打开 `?case=physics_lab` 进入[物理实验室](../game/playtests/physics_lab_playtest.gd)。预设可写成 `?case=physics_lab&preset=nunchaku`。分别选择蓝轨、橙轨的物品，选择 `baseline` 双侧裸放或一组 `gameplay` 实战姿态，点「按选择投放」。点「同初态复跑」会还原上次的两侧位姿、线速和角速。「加载投放记录」可读单条投放或导出的轨迹。正式对局仍只接受已验证的 AI 实战姿态。程序内用 `DuelRace.prepare_single(id, pose)` 准备单轨，再调用同一个 `release()`。
 
 以下命令以同一批投放对比三个入口。把 `<run_id>` 替换为整场取证生成的目录名，也可以把清单路径换成一条投放的 `.bin` 路径。输出目录须为新目录。省略 `--out` 时自动在 `game/reports/physics_replay/` 下新建目录。
 
 ```bash
 records=game/reports/duel_acceptance/<run_id>/manifest.json
 out=game/reports/physics_replay/<run_id>
-just lab replay "$records" --out "$out/headless"
-just lab replay "$records" --official --out "$out/official" --compare "$out/headless"
-just lab playtest physics_lab --headless --fixed-fps 60 -- --replay "$records" --out "$out/lab" --compare "$out/headless"
+just check replay "$records" --out "$out/headless"
+just check replay "$records" --official --out "$out/official" --compare "$out/headless"
+just play --headless --fixed-fps 60 res://playtests/physics_lab_playtest.tscn -- --replay "$records" --out "$out/lab" --compare "$out/headless"
 ```
 
 [无窗口入口](../game/tools/physics_replay.gd)只创建赛道和模拟所需节点。`--official` 挂载正式场景和模型，实验室走同一套场景装配。三者均从已锁定的初态运行，不抽牌、不重选姿态。复跑调用 `DuelMatch.measure()` 判定单轮结果，实战由 `DuelMatch.settle()` 调用它并更新库存、比分和历史。
@@ -65,10 +65,9 @@ just lab playtest physics_lab --headless --fixed-fps 60 -- --replay "$records" -
 
 ```bash
 just check unit
-just lab capture duel --seed 17
-just lab verify game/reports/playtests/duel/<run_id>
-just lab playtest duel --headless --fixed-fps 60 -- --seed 17 --matches
-just lab playtest duel --headless --fixed-fps 60 -- --seed 17 --acceptance
+just preview
+just play --headless --fixed-fps 60 res://playtests/duel_playtest.tscn -- --seed 17 --matches
+just play --headless --fixed-fps 60 res://playtests/duel_playtest.tscn -- --seed 17 --acceptance
 ```
 
 [对局取证](../game/playtests/duel_playtest.gd)的截图模式保存菜单、桌面、选中、准备、滑行、判分和下一轮七张图，附本次投放的 `round.bin`。`--matches` 从菜单连打两场，检查重赛换员、AI 决策、比分与库存、历史回流、镜头、教学和声音，再返回菜单。`--acceptance` 接着开补充对局，优先拖选尚未覆盖的物品。每件都通过双指旋转、确认、摆放检查、倒计时释放、滑行音色与计分。
