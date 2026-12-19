@@ -1,12 +1,16 @@
 class_name PreviewShell
 extends Control
 
+const PHYSICS_LAB := preload("res://playtests/physics_lab_playtest.gd")
+
 var active_case_id := ""
 var active_case: Node
 var _params := { }
 var _toggle: Button
 var _menu: PanelContainer
 var _title: Label
+var _draft_hint: Label
+var _clear_draft: Button
 
 @onready var _hub: ScrollContainer = $Hub
 @onready var _catalog: VBoxContainer = $Hub/Catalog
@@ -41,6 +45,7 @@ func launch(id: String, params: Dictionary = { }) -> void:
 		remove_child(active_case)
 		active_case.queue_free()
 		active_case = null
+	_sync_draft()
 	var entry := PreviewCatalog.find_case(id)
 	active_case_id = entry.get("id", "")
 	_params = params.duplicate()
@@ -57,12 +62,23 @@ func launch(id: String, params: Dictionary = { }) -> void:
 		window.content_scale_size = PreviewCatalog.PROFILES[entry.viewport_profile]
 		window.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
 		window.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
-		_position_navigation(entry.viewport_profile == "landscape_1280x720")
+		_position_navigation(id != "physics_lab" and entry.viewport_profile == "landscape_1280x720")
 		_title.text = entry.title
+		_title.autowrap_mode = TextServer.AUTOWRAP_OFF
+		_title.custom_minimum_size.x = 0
 		if id == "physics_lab":
-			_title.text += "\n预设：" + str(
-				PreviewCatalog.PRESETS.get(params.get("preset", "catalog"), "目录组合")
-			)
+			var queue := PHYSICS_LAB.review_items(str(params.get("review", "")))
+			if queue.is_empty():
+				_title.text += "\n" + str(
+					PreviewCatalog.PRESETS.get(params.get("preset", "catalog"), "目录组合")
+				)
+			else:
+				var names := PackedStringArray()
+				for item_id: String in queue:
+					names.append(DuelItems.get_item(item_id).display_name)
+				_title.text += "\n审阅队列（%d 件）· %s" % [queue.size(), "、".join(names)]
+				_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				_title.custom_minimum_size.x = 240
 		var scene := load(entry.scene_path) as PackedScene
 		active_case = scene.instantiate()
 		var config: Dictionary = entry.params
@@ -129,7 +145,9 @@ func _build_navigation() -> void:
 		_bar,
 		"入口",
 		func() -> void:
-			_menu.visible = not _menu.visible,
+			_menu.visible = not _menu.visible
+			if _menu.visible:
+				_show_draft_controls(not PhysicsLabIO.load_browser_draft().is_empty()),
 	)
 	_toggle.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_bar.add_child(_menu)
@@ -145,6 +163,30 @@ func _build_navigation() -> void:
 		func() -> void:
 			launch(active_case_id, _params),
 	)
+	_draft_hint = Label.new()
+	_draft_hint.text = "候选调参草稿生效中"
+	_draft_hint.modulate = DuelVisuals.TIE.lightened(0.30)
+	column.add_child(_draft_hint)
+	_clear_draft = _button(column, "清除草稿", _clear_active_draft)
+
+
+func _sync_draft() -> void:
+	var draft := PhysicsLabIO.load_browser_draft()
+	if draft.is_empty():
+		DuelPhysicsCatalog.clear_draft()
+	else:
+		DuelPhysicsCatalog.set_draft(draft)
+	_show_draft_controls(not draft.is_empty())
+
+
+func _show_draft_controls(active: bool) -> void:
+	_draft_hint.visible = active
+	_clear_draft.visible = active
+
+
+func _clear_active_draft() -> void:
+	PhysicsLabIO.clear_browser_draft()
+	launch(active_case_id, _params)
 
 
 func _position_navigation(top_right: bool) -> void:
