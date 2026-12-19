@@ -22,6 +22,8 @@
 | `just preview` | 导出 Web，并在本机与局域网打开统一预览。 |
 | `just check unit` | 无窗口运行单测。 |
 | `just check replay <record>` | 以 60 Hz 无窗口复跑投放记录。 |
+| `just check calibration` | 无头采集全部或指定物品的 §9 物理分布指标。 |
+| `just check solidify <子命令>` | 分析调参影响面（`impact`）、固化草稿（`solidify`）、登记签核（`signoff`）或刷新失效状态（`status`）。 |
 | `just assets sculta <SRC>` | 把 Sculta 原型模型编译为 `.glb`，门禁通过后写入。加 `--preview <PNG>` 生成预览图。 |
 | `just check sculta [PATHS...]` | 校验 `.sculta` 源文件，省略路径时扫描 `game/`。 |
 | `just check affected` | 按暂存改动运行受影响的检查。加 `--dry-run` 可预览。 |
@@ -65,7 +67,7 @@
 
 ## 工作流程
 
-修改前先读 [开发工作流](WORKFLOW.md)。核心行为按单测规范验证，视觉表现和操作手感通过 Playtest 验收。
+修改前先读 [开发工作流](WORKFLOW.md)。核心行为按单测规范验证，视觉表现和操作手感通过 Playtest 验收。调整物品物理参数、共享材质或固化草稿时，按[物品物理调优与固化](workflows/physics-tuning.md)执行。
 
 用户说「同步 DWBonk 的设计」时，按[同步流程](experimental/sync-dwbonk.md)和[审核提示词](.pi/prompts/sync-dwbonk.md)执行，先同步 `main`，再审查并适配能在骨架复用的改动。
 

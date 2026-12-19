@@ -5,6 +5,7 @@
 ## 开发循环
 
 - [日常开发](workflows/daily.md)适用于单人本地开发，从 `just init` 到修改、验证和提交。
+- [物品物理调优与固化](workflows/physics-tuning.md)用于通过 Web 实验室调试单物、多刚体部件与共享材质，分析影响面、固化配置并按分层指纹登记签核。
 - [检查与单测](workflows/checks.md)用于按改动选查及复验，涵盖 `just check affected`、`just check pre-commit`、`just check unit`、`just check replay`、`just check all` 和 `just preview`。
 - [录制验收证据](workflows/recording.md)用于制作 PR 运行记录中的截图、视频和对比。
 - [准备和清理 Worktree](workflows/worktree.md) 用于为独立写入或只读核对准备、初始化和移除检出。
