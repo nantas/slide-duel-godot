@@ -82,10 +82,6 @@ func _parse(args: PackedStringArray, entry: String) -> bool:
 	return true
 
 
-func _path(path: String) -> String:
-	return "res://" + path.trim_prefix("game/") if path.begins_with("game/") else path
-
-
 func _collect() -> bool:
 	_files = DuelToolSupport.collect_replay_files(_input)
 	if _files.is_empty():

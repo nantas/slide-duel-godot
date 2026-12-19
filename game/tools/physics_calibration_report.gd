@@ -308,7 +308,3 @@ func _extract_lane_result(lane: int) -> Dictionary:
 
 func _summarize_runs(runs: Array[Dictionary]) -> Dictionary:
 	return DuelToolSupport.summarize_distances(runs)
-
-
-func _percentile(sorted: Array[float], q: float) -> float:
-	return DuelToolSupport.quantile(sorted, q)

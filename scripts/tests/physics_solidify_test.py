@@ -35,7 +35,7 @@ class PhysicsSolidifyTest(unittest.TestCase):
         errors = physics_solidify.validate_catalog(self.real_catalog)
         self.assertEqual(errors, [])
 
-
+    def test_validation_rejects_bad_material_and_negative_mass(self):
         broken = copy.deepcopy(self.real_catalog)
         broken["items"]["mug"]["parts"]["mug"]["material_id"] = "nonexistent_mat"
         broken["items"]["soap"]["parts"]["soap"]["mass"] = -0.5
