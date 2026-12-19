@@ -59,43 +59,53 @@ func test_catalog_uses_cached_geometry_and_preserves_each_explicit_mass() -> voi
 		assert_float(state.inertia[state.inertia.min_axis_index()]).is_greater(0.0)
 
 
-func test_equal_material_scales_with_volume_and_area_per_mass() -> void:
-	var ball := DuelItems.get_item("rubber_ball")
-	var reference := DuelAssembly.derive(DuelAssembly.spec_for(ball).parts[0])
-	var larger := DuelItems.Item.new(
-		ball.id,
-		ball.display_name,
-		ball.dimensions * 2,
-		Vector3.ZERO,
-		ball.material,
-		0.0,
-		[DuelItems.Collider.new("ball", ball.dimensions)],
-		[],
+func test_changing_one_item_mass_does_not_affect_shared_material_damping() -> void:
+	var snap := DuelPhysicsCatalog.saved_snapshot()
+	var mug_before := DuelAssembly.derive(
+		DuelAssembly.spec_for(DuelItems.get_item("mug"), snap).parts[0],
+		snap,
 	)
-	var part := DuelAssembly.spec_for(larger).parts[0]
-	assert_bool(part.geometry == ball.geometry()).is_false()
-	var derived := DuelAssembly.derive(part)
-	assert_float(derived.mass).is_equal_approx(8.0 * reference.mass, 0.000001)
-	assert_bool(derived.drag.is_equal_approx(reference.drag * 0.5)).is_true()
-	assert_float(derived.angular_damp).is_equal_approx(reference.angular_damp * 0.5, 0.000001)
-	part.explicit_mass = reference.mass
-	var light := DuelAssembly.derive(part)
-	assert_float(light.mass).is_equal(reference.mass)
-	assert_bool(light.drag.is_equal_approx(4.0 * reference.drag)).is_true()
-	assert_float(light.angular_damp).is_equal_approx(4.0 * reference.angular_damp, 0.000001)
+	var piggy_before := DuelAssembly.derive(
+		DuelAssembly.spec_for(DuelItems.get_item("piggy_bank"), snap).parts[0],
+		snap,
+	)
+	assert_float(mug_before.angular_damp).is_equal(piggy_before.angular_damp)
+	assert_float(mug_before.rolling).is_equal(piggy_before.rolling)
+	snap.items.mug.parts.mug.mass = 1.5
+	var mug_after := DuelAssembly.derive(
+		DuelAssembly.spec_for(DuelItems.get_item("mug"), snap).parts[0],
+		snap,
+	)
+	var piggy_after := DuelAssembly.derive(
+		DuelAssembly.spec_for(DuelItems.get_item("piggy_bank"), snap).parts[0],
+		snap,
+	)
+	assert_float(mug_after.mass).is_equal(1.5)
+	assert_float(mug_after.angular_damp).is_equal(mug_before.angular_damp)
+	assert_float(piggy_after.angular_damp).is_equal(piggy_before.angular_damp)
+	assert_float(piggy_after.rolling).is_equal(piggy_before.rolling)
+	var synthetic := DuelAssembly.PartSpec.custom(
+		"custom_ball",
+		[DuelItems.Collider.new("ball", Vector3.ONE * 0.08)],
+		"rubber_bouncy",
+		0.0,
+	)
+	var derived := DuelAssembly.derive(synthetic, snap)
+	assert_float(derived.mass).is_equal_approx(maxf(synthetic.geometry.volume * 500.0, 0.01), 1e-6)
 
 
 func test_table_and_race_replace_world_damping_without_double_linear_drag() -> void:
 	var body := auto_free(DuelBody.new()) as DuelBody
 	var item := DuelItems.get_item("penguin_tumbler")
-	var material: Array = DuelAssembly.SURFACES[item.material]
+	var mat := DuelPhysicsCatalog.material(item.material)
+	var part := DuelPhysicsCatalog.part_profile(item.id, item.id)
 	for tabletop: bool in [true, false]:
 		body.assemble(item, tabletop)
 		assert_int(body.linear_damp_mode).is_equal(RigidBody3D.DAMP_MODE_REPLACE)
 		assert_int(body.angular_damp_mode).is_equal(RigidBody3D.DAMP_MODE_REPLACE)
-		assert_float(body.angular_damp).is_equal_approx(material[5], 0.000001)
+		assert_float(body.angular_damp).is_equal_approx(float(mat.angular_damp), 0.000001)
 		if tabletop:
-			assert_float(body.linear_damp).is_equal_approx(material[3], 0.000001)
+			assert_float(body.linear_damp).is_equal_approx(float(part.air_drag_x), 0.000001)
 			body.linear_velocity = Vector3.ONE
 			body.angular_velocity = Vector3.RIGHT
 			body.apply_resistance(false, DuelRace.STEP)
@@ -106,7 +116,11 @@ func test_table_and_race_replace_world_damping_without_double_linear_drag() -> v
 			var speed := Vector3(1.5, -2.0, 3.0)
 			body.linear_velocity = speed
 			body.apply_resistance(false, DuelRace.STEP)
-			var drag := Vector3(material[3], material[4], material[3])
+			var drag := Vector3(
+				float(part.air_drag_x),
+				float(part.air_drag_y),
+				float(part.air_drag_x),
+			)
 			assert_vector(body.linear_velocity).is_equal(
 				speed / (Vector3.ONE + drag * DuelRace.STEP)
 			)

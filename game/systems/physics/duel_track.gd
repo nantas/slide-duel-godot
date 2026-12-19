@@ -36,6 +36,10 @@ static var _wall_quads := _build_wall_quads()
 var air_walls: Array[StaticBody3D] = []
 var backstop: StaticBody3D
 var decks: Array[StaticBody3D] = []
+var _side_walls: Array[Array] = [[], []]
+var _lane_air_walls: Array[Array] = [[], []]
+var _lane_backstops: Array[StaticBody3D] = []
+var _split_backstop := false
 var _standalone: bool
 
 
@@ -271,17 +275,19 @@ func _ready() -> void:
 	deck.set_faces(faces(WIDTH, -THICKNESS, 0.0, SEGMENTS))
 	var wall := ConcavePolygonShape3D.new()
 	wall.set_faces(faces(WALL, 0.0, WALL_HEIGHT, SEGMENTS))
-	for center: float in CENTERS:
+	for lane: int in CENTERS.size():
+		var center: float = CENTERS[lane]
 		var surface := _static_body(deck, Vector3.RIGHT * center, DECK_SURFACE)
 		_add_backing(surface)
 		decks.append(surface)
 		for side: float in [-1.0, 1.0]:
-			var x := center + side * (WIDTH + WALL) * 0.5
-			_static_body(wall, Vector3.RIGHT * x, WALL_SURFACE)
+			var x: float = center + side * (WIDTH + WALL) * 0.5
+			_side_walls[lane].append(_static_body(wall, Vector3.RIGHT * x, WALL_SURFACE))
 	var shape := BoxShape3D.new()
 	shape.size = STOP_SIZE
 	backstop = _static_body(shape, STOP_CENTER, STOP_SURFACE)
 	backstop.name = "Backstop"
+	apply_surfaces()
 	if _standalone:
 		close_track()
 
@@ -309,12 +315,104 @@ func close_track() -> void:
 		start = end
 	cap.backface_collision = true
 	cap.set_faces(vertices)
-	for center: float in CENTERS:
+	for lane: int in CENTERS.size():
+		var center: float = CENTERS[lane]
 		for side: float in [-1.0, 1.0]:
-			var x := center + side * WIDTH * 0.5
-			air_walls.append(_static_body(cap, Vector3.RIGHT * x, WALL_SURFACE))
+			var x: float = center + side * WIDTH * 0.5
+			var wall_body := _static_body(cap, Vector3.RIGHT * x, WALL_SURFACE)
+			wall_body.set_meta("lane", lane)
+			air_walls.append(wall_body)
+			_lane_air_walls[lane].append(wall_body)
 	for body: StaticBody3D in air_walls:
 		body.set_meta("air_wall", true)
+	apply_surfaces()
+
+
+func backstop_for_lane(lane: int) -> StaticBody3D:
+	if _split_backstop and lane >= 0 and lane < _lane_backstops.size():
+		return _lane_backstops[lane]
+	return backstop
+
+
+func apply_surfaces(snapshot: Dictionary = { }, lane_snapshots: Array[Dictionary] = []) -> void:
+	var stop_coeff := _resolve_surface("stop", snapshot, STOP_SURFACE)
+	var left_snap := _lane_snap(snapshot, lane_snapshots, 0)
+	var right_snap := _lane_snap(snapshot, lane_snapshots, 1)
+	var left_stop := _resolve_surface("stop", left_snap, STOP_SURFACE)
+	var right_stop := _resolve_surface("stop", right_snap, STOP_SURFACE)
+	var needs_split := (
+		backstop != null and not lane_snapshots.is_empty()
+		and not left_stop.is_equal_approx(right_stop)
+	)
+	_split_backstop = needs_split
+	if needs_split:
+		_ensure_lane_backstops()
+		backstop.collision_layer = 0
+		var stops := [left_stop, right_stop]
+		for lane: int in _lane_backstops.size():
+			var lane_stop := _lane_backstops[lane]
+			lane_stop.collision_layer = 1
+			if lane_stop.physics_material_override != null:
+				lane_stop.physics_material_override.friction = stops[lane].x
+				lane_stop.physics_material_override.bounce = stops[lane].y
+	else:
+		if backstop != null:
+			backstop.collision_layer = 1
+			if backstop.physics_material_override != null:
+				backstop.physics_material_override.friction = stop_coeff.x
+				backstop.physics_material_override.bounce = stop_coeff.y
+		for lane_stop: StaticBody3D in _lane_backstops:
+			lane_stop.collision_layer = 0
+	var shared_wall := _resolve_surface("wall", snapshot, WALL_SURFACE)
+	for body: StaticBody3D in air_walls:
+		if not body.has_meta("lane") and body.physics_material_override != null:
+			body.physics_material_override.friction = shared_wall.x
+			body.physics_material_override.bounce = shared_wall.y
+	for lane: int in decks.size():
+		var lane_snap := _lane_snap(snapshot, lane_snapshots, lane)
+		var deck_coeff := _resolve_surface("deck", lane_snap, DECK_SURFACE)
+		var deck_body := decks[lane]
+		if deck_body.physics_material_override != null:
+			deck_body.physics_material_override.friction = deck_coeff.x
+			deck_body.physics_material_override.bounce = deck_coeff.y
+		var wall_coeff := _resolve_surface("wall", lane_snap, WALL_SURFACE)
+		for side_wall: StaticBody3D in _side_walls[lane]:
+			if side_wall.physics_material_override != null:
+				side_wall.physics_material_override.friction = wall_coeff.x
+				side_wall.physics_material_override.bounce = wall_coeff.y
+		for air_wall: StaticBody3D in _lane_air_walls[lane]:
+			if air_wall.physics_material_override != null:
+				air_wall.physics_material_override.friction = wall_coeff.x
+				air_wall.physics_material_override.bounce = wall_coeff.y
+
+
+func _resolve_surface(surface_id: String, snapshot: Dictionary, fallback: Vector2) -> Vector2:
+	if DuelPhysicsCatalog.has_track_surface(surface_id, snapshot):
+		return DuelPhysicsCatalog.track_surface(surface_id, snapshot)
+	return fallback
+
+
+func _lane_snap(snapshot: Dictionary, lane_snapshots: Array[Dictionary], lane: int) -> Dictionary:
+	if lane < lane_snapshots.size() and not lane_snapshots[lane].is_empty():
+		return lane_snapshots[lane]
+	return snapshot
+
+
+func _ensure_lane_backstops() -> void:
+	if _lane_backstops.size() == 2:
+		return
+	var half_size := Vector3(STOP_SIZE.x * 0.5, STOP_SIZE.y, STOP_SIZE.z)
+	var space := PhysicsServer3D.body_get_space(backstop.get_rid())
+	for lane: int in 2:
+		var shape := BoxShape3D.new()
+		shape.size = half_size
+		var sign_x := -1.0 if lane == 0 else 1.0
+		var center := Vector3(sign_x * STOP_SIZE.x * 0.25, STOP_CENTER.y, STOP_CENTER.z)
+		var body := _static_body(shape, center, STOP_SURFACE)
+		body.name = "BackstopLane%d" % lane
+		if space.is_valid():
+			PhysicsServer3D.body_set_space(body.get_rid(), space)
+		_lane_backstops.append(body)
 
 
 func _air_box(size: Vector3, bottom_front: Vector3) -> void:

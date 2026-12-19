@@ -1,9 +1,7 @@
 class_name DuelMembrane
 extends RefCounted
 
-# 原型 tuning.ts 的终端下落速度和软膜升力系数，仅在赛道启用。
-const MATERIALS := { "latex_balloon": Vector2(5.762, 0.664) }
-
+# 软膜空气阻力与升力系数，仅在赛道启用。
 const AIR_GAP := 0.03
 const CONTACT_GAP := 0.015
 const IMPULSE_THRESHOLD := 0.04
@@ -20,8 +18,7 @@ var _airborne := false
 var _cooldown := 0
 
 
-func _init(material: String, body: RigidBody3D) -> void:
-	var params: Vector2 = MATERIALS[material]
+func _init(params: Vector2, body: RigidBody3D) -> void:
 	_terminal = params.x
 	_lift = params.y * body.physics_material_override.bounce
 	_gravity_scale = body.gravity_scale

@@ -180,34 +180,30 @@ func test_units_origins_mass_centers_and_parts() -> void:
 
 
 func test_compound_mass_preserves_total_and_local_rotation() -> void:
-	var weighted := {
-		"microphone": [0.32, "mic_metal", [1.8, 2.0, 1.6, 0.4]],
-		"plunger": [0.34, "rubber_cup", [4.5, 2.0, 1.5, 0.5]],
-		"penguin_tumbler": [0.38, "smooth_toy_plastic", [5.0, 5.0, 0.7, 0.3, 0.3]],
-		"piggy_bank": [
-			0.4,
-			"piggy_ceramic",
-			[5.0, 1.5, 1.5, 0.8, 0.2, 0.35, 0.35, 0.35, 0.35, 0.2, 0.2],
-		],
-		"poop_plush": [0.08, "plush_fabric", [2.0, 0.55, 0.55, 0.55, 0.55, 2.0, 1.0, 0.3]],
+	var weights := {
+		"microphone": [1.8, 2.0, 1.6, 0.4],
+		"plunger": [4.5, 2.0, 1.5, 0.5],
+		"penguin_tumbler": [5.0, 5.0, 0.7, 0.3, 0.3],
+		"piggy_bank": [5.0, 1.5, 1.5, 0.8, 0.2, 0.35, 0.35, 0.35, 0.35, 0.2, 0.2],
+		"poop_plush": [2.0, 0.55, 0.55, 0.55, 0.55, 2.0, 1.0, 0.3],
 	}
 	for id: String in RELEASES:
 		var item := DuelItems.get_item(id)
+		var profile := DuelPhysicsCatalog.part_profile(id, id)
 		assert_bool(item.ccd).is_false()
-		if weighted.has(id):
-			assert_float(item.mass).is_equal(weighted[id][0])
-			assert_str(item.material).is_equal(weighted[id][1])
+		assert_float(item.mass).is_equal_approx(float(profile.mass), 0.000001)
+		assert_str(item.material).is_equal(str(profile.material_id))
 		var kg := 0.0
 		for index: int in item.colliders.size():
 			var part := item.colliders[index]
-			var weight: float = weighted[id][2][index] if weighted.has(id) else 1.0
+			var weight: float = weights[id][index] if weights.has(id) else 1.0
 			assert_float(part.mass_weight).is_equal(weight)
 			assert_float(item.collider_mass(part)).is_greater(0.0)
 			kg += item.collider_mass(part)
 		assert_float(kg).is_equal_approx(item.mass, 0.000001)
 	var penguin := DuelItems.get_item("penguin_tumbler")
 	assert_float(penguin.collider_mass(penguin.colliders[0])).is_equal_approx(
-		0.38 * 5 / 11.3,
+		penguin.mass * 5.0 / 11.3,
 		0.000001,
 	)
 	assert_vector(penguin.colliders[3].rotation).is_equal(Vector3(0, 0, -0.25))

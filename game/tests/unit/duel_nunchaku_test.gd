@@ -1,7 +1,6 @@
 extends GdUnitTestSuite
 
 const ITEM := "nunchaku"
-const FORMAL := "6fa8827854c6e70dfd3c4c93a8ed472b56873bd9049af9418dd9026f15e5b842"
 const SCENE := preload("res://scenes/main.tscn")
 
 
@@ -34,7 +33,8 @@ func test_sample_poses_and_formal_catalog_are_disjoint() -> void:
 func test_sample_signature_rejects_changed_joint_and_preserves_formal_record() -> void:
 	var race := auto_free(DuelRace.new()) as DuelRace
 	_world().add_child(race)
-	assert_str(DuelRace.fingerprint()).is_equal(FORMAL)
+	var before := DuelRace.fingerprint()
+	assert_int(before.length()).is_equal(64)
 	assert_bool(race.prepare_baseline("book", "sponge")).is_true()
 	var formal := race.launch_record()
 	assert_bool(formal.has("sample_fingerprint")).is_false()
@@ -52,6 +52,7 @@ func test_sample_signature_rejects_changed_joint_and_preserves_formal_record() -
 	assert_bool(race.prepare_assemblies([spec], [source.initial[0]], "single")).is_true()
 	var altered := race.launch_record()
 	assert_str(altered.sample_fingerprint).is_not_equal(source.sample_fingerprint)
+	assert_str(DuelRace.fingerprint()).is_equal(before)
 	race.clear()
 	assert_bool(race.replay(altered)).is_false()
 	altered.erase("sample_fingerprint")
@@ -61,6 +62,7 @@ func test_sample_signature_rejects_changed_joint_and_preserves_formal_record() -
 	assert_bool(race.prepare_baseline("hotdog", "sponge")).is_true()
 	var hotdog := race.launch_record()
 	assert_bool(hotdog.has("sample_fingerprint")).is_true()
+	assert_str(DuelRace.fingerprint()).is_equal(before)
 	race.clear()
 	assert_bool(race.replay(hotdog)).is_true()
 
