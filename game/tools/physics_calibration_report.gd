@@ -89,39 +89,15 @@ func _run() -> void:
 
 
 func _parse_args(args: PackedStringArray) -> Dictionary:
-	var items: Array[String] = []
-	var catalog := ""
-	var out := DEFAULT_OUT
-	var mode := "all"
-	var i := 0
-	while i < args.size():
-		var arg := args[i]
-		i += 1
-		if arg == "--items" and i < args.size():
-			for token: String in args[i].split(",", false):
-				var trimmed := token.strip_edges()
-				if not trimmed.is_empty():
-					items.append(trimmed)
-			i += 1
-		elif arg == "--catalog" and i < args.size():
-			catalog = args[i]
-			i += 1
-		elif arg == "--out" and i < args.size():
-			out = args[i]
-			i += 1
-		elif arg == "--mode" and i < args.size():
-			mode = args[i]
-			i += 1
-		else:
-			return { }
-	if mode not in ["all", "baseline", "gameplay", "fingerprints"]:
+	var options := DuelToolSupport.parse_calibration_args(args, DEFAULT_OUT)
+	if options.is_empty():
 		return { }
-	if items.is_empty():
+	if options.items.is_empty():
 		for id: String in DuelItems.IDS:
-			items.append(id)
+			options.items.append(id)
 		for id: String in DuelItems.SAMPLE_IDS:
-			items.append(id)
-	return { "items": items, "catalog": catalog, "out": out, "mode": mode }
+			options.items.append(id)
+	return options
 
 
 func _res_or_abs(path: String) -> String:
@@ -331,6 +307,7 @@ func _extract_lane_result(lane: int) -> Dictionary:
 
 
 func _summarize_runs(runs: Array[Dictionary]) -> Dictionary:
+	return DuelToolSupport.summarize_distances(runs)
 	var valid_distances: Array[float] = []
 	var ratios: Array[float] = []
 	var wall_hits := 0
@@ -379,6 +356,7 @@ func _summarize_runs(runs: Array[Dictionary]) -> Dictionary:
 
 
 func _percentile(sorted: Array[float], q: float) -> float:
+	return DuelToolSupport.quantile(sorted, q)
 	if sorted.is_empty():
 		return 0.0
 	if sorted.size() == 1:

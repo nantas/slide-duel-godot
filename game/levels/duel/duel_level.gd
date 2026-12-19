@@ -1,0 +1,181 @@
+class_name DuelLevel
+extends Control
+
+const PHASE := DuelMatch.Phase
+
+@onready var arena: DuelArena = $Arena
+@onready var pixels: DuelPixelViewport = $Pixels
+@onready var rig: DuelCameraRig = $Rig
+@onready var montage: DuelMenuMontage = $Montage
+@onready var prep: DuelPrepController = $Prep
+@onready var hud := DuelHud.new()
+@onready var trackball := hud.trackball
+
+
+static func step_pose(pose: DuelItems.Fixture, key: String) -> void:
+	match key:
+		"side":
+			pose.lateral_ratio = _cycle(pose.lateral_ratio, -0.8, 0.8)
+		"depth":
+			pose.s_ratio = _cycle(pose.s_ratio, 0.1, 0.9)
+		"lift":
+			pose.lift_ratio = _cycle(pose.lift_ratio, 0.0, 1.0)
+		"spin":
+			pose.initial_angvel.x = _cycle(pose.initial_angvel.x, -3.5, 3.5)
+		"roll", "yaw":
+			pose.quaternion = turned_orientation(pose.quaternion, key)
+
+
+static func turned_orientation(orientation: Quaternion, key: String) -> Quaternion:
+	var axis := Vector3.RIGHT if key == "roll" else Vector3.UP
+	return (Quaternion(axis, PI / 6.0) * orientation).normalized()
+
+
+static func _cycle(value: float, low: float, high: float) -> float:
+	if is_equal_approx(value, high):
+		return low
+	return (low + high) * 0.5 if is_equal_approx(value, low) else high
+
+
+func _ready() -> void:
+	mouse_filter = MOUSE_FILTER_IGNORE
+	hud.name = "Hud"
+	hud.winrate_table = DuelWinrates.load_verified()
+	for camera: Camera3D in pixels.cameras:
+		camera.environment = arena.environment
+	add_child(hud)
+	hud.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+
+
+func _exit_tree() -> void:
+	if not OS.has_feature("web") and AudioServer.get_driver_name() == "Dummy":
+		var period := AudioServer.get_time_since_last_mix() + AudioServer.get_time_to_next_mix()
+		OS.delay_usec(ceili(period * 1000000))
+
+
+func sync_layout() -> void:
+	if not is_inside_tree():
+		return
+	hud.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+
+
+func camera_point(point: Vector2, lane: int = DuelPixelViewport.PLAYER) -> Vector2:
+	return pixels.camera_point(point, lane)
+
+
+func sync_window_display(window: Window, design_size: Vector2i) -> void:
+	if not is_inside_tree():
+		return
+	var screen := window.size
+	if screen.x <= 0 or screen.y <= 0:
+		return
+	var logical := design_size
+	if screen.y > screen.x:
+		var width := screen.x
+		if OS.has_feature("web"):
+			width = int(JavaScriptBridge.eval("window.innerWidth"))
+		width = clampi(width, design_size.x, 430)
+		var scale := maxf(float(width) / screen.x, float(design_size.y) / screen.y)
+		logical = Vector2i((Vector2(screen) * scale).round())
+	if window.content_scale_size != logical:
+		window.content_scale_size = logical
+	var physical_scale := window.get_screen_transform().get_scale().x
+	if OS.has_feature("web"):
+		hud.reduced_motion = JavaScriptBridge.eval(
+			"matchMedia('(prefers-reduced-motion: reduce)').matches"
+		)
+		var insets: Variant = JavaScriptBridge.eval(
+			"""(() => {
+			const css = getComputedStyle(document.documentElement)
+			return ['left','top','right','bottom'].map(edge =>
+				(parseFloat(css.getPropertyValue('--safe-' + edge)) || 0) * devicePixelRatio
+			).join(',')
+		})()"""
+		)
+		if insets is String:
+			var edges := (insets as String).split_floats(",")
+			if edges.size() == 4:
+				hud.safe_insets = Vector4(edges[0], edges[1], edges[2], edges[3]) / physical_scale
+	elif OS.has_feature("mobile"):
+		var safe := DisplayServer.get_display_safe_area()
+		var end := screen - safe.end
+		hud.safe_insets = Vector4(safe.position.x, safe.position.y, end.x, end.y) / physical_scale
+
+
+func update_camera(view: Dictionary, delta: float, has_anomaly: bool) -> void:
+	if view.phase == PHASE.RACING and has_anomaly:
+		return
+	var lanes := []
+	if view.phase >= PHASE.PREPARE and arena.race.state != DuelRace.State.ABORTED:
+		var player := arena.race.telemetry(0)
+		var ai := arena.race.telemetry(1)
+		var healthy: bool = (
+			not player.get("anomaly", false) and not ai.get("anomaly", false)
+			and is_finite(player.get("s", NAN)) and is_finite(ai.get("s", NAN))
+		)
+		if healthy:
+			lanes = [player, ai]
+			if view.phase == PHASE.RACING:
+				hud.update_race(lanes[0], lanes[1])
+			elif view.phase == PHASE.ROUND_RESULT:
+				arena.highlight_winner(view.round_result.winner, lanes)
+			elif view.phase == PHASE.SAME_CELL:
+				rig.split_window = hud.split_window
+	# pixels.size 已是逻辑像素，窗口的屏幕缩放不能在 3D 视口里重复应用。
+	rig.update(pixels, view, delta, lanes, montage)
+	trackball.camera_basis = pixels.cameras[0].global_basis
+	if view.phase == PHASE.CONFIRM and not arena.table.pending.is_empty():
+		var bounds := arena.table.pending_bounds()
+		var projected := Rect2()
+		for index: int in 8:
+			var point := pixels.cameras[0].unproject_position(bounds.get_endpoint(index))
+			point *= pixels.pixel_scale
+			projected = Rect2(point, Vector2.ZERO) if index == 0 else projected.expand(point)
+		hud.set_pending_rect(projected)
+
+
+func update_selection(phase: int, pending_item: String) -> void:
+	trackball.set_available(
+		phase == PHASE.PREPARE or (phase == PHASE.TABLETOP and not pending_item.is_empty())
+	)
+	if phase in [PHASE.TABLETOP, PHASE.CONFIRM]:
+		arena.select(pending_item)
+
+
+func can_spin(phase: int) -> bool:
+	return (
+		phase == PHASE.PREPARE or (phase == PHASE.TABLETOP and not arena.table.selected.is_empty())
+	)
+
+
+func apply_rotation(phase: int, turn: Quaternion, spin: Vector3, zone: String) -> void:
+	if phase == PHASE.TABLETOP:
+		arena.table.apply_rotation(turn, spin, zone)
+	elif phase == PHASE.PREPARE:
+		prep.apply_rotation(turn, spin, zone)
+
+
+func end_rotation(phase: int, canceled: bool) -> void:
+	if phase == PHASE.TABLETOP:
+		arena.table.end_rotation(canceled)
+	elif phase == PHASE.PREPARE:
+		prep.end_rotation(canceled)
+
+
+func build_anomaly_diagnostic(
+	reason: String,
+	player: Dictionary,
+	ai: Dictionary,
+	diagnostic: Dictionary,
+) -> Dictionary:
+	return {
+		"reason": reason,
+		"step": diagnostic.get("step", arena.race.steps),
+		"lane": diagnostic.get("lane", -1),
+		"part_id": diagnostic.get("part_id", ""),
+		"anomaly_reason": diagnostic.get("reason", ""),
+		"player_anomaly_parts": player.get("anomaly_parts", []),
+		"ai_anomaly_parts": ai.get("anomaly_parts", []),
+		"player_s": player.get("s"),
+		"ai_s": ai.get("s"),
+	}

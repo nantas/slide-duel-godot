@@ -569,7 +569,7 @@ func _log_action(key: String) -> void:
 
 
 func _run() -> void:
-	var success := await _play_round()
+	var success := _check_boundaries() and await _play_round()
 	get_tree().quit(0 if success and _write() else 1)
 
 

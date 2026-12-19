@@ -16,7 +16,7 @@ SPEC.loader.exec_module(run_affected_checks)
 class CheckRadiusTest(unittest.TestCase):
     def test_architecture_baseline_axes_are_clean(self):
         root = check_architecture.repo_root()
-        report = check_architecture.evaluate(root, ("subprocess", "radius", "adr"))
+        report = check_architecture.evaluate(root)
         self.assertEqual(report["total_violations"], 0)
 
     def test_pre_commit_keeps_unit_paths_matched_and_reports_real_gaps(self):

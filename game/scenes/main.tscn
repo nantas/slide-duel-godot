@@ -1,12 +1,8 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scenes/main.gd" id="1"]
-[ext_resource type="Script" path="res://levels/duel/duel_arena.gd" id="2"]
-[ext_resource type="Script" path="res://systems/presentation/duel_pixel_viewport.gd" id="3"]
-[ext_resource type="Script" path="res://systems/presentation/duel_camera_rig.gd" id="4"]
-[ext_resource type="Script" path="res://systems/presentation/duel_menu_montage.gd" id="5"]
-[ext_resource type="Script" path="res://systems/input/duel_prep_controller.gd" id="6"]
-[ext_resource type="Script" path="res://systems/audio/duel_audio_director.gd" id="7"]
+[ext_resource type="PackedScene" path="res://levels/duel/duel_level.tscn" id="2"]
+[ext_resource type="Script" path="res://systems/audio/duel_audio_director.gd" id="3"]
 
 [node name="Main" type="Control"]
 layout_mode = 3
@@ -16,24 +12,7 @@ anchor_bottom = 1.0
 mouse_filter = 2
 script = ExtResource("1")
 
-[node name="Arena" type="Node3D" parent="."]
-script = ExtResource("2")
-
-[node name="Pixels" type="Control" parent="."]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-script = ExtResource("3")
-
-[node name="Rig" type="Node" parent="."]
-script = ExtResource("4")
-
-[node name="Montage" type="Node3D" parent="."]
-script = ExtResource("5")
-
-[node name="Prep" type="Node" parent="."]
-script = ExtResource("6")
+[node name="Level" parent="." instance=ExtResource("2")]
 
 [node name="Audio" type="Node" parent="."]
-script = ExtResource("7")
+script = ExtResource("3")

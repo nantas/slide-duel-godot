@@ -73,6 +73,13 @@ func run(race: DuelRace, arena: DuelArena, entry: String) -> int:
 
 
 func _parse(args: PackedStringArray, entry: String) -> bool:
+	var options := DuelToolSupport.parse_replay_args(args, entry)
+	if options.is_empty():
+		return false
+	_input = options.input
+	_compare = options.compare
+	_out = options.out
+	return true
 	var index := 0
 	while index < args.size():
 		var arg := args[index]
@@ -107,6 +114,10 @@ func _path(path: String) -> String:
 
 
 func _collect() -> bool:
+	_files = DuelToolSupport.collect_replay_files(_input)
+	if _files.is_empty():
+		return false
+	return true
 	if not FileAccess.file_exists(_input):
 		return false
 	if _input.get_extension() == "bin":

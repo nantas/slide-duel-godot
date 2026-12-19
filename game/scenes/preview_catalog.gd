@@ -90,6 +90,20 @@ static func find_case(id: String) -> Dictionary:
 	return { }
 
 
+static func review_items(raw: String) -> PackedStringArray:
+	var result := PackedStringArray()
+	for value: String in raw.split(",", false):
+		var id := value.strip_edges()
+		if id in DuelItems.IDS + DuelItems.SAMPLE_IDS and id not in result:
+			result.append(id)
+	return result
+
+
+static func instantiate_case(entry: Dictionary) -> Node:
+	var scene := load(str(entry.get("scene_path", ""))) as PackedScene
+	return scene.instantiate() if scene != null else Node.new()
+
+
 static func parse_query_string(query: String) -> Dictionary:
 	var result := { }
 	for part: String in query.trim_prefix("?").get_slice("#", 0).split("&", false):
