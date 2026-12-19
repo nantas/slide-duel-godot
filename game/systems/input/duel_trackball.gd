@@ -5,7 +5,7 @@ signal spin_started(zone: String)
 signal rotated(delta_world_quat: Quaternion, angular_velocity: Vector3, zone: String)
 signal gesture_ended(canceled: bool)
 
-const UI := preload("res://shared/duel_visuals.gd")
+const UI := preload("res://systems/presentation/duel_visuals.gd")
 const RADIUS := 48.0
 const INNER := RADIUS * 0.62
 const SENSITIVITY := 0.022

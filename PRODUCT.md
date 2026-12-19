@@ -97,14 +97,14 @@ adaptive
 
 - **六种对手性格**：[DuelAi](game/systems/ai/duel_ai.gd) 实现 `CONSERVATIVE`（偏弱）、`AGGRESSIVE`（偏强）、`BALANCED`（均衡）、`TILT_AGGRESSIVE`（初始偏弱，落后加强强档）、`INERTIA`（预判玩家沿用上轮档位）与 `REVERSE`（预判玩家反转强弱）六种性格。AI 按剩余库存、公开比分、赛点与 7 件易波动物品动态调整权重，2:2 决胜局对弱 / 中 / 强档应用 1 / 1.3 / 1.6 权重倾斜。
 - **严格暗选与信息隔离**：[DuelMatch](game/systems/duel/duel_match.gd) 在桌面开放前仅凭 AI 剩余库存、公开比分与历史记录确定本轮选物，绝不读取玩家当前拿取、待确认物品、朝向或手势。AI 的实战姿态在双方就绪亮牌时由独立随机流选定。
-- **独立表演与情绪反馈**：[DuelPresentation](game/systems/ai/duel_presentation.gd) 使用独立随机流生成对手昵称、程序化五官头像与桌面试拿动作（25% 不试拿，其余随机试拿 1–2 件，每段 0.7 秒），试拿目标与真实暗选完全无关。对手头像支持 8 种公开情绪（`calm`、`thinking`、`sweating`、`smug`、`confused`、`shocked`、`victory`、`defeat`），漫画气泡仅基于公开阶段、试拿演出与有效胜率生成文案。
+- **独立表演与情绪反馈**：[DuelPresentation](game/systems/presentation/duel_presentation.gd) 使用独立随机流生成对手昵称、程序化五官头像与桌面试拿动作（25% 不试拿，其余随机试拿 1–2 件，每段 0.7 秒），试拿目标与真实暗选完全无关。对手头像支持 8 种公开情绪（`calm`、`thinking`、`sweating`、`smug`、`confused`、`shocked`、`victory`、`defeat`），漫画气泡仅基于公开阶段、试拿演出与有效胜率生成文案。
 
 ### 交互操作、镜头与音频呈现
 
 - **输入与防重**：[DuelPointerDedup](game/systems/input/duel_pointer_dedup.gd) 过滤模拟点击事件并隔离单指拖拽与辅助触控。桌面由 [DuelTabletopController](game/systems/input/duel_tabletop_controller.gd) 负责抓取与物理放置，[DuelDropZone](game/systems/input/duel_drop_zone.gd) 在纵向比例达 0.60 时点亮提示、达 0.80 时进入确认态。
 - **旋转盘与准备甩转**：[DuelTrackball](game/systems/input/duel_trackball.gd) 提供 96 px 触控盘，内圈拖动执行相机相对翻转，外圈圆周拖动执行绕世界竖轴偏航，桌面端也支持方向键与 `Q` / `E` 步进旋转。准备阶段由 [DuelPrepController](game/systems/input/duel_prep_controller.gd) 负责落位平移，倒计时归零前最后 9 个物理步内的旋转手势会按上限 7.0 rad/s 转化为初始自旋角速度。键盘 `M` 切换静音（`VS` 与 `MATCH_RESULT` 除外），`F1` 在正式对局中显隐开发导航栏。
 - **多机位镜头与像素化视口**：[DuelCameraRig](game/systems/presentation/duel_camera_rig.gd) 驱动四类镜头，包括由 [DuelMenuMontage](game/systems/presentation/duel_menu_montage.gd) 在独立物理空间预录的 15 秒 4 段菜单巡礼、0.95 秒桌面到发射区的弧线转场、具备 0.075 秒速度前视与领先侧倾并主动避让顶部 144 px HUD 的双轨跟拍，以及同格比较时的上下双 `SubViewport` 等比测距分屏。[DuelPixelViewport](game/systems/presentation/duel_pixel_viewport.gd) 以按设备像素比缩放的低分辨率离屏缓冲配合最近邻放大呈现复古玩具像素质感。
-- **程序化音效与材质音色**：[DuelSounds](game/shared/duel_sounds.gd) 与 [DuelAudioDirector](game/systems/audio/duel_audio_director.gd) 采用 22050 Hz 程序化合成全部 20 类交互提示音及 15 件物品的撞击与连续滑行材质音色，按接触速度变化实时调制并在停稳时淡出。背景音乐包含菜单与对阵循环（`champion_now`）、胜局（`victory_lap`）与败局（`game_over`）三首本地 MP3，缺失时自动回退合成提示音。静音为运行期内存状态，结算期间静音后解除静音不会补播过期结算乐。
+- **程序化音效与材质音色**：[DuelSounds](game/systems/audio/duel_sounds.gd) 与 [DuelAudioDirector](game/systems/audio/duel_audio_director.gd) 采用 22050 Hz 程序化合成全部 20 类交互提示音及 15 件物品的撞击与连续滑行材质音色，按接触速度变化实时调制并在停稳时淡出。背景音乐包含菜单与对阵循环（`champion_now`）、胜局（`victory_lap`）与败局（`game_over`）三首本地 MP3，缺失时自动回退合成提示音。静音为运行期内存状态，结算期间静音后解除静音不会补播过期结算乐。
 
 ## Design
 
@@ -112,12 +112,12 @@ adaptive
 
 | 设计体系要素 | DESIGN.md / design.json 定义 | Godot 实现位置与方式 |
 | --- | --- | --- |
-| 18 色语义色板 | 主行动黄、赛场钴蓝、玩家天蓝、对手橙、胜绿、爆冷红、撞板紫、同格琥珀、深靛底与浅象牙面等 18 色 | [DuelVisuals](game/shared/duel_visuals.gd) 定义逐一对应的 18 组颜色常量，严格分离玩家天蓝与撞板亮紫 |
+| 18 色语义色板 | 主行动黄、赛场钴蓝、玩家天蓝、对手橙、胜绿、爆冷红、撞板紫、同格琥珀、深靛底与浅象牙面等 18 色 | [DuelVisuals](game/systems/presentation/duel_visuals.gd) 定义逐一对应的 18 组颜色常量，严格分离玩家天蓝与撞板亮紫 |
 | 实体厚底与扁平信息 | 可点击按钮与决策卡带底部阴影厚边；信息栏、读数与事件胶囊保持扁平 | [DuelHudSkin](game/systems/presentation/duel_hud_skin.gd) 用 `depth()` / `button()` 绘制厚底按压层次，信息栏与徽章使用无厚底平面样式 |
-| 字体与数字对齐 | Display / Headline 使用 Fredoka，Title / Body / Label / Caption 使用 Rubik，启用等宽数字 `tnum` | [DuelVisuals](game/shared/duel_visuals.gd) 加载 `game/assets/fonts/` 下的 `fredoka` 与 `rubik` 字体并配置 `tnum` 与中文子集回退；[DuelStageHud](game/systems/presentation/duel_stage_hud.gd) 按字号分层选字 |
+| 字体与数字对齐 | Display / Headline 使用 Fredoka，Title / Body / Label / Caption 使用 Rubik，启用等宽数字 `tnum` | [DuelVisuals](game/systems/presentation/duel_visuals.gd) 加载 `game/assets/fonts/` 下的 `fredoka` 与 `rubik` 字体并配置 `tnum` 与中文子集回退；[DuelStageHud](game/systems/presentation/duel_stage_hud.gd) 按字号分层选字 |
 | 界面组件与十阶段排版 | 记分顶栏、主次按钮、决策弹窗、事件胶囊与纯白漫画气泡 | [DuelHudSkin](game/systems/presentation/duel_hud_skin.gd) 提供 `ScoreRibbon`、`ComicBubble` 与手绘表情图标；[DuelStageHud](game/systems/presentation/duel_stage_hud.gd) 与 [DuelHud](game/levels/duel/duel_hud.gd) 组织十个阶段布局 |
 | 头像与图标资产 | 8 态情绪表达、对手差异化外观与静音开关图标 | `adventurer_neutral.svg` 情绪图集配合程序化 `OpponentFace`（4 种肤色、15 种眉形、26 种眼形与眼镜组合）与 `duel_controls.svg` 控件图标 |
-| 3D 卡通着色与占位回退 | 明快玩具质感与受限模型资产隔离 | [DuelVisuals](game/shared/duel_visuals.gd) 提供 4 档色阶 `toon_material()`；受限资产清单 [duel_assets.json](game/assets/duel_assets.json) 校验 66 个文件，公开检出缺模时自动按碰撞体几何与渐变材质占位渲染 |
+| 3D 卡通着色与占位回退 | 明快玩具质感与受限模型资产隔离 | [DuelVisuals](game/systems/presentation/duel_visuals.gd) 提供 4 档色阶 `toon_material()`；受限资产清单 [duel_assets.json](game/assets/duel_assets.json) 校验 66 个文件，公开检出缺模时自动按碰撞体几何与渐变材质占位渲染 |
 
 ## Tooling & Verification Boundary
 

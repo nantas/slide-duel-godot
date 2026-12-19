@@ -15,6 +15,11 @@ func test_mixed_tier_map_allows_the_last_sample_for_each_personality() -> void:
 		assert_str(ai.choose(remaining, 1, 2, TIER.STRONG, rng)).is_empty()
 
 
+func test_unknown_item_weight_is_zero_with_default_tiers() -> void:
+	var ai := DuelAi.new(PERSONALITY.BALANCED)
+	assert_float(ai.weight("hotdog", 0, 0, TIER.NONE)).is_equal(0.0)
+
+
 func test_opening_preferences_and_tilt_when_behind() -> void:
 	var conservative := DuelAi.new(PERSONALITY.CONSERVATIVE)
 	var aggressive := DuelAi.new(PERSONALITY.AGGRESSIVE)

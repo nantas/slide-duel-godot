@@ -28,7 +28,7 @@ var _fixtures: Dictionary[String, PackedStringArray] = { }
 var _approved_samples: Dictionary[String, PackedStringArray] = { }
 var _decision := RandomNumberGenerator.new()
 var _placement := RandomNumberGenerator.new()
-var _presentation: DuelPresentation
+var _persona: DuelOpponentPersona
 var _opponent: DuelAi
 var _phase := Phase.MENU
 var _rematch := false
@@ -111,7 +111,7 @@ func _init(
 				_approved_samples[item] = _fixtures[item]
 	_decision.seed = match_seed
 	_placement.seed = hash([match_seed, "fixture"])
-	_presentation = DuelPresentation.new(presentation_seed)
+	_persona = DuelOpponentPersona.new(presentation_seed)
 
 
 ## 仅含双方可见的信息，嵌套容器也不与对局共享。
@@ -123,9 +123,9 @@ func snapshot() -> Dictionary:
 		"match_id": _match_id,
 		"round_number": _round_number,
 		"attempt": _attempt,
-		"nickname": "" if _phase == Phase.MENU else _presentation.nickname,
-		"ai_status": _presentation.status,
-		"ai_test_item": _presentation.test_item,
+		"nickname": "" if _phase == Phase.MENU else _persona.nickname,
+		"ai_status": _persona.status,
+		"ai_test_item": _persona.test_item,
 		"player_remaining": _player_remaining.duplicate(),
 		"ai_remaining": _ai_remaining.duplicate(),
 		"player_score": _player_score,
@@ -137,7 +137,10 @@ func snapshot() -> Dictionary:
 	}
 
 
-## 只供本方桌面和确认卡读取。
+func view() -> DuelTypes.MatchView:
+	return DuelTypes.MatchView.from_dict(snapshot())
+
+
 func player_selection() -> Dictionary:
 	return {
 		"held": _held,
@@ -210,7 +213,7 @@ func advance() -> bool:
 func advance_tabletop(seconds: float) -> bool:
 	if _phase not in [Phase.TABLETOP, Phase.CONFIRM] or not is_finite(seconds) or seconds < 0.0:
 		return false
-	_presentation.advance_time(seconds)
+	_persona.advance_tabletop(seconds)
 	_reveal_if_ready()
 	return true
 
@@ -329,32 +332,32 @@ func settle(
 
 
 func settle_telemetry(player: Dictionary, ai: Dictionary) -> bool:
-	if player.is_empty() or ai.is_empty():
+	var player_sample := DuelTypes.TelemetrySample.from_dict(player)
+	var ai_sample := DuelTypes.TelemetrySample.from_dict(ai)
+	if player_sample == null or ai_sample == null:
 		return false
-	if player.get("anomaly", false) or ai.get("anomaly", false):
+	return settle_telemetry_samples(player_sample, ai_sample)
+
+
+func settle_telemetry_samples(
+	player: DuelTypes.TelemetrySample,
+	ai: DuelTypes.TelemetrySample,
+) -> bool:
+	if player == null or ai == null or player.anomaly or ai.anomaly:
 		return false
-	if int(player.get("valid_part_count", 1)) <= 0 or int(ai.get("valid_part_count", 1)) <= 0:
-		return false
-	var player_s: Variant = player.get("s")
-	var ai_s: Variant = ai.get("s")
-	var player_anchor: Variant = player.get("anchor_world", Vector3.ZERO)
-	var ai_anchor: Variant = ai.get("anchor_world", Vector3.ZERO)
-	if (
-		(not player_s is float and not player_s is int) or (not ai_s is float and not ai_s is int)
-		or not player_anchor is Vector3 or not ai_anchor is Vector3
-	):
+	if player.valid_part_count <= 0 or ai.valid_part_count <= 0:
 		return false
 	return settle(
-		float(player_s),
-		float(ai_s),
-		bool(player.get("hit_wall", false)),
-		bool(ai.get("hit_wall", false)),
-		str(player.get("leading_part_id", "")),
-		str(ai.get("leading_part_id", "")),
-		player_anchor,
-		ai_anchor,
-		bool(player.get("anomaly", false)),
-		bool(ai.get("anomaly", false)),
+		player.s,
+		ai.s,
+		player.hit_wall,
+		ai.hit_wall,
+		player.leading_part_id,
+		ai.leading_part_id,
+		player.anchor_world,
+		ai.anchor_world,
+		player.anomaly,
+		ai.anomaly,
 	)
 
 
@@ -363,7 +366,7 @@ func _start(is_rematch: bool, samples: Dictionary = { }) -> void:
 	_clear_match()
 	_match_id += 1
 	_rematch = is_rematch
-	_presentation.new_opponent()
+	_persona.new_opponent()
 	# 演示局从单体目录抽签后按档位替换，避免已准入的样品在桌面重复出现。
 	if samples.is_empty():
 		_fixtures.merge(_approved_samples)
@@ -385,7 +388,7 @@ func _clear_match() -> void:
 	for id: String in DuelItems.SAMPLE_IDS:
 		_fixtures.erase(id)
 	_clear_round()
-	_presentation.reset_tabletop()
+	_persona.reset_tabletop()
 	_round_number = 1
 	_player_score = 0
 	_ai_score = 0
@@ -422,12 +425,12 @@ func _enter_tabletop() -> void:
 		_decision,
 		_tiers,
 	)
-	_presentation.begin_tabletop(_ai_remaining)
+	_persona.begin_tabletop(_ai_remaining)
 	_phase = Phase.TABLETOP
 
 
 func _reveal_if_ready() -> void:
-	if not _locked or _presentation.status != DuelPresentation.Status.READY:
+	if not _locked or _persona.status != DuelOpponentPersona.Status.READY:
 		return
 	var ids := _fixtures[_ai_pick]
 	_fixture_id = ids[_placement.randi_range(0, ids.size() - 1)]

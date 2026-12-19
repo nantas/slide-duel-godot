@@ -7,7 +7,7 @@ signal tutorial_advanced(manual: bool, step_index: int)
 signal mute_toggled(muted: bool)
 signal vs_cue(cue_name: String)
 
-const UI := preload("res://shared/duel_visuals.gd")
+const UI := preload("res://systems/presentation/duel_visuals.gd")
 const PHASE := DuelMatch.Phase
 const SIDE := DuelMatch.Side
 const ICONS := preload("res://assets/ui/duel_controls.svg")

@@ -8,7 +8,7 @@ enum Wave {
 	SAW,
 }
 
-const RATE := 22050
+const RATE := PcmSynth.RATE
 # 试听页在这七个固定按钮后拼接音乐按钮。
 const CUES := {
 	"reveal": "reveal",
@@ -157,7 +157,7 @@ static func cue(id: String) -> AudioStreamWAV:
 
 
 static func triangle(phase: float) -> float:
-	return 1.0 - 4.0 * absf(fmod(phase + 0.25, 1.0) - 0.5)
+	return PcmSynth.triangle(phase)
 
 
 static func _mix(notes: Array) -> AudioStreamWAV:
@@ -185,15 +185,7 @@ static func _mix(notes: Array) -> AudioStreamWAV:
 		var phase := 0.0
 		for i: int in count:
 			var value := 0.0
-			match wave:
-				Wave.TRIANGLE:
-					value = triangle(phase)
-				Wave.SINE:
-					value = sin(TAU * phase)
-				Wave.SQUARE:
-					value = 1.0 if phase < 0.5 else -1.0
-				Wave.SAW:
-					value = 2.0 * (phase - floorf(phase + 0.5))
+			value = PcmSynth.wave_sample(wave, phase)
 			phase = fmod(phase + hz / RATE, 1.0)
 			if i < decay * RATE:
 				hz *= pitch
@@ -208,15 +200,7 @@ static func _mix(notes: Array) -> AudioStreamWAV:
 
 
 static func _wave(samples: PackedFloat32Array) -> AudioStreamWAV:
-	var pcm := PackedByteArray()
-	pcm.resize(samples.size() * 2)
-	for i: int in samples.size():
-		pcm.encode_s16(i * 2, roundi(clampf(samples[i], -1.0, 1.0) * 32767.0))
-	var wave := AudioStreamWAV.new()
-	wave.format = AudioStreamWAV.FORMAT_16_BITS
-	wave.mix_rate = RATE
-	wave.data = pcm
-	return wave
+	return PcmSynth.pcm_wave(samples, RATE)
 
 
 # 二阶数字滤波器。切换中心频率时保留延迟线，避免按帧重启噪声。

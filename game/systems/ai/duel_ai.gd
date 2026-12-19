@@ -57,6 +57,8 @@ func weight(
 	last_tier: DuelPool.Tier,
 	tiers: Dictionary[String, DuelPool.Tier] = DuelPool.TIERS,
 ) -> float:
+	if not tiers.has(item):
+		return 0.0
 	var tier := tiers[item]
 	if player_score == 2 and ai_score == 2:
 		return { TIER.WEAK: 1.0, TIER.MEDIUM: 1.3, TIER.STRONG: 1.6 }[tier]

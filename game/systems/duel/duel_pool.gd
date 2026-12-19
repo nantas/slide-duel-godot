@@ -25,7 +25,6 @@ const TIERS: Dictionary[String, Tier] = {
 }
 
 
-## 多体只从已校验的正式投放快照取资格，演示局的临时档位另行传入。
 static func match_tiers(
 	fixtures: Dictionary[String, PackedStringArray]
 ) -> Dictionary[String, Tier]:
@@ -36,12 +35,25 @@ static func match_tiers(
 	return tiers
 
 
+static func validate_tiers(tiers: Dictionary[String, Tier]) -> bool:
+	for tier: Tier in [Tier.WEAK, Tier.MEDIUM, Tier.STRONG]:
+		var count := 0
+		for item: String in tiers:
+			if tiers[item] == tier:
+				count += 1
+		if count < 2:
+			return false
+	return true
+
+
 static func build(
 	is_rematch: bool,
 	rng: RandomNumberGenerator,
 	previous_pool: PackedStringArray = PackedStringArray(),
 	tiers: Dictionary[String, Tier] = TIERS,
 ) -> PackedStringArray:
+	if not validate_tiers(tiers):
+		return PackedStringArray()
 	var items := PackedStringArray()
 	for tier: Tier in [Tier.WEAK, Tier.MEDIUM, Tier.STRONG]:
 		var candidates := PackedStringArray()
@@ -63,13 +75,13 @@ static func build(
 			for item: String in tiers:
 				if item not in items:
 					excluded.append(item)
-			var replacement := excluded[rng.randi_range(0, excluded.size() - 1)]
-			var start := 2 * (int(tiers[replacement]) - 1)
-			items[start + rng.randi_range(0, 1)] = replacement
+			if not excluded.is_empty():
+				var replacement := excluded[rng.randi_range(0, excluded.size() - 1)]
+				var start := 2 * (int(tiers[replacement]) - 1)
+				items[start + rng.randi_range(0, 1)] = replacement
 	return items
 
 
-## 混合对局只接受单独登记的样品。每件都要给出档位和本场 AI 可抽的具名姿态。
 static func sample_error(samples: Dictionary) -> String:
 	var counts := [0, 0, 0, 0]
 	for id: Variant in samples:
@@ -95,7 +107,6 @@ static func sample_error(samples: Dictionary) -> String:
 	return ""
 
 
-## 资格由物品目录判定。这里只验证快照完整、归属正确且没有重复抽签项。
 static func accepts_fixtures(fixtures: Dictionary[String, PackedStringArray]) -> bool:
 	if fixtures.size() != DuelItems.PLAYABLE_IDS.size():
 		var approved := DuelItems.approved_samples()

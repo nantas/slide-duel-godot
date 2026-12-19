@@ -1,6 +1,6 @@
 extends Control
 
-const PALETTE := preload("res://shared/duel_visuals.gd")
+const PALETTE := preload("res://systems/presentation/duel_visuals.gd")
 const VIEW := Vector3(0.44, -0.54, 0)
 const VISIBLE_UNITS := 16
 

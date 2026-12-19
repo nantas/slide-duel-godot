@@ -42,11 +42,7 @@ static var _toon_shader: Shader
 
 
 static func pulse_scale(age: float, reduced_motion: bool = false) -> float:
-	if reduced_motion or age < 0.0 or age >= PULSE_UP + PULSE_DOWN:
-		return 1.0
-	if age <= PULSE_UP:
-		return lerpf(1.0, PULSE_PEAK, age / PULSE_UP)
-	return lerpf(PULSE_PEAK, 1.0, (age - PULSE_UP) / PULSE_DOWN)
+	return VisualPrimitives.pulse_scale(age, reduced_motion)
 
 
 ## insets 依次为左、上、右、下，单位为 HUD 逻辑像素。
@@ -86,64 +82,21 @@ static func layout(size: Vector2, insets: Vector4 = Vector4.ZERO) -> Dictionary:
 
 
 ## 分面直接按世界光照量化，避免受环境光和多光源叠加影响。保留模型的局部三平面纹理。
+static func clear_shader_cache() -> void:
+	VisualPrimitives.clear_shader_cache()
+	_toon_shader = null
+
+
 static func toon_material(
 	color: Color,
 	texture: Texture2D = null,
 	tile: float = 1.0,
 ) -> ShaderMaterial:
-	if _toon_shader == null:
-		_toon_shader = Shader.new()
-		_toon_shader.code = """
-shader_type spatial;
-render_mode unshaded;
-uniform vec4 tint : source_color;
-uniform sampler2D pattern : source_color, filter_nearest, repeat_enable, hint_default_white;
-uniform float tile_size;
-uniform vec4 bands;
-varying vec3 point;
-varying vec3 weights;
-void vertex() {
-	point = VERTEX / tile_size;
-	weights = abs(NORMAL);
-}
-void fragment() {
-	vec3 face = normalize(cross(dFdy(VERTEX), dFdx(VERTEX)));
-	if (dot(face, NORMAL) < 0.0) { face = -face; }
-	vec3 normal = mat3(INV_VIEW_MATRIX) * face;
-	float light = clamp(dot(normal, normalize(vec3(-0.4, 0.8, 0.45))) * 0.5 + 0.5, 0.0, 1.0);
-	float band = bands[min(3, int(light * 4.0))] / 255.0;
-	vec2 uv = weights.x > weights.z ? point.zy : point.xy;
-	if (weights.y > max(weights.x, weights.z)) { uv = point.xz; }
-	ALBEDO = tint.rgb * texture(pattern, uv).rgb * band;
-}
-"""
-	var material := ShaderMaterial.new()
-	material.shader = _toon_shader
-	material.set_shader_parameter("tint", color)
-	material.set_shader_parameter(
-		"bands",
-		Vector4(TOON_LUT[0], TOON_LUT[1], TOON_LUT[2], TOON_LUT[3]),
-	)
-	material.set_shader_parameter("pattern", texture)
-	material.set_shader_parameter("tile_size", maxf(0.001, tile))
-	return material
+	return VisualPrimitives.toon_material(color, texture, tile)
 
 
 static func shade_model(root: Node3D) -> void:
-	for mesh: MeshInstance3D in DuelItemModel.meshes(root):
-		for i: int in mesh.mesh.get_surface_count():
-			var source := mesh.get_active_material(i) as StandardMaterial3D
-			if source == null or source.albedo_color.a < 1.0:
-				continue
-			var toon := toon_material(
-				source.albedo_color,
-				source.albedo_texture,
-				1.0 / source.uv1_scale.x,
-			)
-			if mesh.material_override != null:
-				mesh.material_override = toon
-			else:
-				mesh.set_surface_override_material(i, toon)
+	VisualPrimitives.shade_meshes(DuelItemModel.meshes(root), TOON_LUT)
 
 
 static func music_path(track: String) -> String:
@@ -151,38 +104,16 @@ static func music_path(track: String) -> String:
 
 
 static func font(family: String, weight: int) -> FontVariation:
-	var faces: Array[Font] = []
-	for suffix: String in ["", "_ext"]:
-		var path := DuelItems.ROOT + "fonts/" + family + "_latin" + suffix + ".woff2"
-		if not FileAccess.file_exists(path):
-			return null
-		var face := FontFile.new()
-		face.data = FileAccess.get_file_as_bytes(path)
-		face.allow_system_fallback = false
-		if not face.get_font_name().to_lower().begins_with(family):
-			return null
-		if suffix.is_empty() and not (face.has_char(65) and face.has_char(48)):
-			return null
-		if face.get_supported_chars().is_empty():
-			return null
-		faces.append(face)
-	var chinese := ui_font(weight)
-	var result := FontVariation.new()
-	result.base_font = faces[0]
-	result.variation_opentype = { "weight": weight }
-	result.opentype_features = { "tnum": 1 }
-	result.fallbacks = [faces[1], chinese]
-	return result
+	return VisualPrimitives.woff2_font_variation(
+		DuelItems.ROOT + "fonts",
+		family,
+		weight,
+		ui_font(weight),
+	)
 
 
 static func ui_font(weight: int = 500) -> Font:
-	const PATH := "res://assets/fonts/noto_sans_sc_subset.ttf"
-	if ResourceLoader.exists(PATH):
-		return load(PATH) as Font
-	var chinese := SystemFont.new()
-	chinese.font_names = PackedStringArray(["PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei"])
-	chinese.font_weight = weight
-	return chinese
+	return VisualPrimitives.cjk_ui_font("res://assets/fonts/noto_sans_sc_subset.ttf", weight)
 
 
 static func avatar(player: bool, emotion: String, diameter: int, avatar_id: int = -1) -> Control:
@@ -190,7 +121,8 @@ static func avatar(player: bool, emotion: String, diameter: int, avatar_id: int 
 	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	portrait.size = Vector2.ONE * diameter
 	portrait.pivot_offset = portrait.size * 0.5
-	for index: int in [0 if player else 1, 2 + EMOTIONS.find(emotion)]:
+	var emotion_index := maxi(0, EMOTIONS.find(emotion))
+	for index: int in [0 if player else 1, 2 + emotion_index]:
 		if index == 1 and avatar_id >= 0:
 			var face := OpponentFace.new()
 			face.identity = avatar_id
@@ -225,7 +157,7 @@ class OpponentFace extends Control:
 		draw_circle(Vector2(50, 50), 43.5, SKIN[identity % 4], true, -1, true)
 		var brow := floori(identity / 4.0) % 15
 		var eyes := floori(identity / 60.0) % 26
-		var glasses := floori(identity / float(DuelPresentation.FACE_COUNT))
+		var glasses := floori(identity / float(DuelOpponentPersona.FACE_COUNT))
 		for side: float in [-1.0, 1.0]:
 			var center := Vector2(50 + side * (15 + eyes % 4), 43)
 			var radius := 8.0 + floorf(eyes / 4.0) * 0.85

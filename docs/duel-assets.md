@@ -1,6 +1,6 @@
 # 对决物品与竖屏展示
 
-[物品目录](../game/entities/items/duel_items.gd)提供十三件物品的米制规格、碰撞描述和投放姿态。[模型加载器](../game/entities/items/duel_item_model.gd)按同一 ID 实例化受检 GLB。[DuelVisuals](../game/shared/duel_visuals.gd)提供标题、字体、头像和语义色。[展示场景](../game/playtests/items_playtest.tscn)用真实模型和声音展示十个 HUD 画面，独立于游戏入口。
+[物品目录](../game/entities/items/duel_items.gd)提供十三件物品的米制规格、碰撞描述和投放姿态。[模型加载器](../game/entities/items/duel_item_model.gd)按同一 ID 实例化受检 GLB。[DuelVisuals](../game/systems/presentation/duel_visuals.gd)提供标题、字体、头像和语义色。[展示场景](../game/playtests/items_playtest.tscn)用真实模型和声音展示十个 HUD 画面，独立于游戏入口。
 
 ## 恢复与复验
 
@@ -30,7 +30,7 @@ just preview
 | 四张贴图和两张艺术字 | `public/textures/` 下的 `sponge-pores.png`、`mic-grille.png`、`plunger-wood.png`、`poop-plush.png`，以及 `src/assets/ui/` 的 `title-zh.webp` 和 `goal-title-zh.webp` | 原型未附公开分发许可，仅本地使用 |
 | 字体 | `public/fonts/` 的 Fredoka 和 Rubik，各有 Latin 与 Latin Extended 两份 WOFF2。Copyright 2016 The Fredoka Project Authors 和 Copyright 2015 The Rubik Project Authors | SIL OFL 1.1，原文随 `fonts/ofl.txt` 恢复。四份 WOFF2 和许可保留在本地 |
 | 头像表情 | [Lisa Wischofsky 的 Adventurer Neutral](https://www.figma.com/community/file/1184595184137881796)，取自公开的 [DiceBear Styles 11.2.0](https://www.npmjs.com/package/@dicebear/styles/v/11.2.0)。选取两组眉眼和八种口型，缩放、分层、加色环和汗滴或星芒 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，[改编图集](../game/assets/ui/adventurer_neutral.svg)保留署名。无需运行 DiceBear |
-| 控件和音色 | [图标](../game/assets/ui/duel_controls.svg)由路径绘制。[试听器](../game/shared/duel_sounds.gd)在 Godot 合成十五件物品的撞击和滑行音色，试听页另提供七个流程提示音 | 随工程提供。Kenney 的 CC0 素材仅作风格参考 |
+| 控件和音色 | [图标](../game/assets/ui/duel_controls.svg)由路径绘制。[试听器](../game/systems/audio/duel_sounds.gd)在 Godot 合成十五件物品的撞击和滑行音色，试听页另提供七个流程提示音 | 随工程提供。Kenney 的 CC0 素材仅作风格参考 |
 | 三段音乐 | `public/audio/` 的 `champion-now.mp3`、`victory-lap.mp3` 和 `game-over.mp3` | 缺曲目作者和分发许可记录。仅供有权使用者本地试听 |
 
 模型、音频、贴图、字体和艺术字的 `.import` 设置随工程提交。WOFF2 使用 Godot 的 Keep File，在主线程通过 `FontFile.data` 读取并检查字形。这样能避开 Godot 并行导入字体时观察到的崩溃。界面中文使用随工程提供的 Noto Sans SC 子集，缺文件时才回退到苹方、思源黑体或微软雅黑。受限原件、派生物及包含它们的截图或录音留在本地，公开记录可引用命令、退出码和检查摘要。
