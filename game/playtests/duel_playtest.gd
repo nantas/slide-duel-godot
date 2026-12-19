@@ -17,6 +17,7 @@ var _items: Dictionary[String, String] = { }
 var _sounds: Array[String] = []
 var _decision := RandomNumberGenerator.new()
 var _opponent: DuelAi
+var _tiers: Dictionary[String, DuelPool.Tier]
 var _mixed_item := ""
 
 
@@ -119,6 +120,7 @@ func _check_matches() -> void:
 	print("取证目录 ", _target)
 	_game.audio.sound_played.connect(_sounds.append.unbind(1))
 	_decision.seed = _game.match_seed
+	_tiers = DuelPool.match_tiers(DuelItems.match_fixture_ids())
 	var success := await _play_matches()
 	if not success:
 		push_error("整场取证失败 %s，音频 %s" % [_game.snapshot(), _sounds])
@@ -137,7 +139,7 @@ func _play_matches() -> bool:
 		if not rematch:
 			var kind := _decision.randi_range(0, DuelAi.Personality.size() - 1)
 			_opponent = DuelAi.new(kind as DuelAi.Personality)
-		var pool := DuelPool.build(rematch, _decision, previous)
+		var pool := DuelPool.build(rematch, _decision, previous, _tiers)
 		_sounds.clear()
 		if not await _click("rematch" if rematch else "start"):
 			return false
@@ -178,7 +180,7 @@ func _play_matches() -> bool:
 		_sounds.clear()
 		if not await _click("menu") or not _menu_clean():
 			return false
-		if not cover or _items.size() == DuelItems.PLAYABLE_IDS.size():
+		if not cover or _items.size() == _tiers.size():
 			return _save_manifest(matches)
 	push_error("补充对局未能覆盖全部物品，已覆盖 %s" % [_items.keys()])
 	return false
@@ -208,7 +210,7 @@ func _opening_clean(view: Dictionary, pool: PackedStringArray, match_id: int) ->
 	for id: String in pool:
 		if pool.count(id) != 1:
 			return false
-		counts[DuelPool.TIERS[id]] += 1
+		counts[_tiers[id]] += 1
 	return (
 		view.phase == PHASE.VS and view.match_id == match_id and view.is_rematch == (match_id == 2)
 		and counts == [0, 2, 2, 2] and view.initial_pool == pool and view.player_remaining == pool
@@ -273,13 +275,14 @@ func _attempt() -> bool:
 	# AI 在桌面可操作前已抽签。独立种子流只读取当前比分和上一轮公开档位。
 	var tier := DuelPool.Tier.NONE
 	if _opponent.predicts() and not before.history.is_empty():
-		tier = DuelPool.TIERS[before.history[-1].player.item]
+		tier = _tiers[before.history[-1].player.item]
 	var expected := _opponent.choose(
 		before.ai_remaining,
 		before.player_score,
 		before.ai_score,
 		tier,
 		_decision,
+		_tiers,
 	)
 	_sounds.clear()
 	var collider := _game.table.body_for(choice).get_child(0) as CollisionShape3D
@@ -334,8 +337,7 @@ func _attempt() -> bool:
 	var after := _game.snapshot()
 	if (
 		_game.session_records.size() != _attempts.size() + 1 or not heard
-		or _sounds.count("go") != 1 or _sounds.count("release") != 1
-		or "upsetComeback" in _sounds or _game.hud.find_child("Upset", true, false) != null
+		or _sounds.count("go") != 1 or _sounds.count("release") != 1 or "upsetComeback" in _sounds
 	):
 		return false
 	var record := _game.session_records[-1]
@@ -348,15 +350,21 @@ func _attempt() -> bool:
 		return false
 	if not _save_attempt(record, after.round_result, rebound):
 		return false
+	var result: Dictionary = after.round_result
+	var rates := _game.hud.matchup_rates(result.player.item, result.ai.item)
+	var percent := rates.x if result.winner == DuelMatch.Side.PLAYER else rates.y
+	var upset: bool = not result.exact_tie and percent >= 0 and percent <= 30
+	if after.phase != PHASE.MATCH_RESULT:
+		if (_game.hud.find_child("Upset", true, false) != null) != upset:
+			return false
+	# 撞板提示先于爆冷提示，后者最晚在结算后 0.58 秒发出。
+	await get_tree().create_timer(0.6).timeout
+	if _sounds.count("upsetComeback") != int(upset):
+		return false
 	var finished: bool = after.match_winner != DuelMatch.Side.NONE
 	if after.phase == PHASE.SAME_CELL:
-		var scale_x := (
-			_game.get_window().get_screen_transform().get_scale().x
-			if _game.get_viewport() == _game.get_window()
-			else 1.0
-		)
 		var display := Vector2i(_game.pixels.size.ceil())
-		var expected_low: Vector2i = DuelPixelViewport.resolution(display, scale_x).low
+		var expected_low: Vector2i = DuelPixelViewport.resolution(display, 1.0).low
 		var expected_split := Vector2i(expected_low.x, expected_low.y >> 1)
 		if (
 			not _game.pixels.split or _sounds.count("sameCell") != 1
@@ -364,7 +372,7 @@ func _attempt() -> bool:
 			or _game.pixels.views[1].size != expected_split
 		):
 			return false
-	elif after.phase == PHASE.ROUND_RESULT and not await _click("advance"):
+	elif after.phase == PHASE.ROUND_RESULT and _game.hud.find_child("Advance", true, false) != null:
 		return false
 	if not await _wait_for(PHASE.MATCH_RESULT if finished else PHASE.TABLETOP, 220):
 		return false
@@ -390,13 +398,19 @@ func _match_music(winner: int) -> bool:
 
 
 func _safe_placement() -> bool:
-	var world := _game.race.get_world_3d().direct_space_state
-	var bodies := _game.race.find_children("*", "DuelBody", false, false)
+	var bodies: Array[DuelBody] = []
+	for lane: int in 2:
+		var parts := _game.race.lane_bodies(lane)
+		if parts.is_empty() or parts.size() != DuelAssembly.spec_for(parts[0].item).parts.size():
+			return false
+		bodies.append_array(parts)
 	for body: DuelBody in bodies:
+		var space := PhysicsServer3D.body_get_space(body.get_rid())
+		var world := PhysicsServer3D.space_get_direct_state(space)
 		if not body.freeze or not body.transform.is_finite():
 			return false
 		var shapes := body.find_children("*", "CollisionShape3D", false, false)
-		if shapes.size() != body.item.colliders.size():
+		if shapes.size() != body.assembly.part.colliders.size():
 			return false
 		for shape: CollisionShape3D in shapes:
 			var query := PhysicsShapeQueryParameters3D.new()
@@ -406,7 +420,7 @@ func _safe_placement() -> bool:
 			if not world.intersect_shape(query, 1).is_empty():
 				push_error("投放重叠 " + body.item.id)
 				return false
-	return bodies.size() == 2
+	return true
 
 
 func _settled_once(before: Dictionary, after: Dictionary, record: Dictionary) -> bool:
@@ -602,8 +616,6 @@ func _play_round() -> bool:
 		return false
 	file.store_var(record)
 	file.close()
-	if _game.snapshot().phase == PHASE.ROUND_RESULT and not await _click("advance"):
-		return false
 	if not await _wait_for(PHASE.TABLETOP, 220):
 		return false
 	return await _snapshot("06_next")

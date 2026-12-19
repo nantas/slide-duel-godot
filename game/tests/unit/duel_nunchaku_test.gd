@@ -15,7 +15,7 @@ func test_sample_poses_and_formal_catalog_are_disjoint() -> void:
 	]:
 		assert_bool(ITEM in ids).is_false()
 	assert_bool(DuelPool.TIERS.has(ITEM)).is_false()
-	assert_bool(DuelSounds.TIMBRES.has(ITEM)).is_false()
+	assert_bool(DuelSounds.TIMBRES.has(ITEM)).is_true()
 	assert_object(DuelItems.gameplay_fixture(ITEM, "nunchaku_flat")).is_null()
 	assert_object(DuelItems.sample_fixture(ITEM, "hotdog_cradled")).is_null()
 	assert_object(DuelItems.sample_fixture("hotdog", "nunchaku_flat")).is_null()

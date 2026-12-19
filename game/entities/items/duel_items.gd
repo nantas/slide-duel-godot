@@ -18,6 +18,8 @@ const IDS: Array[String] = [
 	"poop_plush",
 ]
 const SAMPLE_IDS: Array[String] = ["hotdog", "nunchaku"]
+const SAMPLE_SIGNOFFS := "res://entities/items/sample_signoffs.json"
+const HOTDOG_POSES := ["hotdog_cradled", "hotdog_inverted"]
 const NUNCHAKU_POSES := ["nunchaku_flat", "nunchaku_upright", "nunchaku_tilted", "nunchaku_rotated"]
 const STICK_ORIGINS := [Vector3(-0.078, -0.016, 0), Vector3(0.078, -0.016, 0)]
 const STICK_ANCHOR := Vector3(0, 0.150, 0)
@@ -87,7 +89,7 @@ static func sample_fixture(id: String, fixture_id: String) -> Fixture:
 	var index := -1
 	match id:
 		"hotdog":
-			index = ["hotdog_cradled", "hotdog_inverted"].find(fixture_id)
+			index = HOTDOG_POSES.find(fixture_id)
 		"nunchaku":
 			index = NUNCHAKU_POSES.find(fixture_id)
 	if index < 0:
@@ -126,8 +128,60 @@ static func validated_fixture_ids() -> Dictionary[String, PackedStringArray]:
 	return _fixture_ids(PLAYABLE_IDS)
 
 
+## 既有单体校准目录独立保留。多体沿用人工签核时实测的具名姿态。
+static func match_fixture_ids() -> Dictionary[String, PackedStringArray]:
+	var fixtures := validated_fixture_ids()
+	fixtures.merge(approved_samples())
+	return fixtures
+
+
+static func approved_samples() -> Dictionary[String, PackedStringArray]:
+	var records := DuelPhysicsCatalog.load_snapshot_from_file(SAMPLE_SIGNOFFS)
+	var approved: Dictionary[String, PackedStringArray] = { }
+	for id: String in SAMPLE_IDS:
+		var record: Variant = records.get(id)
+		if not record is Dictionary or record.get("decision") != "confirmed":
+			continue
+		if (
+			record.get("env_fingerprint") != DuelPhysicsCatalog.env_fingerprint()
+			or record.get("item_fingerprint") != DuelPhysicsCatalog.item_fingerprint(id)
+		):
+			continue
+		var poses := PackedStringArray(HOTDOG_POSES if id == "hotdog" else NUNCHAKU_POSES)
+		var metrics: Variant = record.get("metrics")
+		if metrics is Dictionary and _samples_settled(metrics, poses):
+			approved[id] = poses
+	return approved
+
+
 static func simulation_fixture_ids() -> Dictionary[String, PackedStringArray]:
 	return _fixture_ids(SIMULATION_IDS)
+
+
+static func _samples_settled(metrics: Dictionary, poses: PackedStringArray) -> bool:
+	var runs: Variant = metrics.get("samples")
+	var summary: Variant = metrics.get("summary")
+	if not runs is Array or runs.size() != poses.size() or not summary is Dictionary:
+		return false
+	if (
+		summary.get("count") != poses.size() or summary.get("valid_count") != poses.size()
+		or summary.get("settle_rate") != 1.0 or summary.get("anomalies") != []
+	):
+		return false
+	for index: int in poses.size():
+		var run: Variant = runs[index]
+		if (
+			not run is Dictionary or run.get("fixture_id") != poses[index]
+			or run.get("settled") != true or run.get("anomalies") != []
+		):
+			return false
+		var distance: Variant = run.get("distance")
+		if (
+			not (distance is float or distance is int) or not is_finite(distance)
+			or distance < 0 or distance > DuelMatch.FINISH
+		):
+			return false
+	return true
 
 
 static func _apply_catalog(item: Item) -> void:

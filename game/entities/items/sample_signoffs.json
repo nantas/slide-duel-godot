@@ -1,0 +1,43 @@
+{
+  "hotdog": {
+    "decision": "confirmed",
+    "env_fingerprint": "325a2b38bf4bfe75ec8438f33db524d41f0ef1da3e5403e13af51b70934dbeda",
+    "item_fingerprint": "8762623a8abcb2b7c1bdc8631e6718f241dc84bb2924b1e52218d4cca3c758d7",
+    "metrics": {
+      "summary": {
+        "anomalies": [],
+        "count": 2,
+        "curve_speed_ratio": 0.0,
+        "max": 9.33985328674316,
+        "median": 8.84228849411011,
+        "min": 8.34472370147705,
+        "p10": 8.44423666000366,
+        "p90": 9.24034032821655,
+        "pose_spread": 0.79610366821289,
+        "settle_rate": 1.0,
+        "valid_count": 2,
+        "wall_hit_rate": 0.0
+      },
+      "samples": [
+        {
+          "anomalies": [],
+          "curve_speed_ratio": 0.0,
+          "distance": 9.33985328674316,
+          "fixture_id": "hotdog_cradled",
+          "hit_wall": false,
+          "settled": true,
+          "steps": 170
+        },
+        {
+          "anomalies": [],
+          "curve_speed_ratio": 0.0,
+          "distance": 8.34472370147705,
+          "fixture_id": "hotdog_inverted",
+          "hit_wall": false,
+          "settled": true,
+          "steps": 131
+        }
+      ]
+    }
+  }
+}

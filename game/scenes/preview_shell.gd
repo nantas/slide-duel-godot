@@ -33,9 +33,18 @@ func _ready() -> void:
 	open_query(query)
 
 
+# 调试入口不遮挡正式对局的比分和触控。浏览器也可直接打开 ?case=hub。
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.keycode == KEY_F1 and event.pressed and not event.echo:
+		get_viewport().set_input_as_handled()
+		if active_case_id == "duel_main":
+			_bar.visible = not _bar.visible
+			_menu.visible = _bar.visible
+
+
 func open_query(query: String) -> void:
 	var params := PreviewCatalog.parse_query_string(query)
-	var id := str(params.get("case", ""))
+	var id := str(params.get("case", "duel_main"))
 	params.erase("case")
 	launch(id, params)
 
@@ -50,7 +59,7 @@ func launch(id: String, params: Dictionary = { }) -> void:
 	active_case_id = entry.get("id", "")
 	_params = params.duplicate()
 	_hub.visible = entry.is_empty()
-	_bar.visible = not _hub.visible
+	_bar.visible = not _hub.visible and id != "duel_main"
 	_menu.hide()
 	$Backdrop.visible = _hub.visible
 	var window := get_window()
@@ -87,7 +96,10 @@ func launch(id: String, params: Dictionary = { }) -> void:
 		active_case.call("configure", config)
 		add_child(active_case)
 	if OS.has_feature("web"):
-		var query := PreviewCatalog.build_query_string(active_case_id, _params)
+		var query := PreviewCatalog.build_query_string(
+			"hub" if _hub.visible else active_case_id,
+			_params,
+		)
 		JavaScriptBridge.eval(
 			"history.replaceState(null, '', location.pathname + %s + location.hash)"
 			% JSON.stringify(query)

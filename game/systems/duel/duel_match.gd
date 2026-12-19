@@ -25,6 +25,7 @@ const WINS := 3
 var start_error := ""
 var _tiers: Dictionary[String, DuelPool.Tier] = DuelPool.TIERS.duplicate()
 var _fixtures: Dictionary[String, PackedStringArray] = { }
+var _approved_samples: Dictionary[String, PackedStringArray] = { }
 var _decision := RandomNumberGenerator.new()
 var _placement := RandomNumberGenerator.new()
 var _presentation: DuelPresentation
@@ -120,6 +121,8 @@ func _init(
 	if DuelPool.accepts_fixtures(validated_fixture_ids):
 		for item: String in validated_fixture_ids:
 			_fixtures[item] = validated_fixture_ids[item].duplicate()
+			if item in DuelItems.SAMPLE_IDS:
+				_approved_samples[item] = _fixtures[item]
 	_decision.seed = match_seed
 	_placement.seed = hash([match_seed, "fixture"])
 	_presentation = DuelPresentation.new(presentation_seed)
@@ -272,6 +275,15 @@ func confirm() -> bool:
 	return true
 
 
+## 异常投放不消耗物品、不重抽 AI，也不允许已亮牌的一方重新选物。
+func retry_placement() -> bool:
+	if _phase != Phase.RACING:
+		return false
+	_attempt += 1
+	_phase = Phase.PREPARE
+	return true
+
+
 func release() -> bool:
 	if _phase != Phase.PREPARE:
 		return false
@@ -366,16 +378,18 @@ func _start(is_rematch: bool, samples: Dictionary = { }) -> void:
 	_match_id += 1
 	_rematch = is_rematch
 	_presentation.new_opponent()
-	_initial_pool = DuelPool.build(_rematch, _decision, previous_pool)
-	# 保持六个桌面位置，样品替换同档抽到的正式物品。
+	# 演示局从单体目录抽签后按档位替换，避免已准入的样品在桌面重复出现。
+	if samples.is_empty():
+		_fixtures.merge(_approved_samples)
+	_tiers = DuelPool.match_tiers(_fixtures)
+	_initial_pool = DuelPool.build(_rematch, _decision, previous_pool, _tiers)
+	var used_slots := [0, 0, 0, 0]
 	for id: String in samples:
 		var tier: DuelPool.Tier = samples[id].tier
 		_tiers[id] = tier
 		_fixtures[id] = PackedStringArray(samples[id].poses).duplicate()
-		for slot: int in _initial_pool.size():
-			if DuelPool.TIERS.get(_initial_pool[slot]) == tier:
-				_initial_pool[slot] = id
-				break
+		_initial_pool[2 * (int(tier) - 1) + used_slots[tier]] = id
+		used_slots[tier] += 1
 	_player_remaining = _initial_pool.duplicate()
 	_ai_remaining = _player_remaining.duplicate()
 	_phase = Phase.VS
@@ -383,7 +397,6 @@ func _start(is_rematch: bool, samples: Dictionary = { }) -> void:
 
 func _clear_match() -> void:
 	for id: String in DuelItems.SAMPLE_IDS:
-		_tiers.erase(id)
 		_fixtures.erase(id)
 	_clear_round()
 	_presentation.reset_tabletop()

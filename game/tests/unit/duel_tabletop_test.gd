@@ -109,7 +109,7 @@ func test_six_slots_dynamic_jolt_gravity_and_legal_drop_preserve_both_velocities
 	assert_int(_resets.size()).is_equal(6)
 
 
-func test_drag_confirm_glides_from_world_pose_and_cancel_releases_for_a_second_pick() -> void:
+func test_drag_confirm_freezes_world_pose_until_cancel_and_allows_immediate_second_pick() -> void:
 	await _setup()
 	var body := _table.body_for("stapler")
 	_pick(body)
@@ -127,15 +127,14 @@ func test_drag_confirm_glides_from_world_pose_and_cancel_releases_for_a_second_p
 	assert_str(_table.pending).is_equal("stapler")
 	assert_str(_table.selected).is_empty()
 	assert_vector(body.position).is_equal(released)
-	var height := DuelPrepController.half_extents(body.item, Basis(rotation), DuelItemModel.bounds(
-		body.get_child(-1)
-	)).y
-	var destination := Vector3(0, 0.78 + height + 0.05, -0.26)
+	assert_bool(body.global_basis.is_equal_approx(Basis(rotation))).is_true()
+	assert_vector(body.linear_velocity).is_equal(Vector3.ZERO)
+	assert_vector(body.angular_velocity).is_equal(Vector3.ZERO)
 	await _frames(3)
-	var progress := smoothstep(0.0, 0.22, 3.0 * DT)
-	assert_bool(body.position.is_equal_approx(released.lerp(destination, progress))).is_true()
+	assert_vector(body.position).is_equal(released)
+	assert_bool(body.global_basis.is_equal_approx(Basis(rotation))).is_true()
 	await _frames(11)
-	assert_bool(body.position.is_equal_approx(destination)).is_true()
+	assert_vector(body.position).is_equal(released)
 	assert_bool(body.global_basis.is_equal_approx(Basis(rotation))).is_true()
 	var prep := auto_free(DuelPrepController.new()) as DuelPrepController
 	prep.begin(1, 1, "stapler", _confirmed[0])
@@ -147,10 +146,26 @@ func test_drag_confirm_glides_from_world_pose_and_cancel_releases_for_a_second_p
 	assert_vector(body.linear_velocity).is_equal(Vector3.ZERO)
 	assert_vector(body.angular_velocity).is_equal(Vector3.ZERO)
 	assert_array(_resets).contains(["stapler/cancel_reset"])
-	await _frames(4)
+	var height := DuelPrepController.half_extents(body.item, Basis(rotation), DuelItemModel.bounds(
+		body.get_child(-1)
+	)).y
+	assert_bool(body.position.is_equal_approx(Vector3(0, 0.78 + height, -0.26))).is_true()
+	assert_bool(body.global_basis.is_equal_approx(Basis(rotation))).is_true()
 	_pick(body)
 	_up(0.90)
 	assert_int(_confirmed.size()).is_equal(2)
+
+
+func test_tabletop_hit_box_includes_small_item_margin_and_excludes_gap() -> void:
+	await _setup(["sponge"])
+	var body := _table.body_for("sponge")
+	var gap := _camera.unproject_position(body.global_position + Vector3.RIGHT * 0.16)
+	assert_bool(_table.handle_input(_touch(gap, true), _camera)).is_false()
+	var edge := _camera.unproject_position(body.global_position + Vector3.RIGHT * 0.14)
+	assert_bool(_table.handle_input(_touch(edge, true), _camera)).is_true()
+	assert_str(_table.held).is_equal("sponge")
+	assert_bool(_table.handle_input(_touch(edge, false), _camera)).is_true()
+	assert_str(_table.selected).is_equal("sponge")
 
 
 func test_pointer_cancel_attempt_change_and_blank_click_clear_selection_without_confirm() -> void:
@@ -188,6 +203,34 @@ func test_rotation_starts_at_current_orientation_lifts_and_clears_spin_on_exit()
 	body.angular_velocity = Vector3.BACK
 	_table.end_rotation(false)
 	assert_vector(body.angular_velocity).is_equal(Vector3.ZERO)
+
+
+func test_dragged_ball_stays_rotated_through_physics_sync_and_confirmation() -> void:
+	await _setup(["rubber_ball"])
+	var body := _table.body_for("rubber_ball")
+	_pick(body)
+	await _frames(15)
+	var initial := body.global_basis
+	var turn := Quaternion(Vector3(0.2, 0.8, -0.4).normalized(), 0.3)
+	var expected := Basis(turn) * initial
+	_table.apply_rotation(turn, Vector3.ZERO, "inner")
+	assert_bool(body.global_basis.is_equal_approx(expected)).is_true()
+	var pose: Transform3D = PhysicsServer3D.body_get_state(
+		body.get_rid(),
+		PhysicsServer3D.BODY_STATE_TRANSFORM,
+	)
+	assert_bool(pose.basis.is_equal_approx(expected)).is_true()
+	await _frames(2)
+	assert_bool(body.global_basis.is_equal_approx(expected)).is_true()
+	_table.end_rotation(false)
+	_drag(0.91)
+	await _frames(40)
+	assert_bool(body.global_basis.is_equal_approx(expected)).is_true()
+	_up(0.91)
+	assert_int(_confirmed.size()).is_equal(1)
+	assert_bool(Basis(_confirmed[0]).is_equal_approx(expected)).is_true()
+	await _frames(3)
+	assert_bool(body.global_basis.is_equal_approx(expected)).is_true()
 
 
 func test_oob_keeps_body_dynamic_and_lifted_then_returns_inside_rotated_margin() -> void:

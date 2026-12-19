@@ -7,6 +7,13 @@ signal release_locked(player_pose: DuelItems.Fixture)
 
 const FLICK_STEPS := 9
 const MAX_SPIN := 7.0
+# 拾取范围从投放盒外扩。BOX_MIN 还含物品落位时离底的 2 mm 间隙。
+const HIT_PADDING := Vector3(0.12, 0.08, 0.10)
+const HIT_MIN := DuelTrack.BOX_MIN - Vector3.UP * 0.002 - HIT_PADDING
+const HIT_BOX := AABB(
+	HIT_MIN + Vector3.RIGHT * DuelTrack.CENTERS[0],
+	DuelTrack.BOX_MAX + HIT_PADDING - HIT_MIN,
+)
 
 var remaining_steps := 0
 var origin := Vector3.ZERO
@@ -132,11 +139,10 @@ func handle_input(event: InputEvent, camera: Camera3D) -> bool:
 		return false
 	match _pointer.feed(event):
 		DuelPointerDedup.Action.DOWN:
-			var hit: Variant = DuelPointerDedup.plane_point(camera, event.position, origin.y)
-			if (
-				hit == null or absf(hit.x - DuelTrack.CENTERS[0]) > DuelTrack.WIDTH * 0.5
-				or hit.z < 0.02 or hit.z > 0.66
-			):
+			var ray := camera.project_ray_origin(event.position)
+			var direction := camera.project_ray_normal(event.position)
+			var hit: Variant = Plane(Vector3.UP, origin.y).intersects_ray(ray, direction)
+			if hit == null or HIT_BOX.intersects_ray(ray, direction) == null:
 				_pointer.cancel()
 				return false
 			_surface = hit

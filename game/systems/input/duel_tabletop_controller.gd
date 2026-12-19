@@ -31,9 +31,6 @@ var _target: Vector3
 var _ratio := -1.0
 var _spinning := false
 var _lift_once := false
-var _hover_start: Vector3
-var _hover_end: Vector3
-var _hover_time := 0.0
 
 
 static func slot(index: int) -> Vector3:
@@ -87,8 +84,6 @@ func _physics_process(dt: float) -> void:
 	for prop: Prop in _props.values():
 		var id := prop.item.id
 		if pending == id:
-			_hover_time += dt
-			prop.position = _hover_start.lerp(_hover_end, smoothstep(0.0, 0.22, _hover_time))
 			continue
 		if prop.position.y < TOP - 0.20:
 			if selected == id:
@@ -119,6 +114,7 @@ func setup(
 	make_model: Callable,
 ) -> void:
 	clear()
+	_set_ratio(0.0)
 	_attempt = attempt
 	for index: int in initial_pool.size():
 		var id := initial_pool[index]
@@ -153,6 +149,12 @@ func setup(
 		prop.slot = slot(index)
 		prop.add_child(model)
 		prop.visual = DuelItemModel.bounds(model)
+		var bounds := item.dimensions + Vector3.ONE * 0.08
+		bounds.x = clampf(bounds.x, 0.24, 0.38)
+		bounds.z = clampf(bounds.z, 0.24, 0.38)
+		bounds.y = maxf(bounds.y, 0.20)
+		var center := Vector3.UP * (bounds.y - item.dimensions.y) * 0.25
+		prop.hit_box = AABB(center - bounds * 0.5, bounds)
 		_props[id] = prop
 		add_child(prop)
 		_reset(prop, "init")
@@ -160,6 +162,11 @@ func setup(
 
 func body_for(item_id: String) -> DuelBody:
 	return _props.get(item_id)
+
+
+func pending_bounds() -> AABB:
+	var prop := _props[pending]
+	return prop.global_transform * prop.visual
 
 
 func used_display(item_id: String) -> Node3D:
@@ -199,6 +206,7 @@ func cancel_confirmation() -> bool:
 	var prop := _props[pending]
 	pending = ""
 	_reset(prop, "cancel_reset")
+	_set_ratio(0.0)
 	return true
 
 
@@ -209,13 +217,9 @@ func handle_input(event: InputEvent, camera: Camera3D) -> bool:
 		return false
 	match _pointer.feed(event):
 		DuelPointerDedup.Action.DOWN:
-			var ray := camera.project_ray_origin(event.position)
-			var to := ray + camera.project_ray_normal(event.position) * camera.far
-			var query := PhysicsRayQueryParameters3D.create(ray, to, PROP_LAYER)
-			var hit := get_world_3d().direct_space_state.intersect_ray(query)
-			var prop := hit.get("collider") as Prop
+			var prop := _pick(camera, event.position)
 			var point: Variant = DuelPointerDedup.plane_point(camera, event.position, TOP)
-			if prop == null or prop.get_parent() != self or point == null:
+			if prop == null or point == null:
 				cancel()
 				return false
 			end_rotation(true)
@@ -258,6 +262,8 @@ func apply_rotation(
 	_lift_once = true
 	prop.arm_contacts()
 	prop.global_basis = Basis(delta_world_quat) * prop.global_basis.orthonormalized()
+	# 帧间输入必须立即写入刚体，否则下一次物理同步会用旧朝向覆盖本次旋转。
+	prop.force_update_transform()
 	prop.angular_velocity = Vector3.ZERO
 	prop.sleeping = false
 
@@ -268,6 +274,24 @@ func end_rotation(canceled: bool) -> void:
 	if _spinning:
 		_props[selected].angular_velocity = Vector3.ZERO
 		_spinning = false
+
+
+# 只扩大拾取范围，保留物品原有的物理碰撞体。重叠时取离相机最近的命中点。
+func _pick(camera: Camera3D, pixel: Vector2) -> Prop:
+	var ray := camera.project_ray_origin(pixel)
+	var end := ray + camera.project_ray_normal(pixel) * camera.far
+	var nearest: Prop
+	var distance := INF
+	for prop: Prop in _props.values():
+		var local := prop.global_transform.affine_inverse()
+		var hit: Variant = prop.hit_box.intersects_segment(local * ray, local * end)
+		if hit == null:
+			continue
+		var depth := ray.distance_squared_to(prop.to_global(hit))
+		if depth < distance:
+			nearest = prop
+			distance = depth
+	return nearest
 
 
 func _surface(kind: String, dimensions: Vector3, point: Vector3) -> void:
@@ -298,8 +322,8 @@ func _release(confirm: bool) -> void:
 	var id := held
 	held = ""
 	_drag_id = DuelPointerDedup.NONE
-	_set_ratio(-1.0)
 	if not prop.is_inside_tree() or prop.position.y < TOP - 0.20:
+		_set_ratio(0.0)
 		dropped.emit(id)
 		return
 	var orientation := prop.global_basis.get_rotation_quaternion()
@@ -311,11 +335,10 @@ func _release(confirm: bool) -> void:
 		prop.freeze = true
 		prop.linear_velocity = Vector3.ZERO
 		prop.angular_velocity = Vector3.ZERO
-		_hover_start = prop.position
-		_hover_end = prop.slot + Vector3.UP * (prop.half().y + 0.05)
-		_hover_time = 0.0
+		_set_ratio(-1.0)
 		drag_confirm.emit(id, orientation.normalized())
 		return
+	_set_ratio(0.0)
 	prop.sleeping = false
 	var target := _constrain(prop.position, prop.half(), 0.0)
 	if target != prop.position:
@@ -373,6 +396,7 @@ class Prop extends DuelBody:
 
 	var slot: Vector3
 	var visual: AABB
+	var hit_box: AABB
 	var homing := false
 	var home: Vector3
 	var _source := "real"

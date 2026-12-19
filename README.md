@@ -1,6 +1,6 @@
-# Godot Template
+# 重力对决 · Godot
 
-Godot Template 是新游戏项目的 Godot 4.8 骨架，包含入口场景、gdUnit4 单测和开发命令。
+在两条滑道上用日常物品比拼最终停点，先赢三轮获胜。本仓使用 Godot 4.8 和 Jolt。玩家流程见[对局说明](docs/duel-round.md)，界面沿用 Three.js 版的[设计文档](DESIGN.md)。
 
 ## 上手开发
 
@@ -29,14 +29,14 @@ Godot Template 是新游戏项目的 Godot 4.8 骨架，包含入口场景、gdU
 
 ## 运行游戏
 
-在仓库根目录运行 `just play`，或用 Godot 编辑器打开 `game/project.godot` 并按 F5。派生项目可从 [入口场景](game/scenes/main.tscn) 接入菜单或关卡，并在 [项目上下文](CONTEXT.md) 记录玩法术语。
+在仓库根目录运行 `just play`，或用 Godot 编辑器打开 `game/project.godot` 并按 F5。默认显示[对局菜单](game/scenes/main.tscn)。按 F1 可以打开或收起开发导航，运行 `just play -- --case=hub` 可直接进入测试目录。完整美术与音频需要按[物品和素材说明](docs/duel-assets.md)恢复本地资源。
 
 ## 体验测试（Playtest）
 
 把专项体验场景放在 [game/playtests/](game/playtests/)，由 [PreviewShell](game/scenes/preview_shell.gd) 挂到统一 Web 预览。仓库内置可复跑样例 [smoke_playtest.tscn](game/playtests/smoke_playtest.tscn)。在仓库根目录运行 `just preview`，用浏览器打开命令打印的本机或局域网地址：
 
 - 冒烟场景：`?case=smoke`。
-- 正式对局：`?case=duel_main`。
+- 默认进入正式对局，也可指定 `?case=duel_main`。测试目录为 `?case=hub`。
 - 物理实验室：`?case=physics_lab`，双截棍预设为 `?case=physics_lab&preset=nunchaku`。
 - 物品图鉴：`?case=items`，全面屏为 `?case=items_tall`。
 

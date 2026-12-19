@@ -8,7 +8,7 @@ var cameras: Array[Camera3D] = []
 var views: Array[SubViewport] = []
 var pixel_scale := 1
 var split := false
-var _screens: Array[TextureRect] = []
+var _screens: Array[LaneScreen] = []
 var _dpr := 1.0
 var _rulers: Array[Line2D] = []
 var _pins: Array[Polygon2D] = []
@@ -38,7 +38,7 @@ func _ready() -> void:
 		camera.current = true
 		view.add_child(camera)
 		cameras.append(camera)
-		var screen := TextureRect.new()
+		var screen := LaneScreen.new()
 		screen.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		screen.texture_filter = TEXTURE_FILTER_NEAREST
 		screen.mouse_filter = MOUSE_FILTER_IGNORE
@@ -46,13 +46,14 @@ func _ready() -> void:
 		add_child(screen)
 		_screens.append(screen)
 		var ruler := Line2D.new()
-		ruler.width = 3
+		ruler.width = 2
 		ruler.default_color = DuelVisuals.YELLOW
 		screen.add_child(ruler)
+		screen.ruler = ruler
 		_rulers.append(ruler)
 		var pin := Polygon2D.new()
-		pin.polygon = PackedVector2Array([Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT])
-		pin.scale = Vector2.ONE * 6
+		# 指针悬在锚点上方，远离终点的小物品不会被实心标记盖住。
+		pin.polygon = PackedVector2Array([Vector2(-6, -16), Vector2(6, -16), Vector2(0, -7)])
 		pin.color = DuelVisuals.SKY if lane == PLAYER else DuelVisuals.ORANGE
 		ruler.add_child(pin)
 		_pins.append(pin)
@@ -76,6 +77,8 @@ func camera_point(point: Vector2, lane: int = PLAYER) -> Vector2:
 func measure(lane: int, anchor: Vector3) -> void:
 	if not anchor.is_finite():
 		_rulers[lane].points = PackedVector2Array()
+		_pins[lane].hide()
+		_screens[lane].queue_redraw()
 		return
 	var start := cameras[lane].unproject_position(anchor) * pixel_scale
 	var stop := anchor
@@ -85,6 +88,8 @@ func measure(lane: int, anchor: Vector3) -> void:
 		[start, end, end + Vector2.UP * 7, end + Vector2.DOWN * 7]
 	)
 	_pins[lane].position = start
+	_pins[lane].show()
+	_screens[lane].queue_redraw()
 
 
 func ruler_points(lane: int) -> PackedVector2Array:
@@ -112,3 +117,22 @@ func _resize() -> void:
 		_screens[lane].size = Vector2(low * pixel_scale)
 		_screens[lane].position.y = low.y * pixel_scale if split and lane == PLAYER else 0
 		_rulers[lane].visible = split
+		_screens[lane].queue_redraw()
+
+
+class LaneScreen extends TextureRect:
+	var ruler: Line2D
+
+
+	func _draw() -> void:
+		if ruler == null or not ruler.visible or ruler.get_point_count() < 2:
+			return
+		# 深色描边使测距线经过金色终点区时仍能辨认。
+		draw_polyline(ruler.points, DuelVisuals.INK, ruler.width + 2)
+		var origin := ruler.get_point_position(0)
+		draw_colored_polygon(
+			PackedVector2Array(
+				[origin + Vector2(-8, -17), origin + Vector2(8, -17), origin + Vector2(0, -5)]
+			),
+			DuelVisuals.INK,
+		)

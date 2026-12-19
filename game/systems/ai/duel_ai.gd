@@ -11,7 +11,15 @@ enum Personality {
 }
 
 const TIER := DuelPool.Tier
-const VOLATILE_IDS: Array[String] = ["mug", "book", "rubber_ball", "penguin_tumbler", "piggy_bank"]
+const VOLATILE_IDS: Array[String] = [
+	"mug",
+	"book",
+	"rubber_ball",
+	"penguin_tumbler",
+	"piggy_bank",
+	"hotdog",
+	"nunchaku",
+]
 
 var _personality: Personality
 

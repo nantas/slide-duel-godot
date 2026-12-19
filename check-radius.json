@@ -58,6 +58,8 @@
       "!game/.godot/**",
       "!game/**/*.md",
       "!game/reports/**",
+      ".impeccable/design.json",
+      "docs/physics-signoff.json",
       "game/",
       "just/check/mod.just",
       "scripts/run-gdunit.sh",

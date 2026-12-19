@@ -16,6 +16,25 @@ func before_test() -> void:
 	_loads.clear()
 
 
+func test_two_part_items_have_pickup_impact_and_independent_slide_sounds() -> void:
+	var audio := _director()
+	audio.sync_stage(PHASE.TABLETOP, 1, 1)
+	audio.on_tabletop_pickup("hotdog")
+	audio.on_tabletop_drag_confirm("hotdog")
+	assert_array(_heard).is_equal(["itemGrab", "itemSelect"])
+	audio.sync_stage(PHASE.RACING, 1, 1)
+	for lane: int in 2:
+		var id: String = ["hotdog", "nunchaku"][lane]
+		audio.on_race_contact(lane, id, 1.2)
+		audio.on_race_motion(lane, id, 4.0)
+	assert_array(_heard).is_equal(["itemGrab", "itemSelect", "hotdog", "nunchaku"])
+	var voices := _motions(audio)
+	assert_array(voices).has_size(2)
+	if voices.size() == 2:
+		assert_float(voices[0].voice.center_hz).is_equal_approx(690.0, 0.01)
+		assert_float(voices[1].voice.center_hz).is_equal_approx(1875.0, 0.01)
+
+
 func test_tabletop_spawn_grace_is_per_item_and_surface() -> void:
 	var audio := _director()
 	audio.sync_stage(PHASE.TABLETOP, 1, 1)

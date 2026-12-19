@@ -4,7 +4,12 @@ extends RefCounted
 const SKY := Color("38bdf8")
 const ORANGE := Color("fb923c")
 const YELLOW := Color("facc15")
+const YELLOW_LIP := Color("ca8a04")
+const IVORY := Color("f8fafc")
+const IVORY_LIP := Color("94a3b8")
+const NAVY := Color("1e2e5c")
 const BLUE := Color("2563eb")
+const BLUE_LIP := Color("1d4ed8")
 const INDIGO := Color("131d3b")
 const INK := Color("0b1124")
 const LINE := Color("334d85")
@@ -54,18 +59,27 @@ static func layout(size: Vector2, insets: Vector4 = Vector4.ZERO) -> Dictionary:
 	var left := floorf(safe.get_center().x - width * 0.5)
 	var right := left + width
 	var wide := size.x >= 1200
-	var bottom := minf(end.y, size.y * (0.94 if size.y <= 700 else 0.88))
-	var tutorial := Rect2(left, start.y + 122, width, 66)
-	var history := Rect2(left, start.y + 122, width, 60)
+	var bottom := minf(end.y - 20, roundf(size.y * (0.94 if size.y <= 700 else 0.88)) - 20)
+	var dock_right := minf(right, size.x - 22)
+	var inset := maxf(0, 16 - start.x)
+	var column := Rect2(
+		left + inset,
+		start.y,
+		width - inset - maxf(0, 16 - size.x + end.x),
+		safe.size.y,
+	)
+	var tutorial := Rect2(column.position.x, start.y + 124, column.size.x, 58)
+	var history := Rect2(column.position.x, start.y + 124, column.size.x, TOUCH)
 	if wide:
-		tutorial = Rect2(start.x, start.y + 140, left - start.x - 16, 90)
-		history = Rect2(right + 16, start.y + 140, end.x - right - 16, 64)
+		tutorial = Rect2(start.x, start.y + 132, left - start.x - 16, 62)
+		history = Rect2(right + 16, start.y + 80, end.x - right - 16, TOUCH)
 	return {
 		"safe": safe,
+		"column": column,
 		"header": Rect2(left, start.y, width, 64),
-		"mute": Rect2(start.x, start.y + 70, TOUCH, TOUCH),
+		"mute": Rect2(start.x, start.y + 72, TOUCH, TOUCH),
 		"menu_mute": Rect2(end.x - TOUCH, start.y, TOUCH, TOUCH),
-		"trackball": Rect2(right - 96, bottom - 96, 96, 96),
+		"trackball": Rect2(dock_right - 96, bottom - 96, 96, 96),
 		"tutorial": tutorial,
 		"history": history,
 	}
@@ -205,8 +219,10 @@ class OpponentFace extends Control:
 
 	func _draw() -> void:
 		draw_set_transform(Vector2.ZERO, 0, size / 100.0)
-		draw_circle(Vector2(50, 50), 50, ORANGE, true, -1, true)
-		draw_circle(Vector2(50, 50), 45, SKIN[identity % 4], true, -1, true)
+		draw_circle(Vector2(50, 50), 49, INK, true, -1, true)
+		draw_circle(Vector2(50, 50), 47.5, ORANGE, true, -1, true)
+		draw_circle(Vector2(50, 50), 44.5, INK, true, -1, true)
+		draw_circle(Vector2(50, 50), 43.5, SKIN[identity % 4], true, -1, true)
 		var brow := floori(identity / 4.0) % 15
 		var eyes := floori(identity / 60.0) % 26
 		var glasses := floori(identity / float(DuelPresentation.FACE_COUNT))
@@ -217,9 +233,17 @@ class OpponentFace extends Control:
 			draw_circle(center, radius, Color.WHITE, true, -1, true)
 			draw_circle(center + Vector2(eyes % 3 - 1, 1), radius * 0.58, INK, true, -1, true)
 			draw_circle(center - Vector2(1, 2), 1.8, Color.WHITE)
-			var arch := center - Vector2(0, 15 + brow % 3 * 2)
+			var arch := center - Vector2(0, 17 + brow % 3 * 2)
 			var slope := Vector2(side * 10, floorf(brow / 3.0) * 2 - 4)
-			draw_line(arch - slope, arch + slope, INK, 4, true)
+			var points := PackedVector2Array(
+				[
+					arch - slope,
+					arch - slope * 0.4 - Vector2(0, 2),
+					arch + slope * 0.35 - Vector2(0, 2.5),
+					arch + slope,
+				]
+			)
+			draw_polyline(points, INK, 2.6, true)
 			if glasses > 0:
 				draw_circle(center, 14, FRAMES[glasses - 1], false, 3, true)
 		if glasses > 0:

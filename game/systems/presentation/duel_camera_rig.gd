@@ -3,43 +3,65 @@ extends Node
 
 const PHASE := DuelMatch.Phase
 const TABLE := Vector3(-1.18, 0.78, -2.38)
-const LAUNCH := Vector3(-0.75, 0.20, 0.34)
+const LAUNCH := Vector3(-0.75, 0.20, 0.52)
+const RELEASE := Vector3(0, 0.20, 0.52)
 const TURN_SECONDS := 0.95
 const FOLLOW_SECONDS := 0.60
 const FOLLOW_SMOOTH_HZ := 12.0
+const SWAP_SMOOTH_HZ := 10.0
+const MAX_SPREAD := 0.48
 const LOOKAHEAD := 0.075
 const FOV := 38.0
 const PLAYER_LAYER := 1 << 1
 const OPPONENT_LAYER := 1 << 2
+const STAGE_HALF_WIDTH := (DuelTrack.WIDTH + 6 * DuelTrack.UNIT) / 2 + DuelTrack.WALL + 1.0
+const STAGE_FLOOR := -DuelTrack.DROP - DuelTrack.THICKNESS - 1.95 * DuelTrack.UNIT
 
 var table_center := TABLE
 var menu_clock := 0.0
+## 同格上屏可用的逻辑像素区间，分别为顶部 HUD 底缘与中缝卡顶缘。无 HUD 时保持零值。
+var split_window := Vector2.ZERO
+var _split_item: DuelItems.Item
+var _settling := false
 var _phase := -1
 var _elapsed := 0.0
-var _smooth_active := false
+var _turn_elapsed := 0.0
+var _targets: Array[ChaseTarget] = [ChaseTarget.new(), ChaseTarget.new()]
 var _smooth_target := Vector3.ZERO
-var _smooth_width := 0.0
+var _smooth_roll := 0.0
+var _smooth_distance := 0.0
 
 
 static func menu_shot(seconds: float) -> Dictionary:
 	var t := fposmod(seconds, 15.0)
 	if t < 3:
-		return _pose(Vector3(0, -1.35, 4.4), lerpf(-28, 29, t / 3.0), 40, 11.0)
+		return _pose(Vector3.ZERO, lerpf(-28, 29, t / 3.0), 51, 0, 0, 67)
 	if t < 6:
 		var z := lerpf(14, 30, (t - 3.0) / 3.0) * DuelTrack.UNIT
-		return _pose(Vector3(0, -DuelTrack.DROP + 0.1, z), 80, 55, 3.5)
+		return _pose(Vector3(DuelTrack.CENTERS[0], -DuelTrack.DROP + 0.13, z), -30, 22, 1.33, 1.18)
 	if t < 9:
-		var id: String = ["mug", "stapler", "rubber_ball"][floori(t) - 6]
-		var drop := _pose(LAUNCH, 20, 30, 1.4)
-		drop.solo = id
-		drop.playback = fposmod(t, 1.0)
+		var index := floori(t) - 6
+		var drop := _pose(
+			LAUNCH,
+			[-44, -66, -104][index],
+			[57, 13, 23][index],
+			[1.08, 1.16, 1.06][index],
+			[1.70, 1.42, 1.40][index],
+			[-6, 8, -8][index],
+		)
+		drop.solo = ["mug", "stapler", "rubber_ball"][index]
+		drop.lift = [0.11, 0.06, 0.03][index]
+		drop.playback = 0.1 * index + fposmod(t, 1.0) * 1.10
 		return drop
-	var shot := _pose(Vector3.ZERO, 20, 61, 3.6)
+	var shot := _pose(Vector3.ZERO, lerpf(-42, -24, (t - 9) / 3), 61, 2.30, 3.0)
 	if t >= 13.5:
-		shot = _pose(Vector3.ZERO, 0, 76, 2.8)
+		var progress := (t - 13.5) / 1.5
+		var zoom := lerpf(1, 0.91, progress)
+		shot = _pose(Vector3.ZERO, lerpf(-77, -72, progress), 76, 2.45 * zoom, 1.72 * zoom)
 	elif t >= 12.0:
-		shot = _pose(Vector3.ZERO, 180, 70, 3.0)
+		shot = _pose(Vector3.ZERO, lerpf(66, 64, (t - 12) / 1.5), 70, 2.35, 2.30)
 	shot.playback = 0.8 + t - 9.0
+	shot.lift = 0.04
 	return shot
 
 
@@ -49,7 +71,7 @@ static func turnaround(seconds: float, center: Vector3 = TABLE) -> Dictionary:
 	var target := center.lerp(LAUNCH, t) + Vector3.RIGHT * 0.94 * arch
 	var yaw := lerpf(-90, 90, t)
 	var pitch := lerpf(60, 44, t) + 28.0 * arch
-	var pose := _pose(target, yaw, pitch, lerpf(2.10, 1.55, t) + arch * 1.8)
+	var pose := _pose(target, yaw, pitch, lerpf(2.10, 1.65, t), lerpf(2.08, 1.85, t))
 	pose.hide_opponent = yaw >= 35.0
 	return pose
 
@@ -59,50 +81,39 @@ static func follow(
 	seconds: float,
 	winner: int = DuelMatch.Side.NONE,
 	settled: bool = false,
+	chase: Array[Vector3] = [],
 ) -> Dictionary:
-	var player := _anchor(lanes[0])
-	var ai := _anchor(lanes[1])
+	var player := _anchor(lanes[0]) if chase.is_empty() else chase[0]
+	var ai := _anchor(lanes[1]) if chase.is_empty() else chase[1]
 	var target := (player + ai) * 0.5
-	var min_z := minf(player.z, ai.z)
-	var max_z := maxf(player.z, ai.z)
-	if not settled:
-		for lane: Dictionary in lanes:
-			if lane.has("bounds_world") and lane.bounds_world is AABB:
-				var bounds: AABB = lane.bounds_world
-				if (
-					bounds.position.is_finite() and bounds.size.is_finite()
-					and bounds.size.length_squared() > 0.0
-				):
-					min_z = minf(min_z, bounds.position.z)
-					max_z = maxf(max_z, bounds.end.z)
-	var width := maxf(2.55, (max_z - min_z) + 1.1)
+	var zoom := 1.0
 	if settled:
-		var zoom := smoothstep(0, 0.45, seconds)
-		width *= lerpf(1.0, 0.92, zoom)
+		zoom = lerpf(1.0, 0.92, smoothstep(0, 0.45, seconds))
 		if winner != DuelMatch.Side.NONE:
-			target = target.lerp(player if winner == DuelMatch.Side.PLAYER else ai, 0.10 * zoom)
+			target = target.lerp(player if winner == DuelMatch.Side.PLAYER else ai, 1.0 - zoom)
 	else:
 		target += (lanes[0].velocity + lanes[1].velocity) * (0.5 * LOOKAHEAD)
+		target.z = minf(target.z, DuelTrack.END)
 	var t := 1.0 if settled else smoothstep(0, FOLLOW_SECONDS, seconds)
-	var pose := _pose(
-		LAUNCH.lerp(target, t),
+	return _pose(
+		RELEASE.lerp(target, t),
 		lerpf(90, 0, t),
 		lerpf(44, 62, t),
-		lerpf(1.55, width, t),
+		lerpf(1.6, 0.95 * zoom, t),
+		lerpf(3.45, 1.8 * zoom, t),
+		48.0 * tanh((player.z - ai.z) / 1.55) * t,
 	)
-	pose.reserve = 144.0 + (116.0 * smoothstep(0, 0.45, seconds) if settled else 0.0)
-	return pose
 
 
 static func split_poses(lanes: Array, aspect: float) -> Array[Dictionary]:
-	var start := minf(_anchor(lanes[0]).z, _anchor(lanes[1]).z) - 0.33
-	var width := maxf(DuelTrack.END + 0.24 - start, 1.65 * aspect)
-	var z := DuelTrack.END + 0.24 - width * 0.5
+	var first := minf(_anchor(lanes[0]).z, _anchor(lanes[1]).z)
+	var width := maxf(1.25, DuelTrack.END - first + 0.48)
 	var poses: Array[Dictionary] = []
 	for lane: int in 2:
-		var center := Vector3(DuelTrack.CENTERS[lane], -DuelTrack.DROP, z)
-		var pose := _pose(center, 0, 90, width)
-		pose.orthogonal = true
+		# 两侧以各自的锁存锚点为深度基准，共用世界 Z 中点和视宽。
+		var center := _anchor(lanes[lane])
+		center.z = (first + DuelTrack.END) * 0.5
+		var pose := _pose(center, 0, 81, maxf(width, 0.7 * aspect), 0.7)
 		pose.hide_opponent = lane == 0
 		pose.hide_player = lane == 1
 		poses.append(pose)
@@ -116,26 +127,21 @@ static func _anchor(lane: Dictionary) -> Vector3:
 	return lane.transform.origin
 
 
-static func _frame_points(lane: Dictionary, include_bounds: bool) -> Array[Vector3]:
-	var anchor := _anchor(lane)
-	var result: Array[Vector3] = [anchor]
-	if include_bounds and lane.has("bounds_world") and lane.bounds_world is AABB:
-		var bounds: AABB = lane.bounds_world
-		if (
-			bounds.position.is_finite() and bounds.size.is_finite()
-			and bounds.size.length_squared() > 0.0
-		):
-			for i: int in 8:
-				result.append(bounds.get_endpoint(i))
-	return result
-
-
-static func _pose(target: Vector3, azimuth: float, pitch: float, width: float) -> Dictionary:
+static func _pose(
+	target: Vector3,
+	azimuth: float,
+	pitch: float,
+	width: float,
+	height := 1.25,
+	roll := 0.0,
+) -> Dictionary:
 	return {
 		"target": target,
 		"azimuth": azimuth,
 		"pitch": pitch,
 		"width": width,
+		"height": height,
+		"roll": roll,
 		"fov": FOV,
 		"hide_opponent": false,
 	}
@@ -151,110 +157,267 @@ func update(
 	dpr: float = 1.0,
 ) -> void:
 	if _phase != view.phase:
+		if view.phase == PHASE.REVEAL:
+			_turn_elapsed = 0.0
+		elif view.phase == PHASE.PREPARE and _phase != PHASE.REVEAL:
+			_turn_elapsed = TURN_SECONDS
+		_settling = (
+			_phase == PHASE.RACING and view.phase == PHASE.ROUND_RESULT and _smooth_distance > 0
+		)
 		_phase = view.phase
 		_elapsed = 0.0
-		_smooth_active = false
+		if _phase == PHASE.SAME_CELL:
+			var id: String = view.get("revealed", { }).get("ai", "")
+			_split_item = DuelItems.get_item(id) if DuelItems.can_display(id) else null
+		if _settling:
+			# 结算首帧沿用实际渲染过的比赛机位，下一帧开始逐步让出结算卡空间。
+			return
+		_smooth_distance = 0.0
+		if _phase in [PHASE.RACING, PHASE.ROUND_RESULT, PHASE.MATCH_RESULT, PHASE.PREPARE]:
+			var revealed: Dictionary = view.get("revealed", { })
+			_targets[0].reset(revealed.get("player", ""))
+			_targets[1].reset(revealed.get("ai", ""))
 	else:
 		_elapsed += delta
-		if delta <= 0.0:
-			_smooth_active = false
+		if _phase in [PHASE.REVEAL, PHASE.PREPARE]:
+			_turn_elapsed += delta
 	menu_clock = fposmod(_elapsed, 15.0) if _phase == PHASE.MENU else 0.0
 	pixels.configure(_phase == PHASE.SAME_CELL, dpr)
 	if montage != null:
 		montage.visible = _phase == PHASE.MENU
+	if pixels.size.x < 2 or pixels.size.y < 2:
+		return
 	var camera := pixels.cameras[0]
 	var points: Array[Vector3] = []
 	var pose := turnaround(0, table_center)
+	var portrait := 1.0 - smoothstep(0.5625, 1.05, pixels.size.aspect())
 	match _phase:
-		PHASE.MENU:
-			pose = menu_shot(menu_clock)
-			if montage != null:
-				points = montage.seek(menu_clock)
-				if pose.has("playback") and not points.is_empty():
-					pose.target = (points.front() + points.back()) * 0.5
+		PHASE.MENU, PHASE.VS:
+			if _phase == PHASE.VS:
+				pose = _pose(Vector3.ZERO, 0, 52, 0, 0, 67)
+			else:
+				pose = menu_shot(menu_clock)
+				if montage != null:
+					points = montage.seek(menu_clock)
+					if pose.has("playback") and not points.is_empty():
+						var mid: Vector3 = (points.front() + points.back()) * 0.5
+						pose.target = mid + Vector3.UP * pose.lift
+			if menu_clock < 3.0:
+				pose.roll *= portrait
+				_frame_overview(pose, pixels.size.aspect(), _phase == PHASE.MENU)
 		PHASE.TABLETOP, PHASE.CONFIRM, PHASE.REVEAL, PHASE.PREPARE:
-			var seconds := 0.0
-			if _phase == PHASE.REVEAL:
-				seconds = _elapsed
-			elif _phase == PHASE.PREPARE:
-				seconds = TURN_SECONDS
+			var seconds := _turn_elapsed if _phase in [PHASE.REVEAL, PHASE.PREPARE] else 0.0
 			pose = turnaround(seconds, table_center)
 			var turn := smoothstep(0, TURN_SECONDS, seconds)
 			var deadline := 8.0 if view.round_number == 1 else 5.0
 			var pullback := 0.0
-			# 释放前预留另一侧的取景空间，仍然裁掉对手轨。释放瞬间两侧都在画内。
 			if _phase == PHASE.PREPARE and lanes.size() == 2:
 				pullback = smoothstep(deadline - 0.25, deadline, _elapsed)
-			pose.reserve = lerpf(lerpf(195, 180, turn), 144, pullback)
-			pose.bottom = lerpf(130, 0, pullback)
-			pose.margin = lerpf(0.06, 0.22, turn)
+			pose.offset = lerpf(65.0, 0.0, turn) / pixels.size.y
+			pose.margin = 0.025
 			for side: float in [-1.0, 1.0]:
 				for depth: float in [-1.0, 1.0]:
 					var corner := Vector3(side, 0, depth * 0.92)
-					var box := Vector3(side * 0.64, 0.05 - depth * 0.25, depth * 0.35)
-					var point: Vector3 = pose.target + corner.lerp(box, turn)
-					if pullback > 0:
-						var lane: Dictionary = lanes[0 if side < 0 else 1]
-						point = point.lerp(_anchor(lane), pullback)
-					points.append(point)
+					var box := Vector3(side * 0.64, 0.05 - depth * 0.25, depth * 0.35 - 0.18)
+					points.append(pose.target + corner.lerp(box, turn))
+			if pullback > 0:
+				var release := follow(lanes, 0.0)
+				var setup := _transform(pose, pixels.size.aspect(), points)
+				var start := _tracking_transform(release, pixels.size, lanes, false, 1.0)
+				_apply(camera, pose, setup.interpolate_with(start, pullback))
+				return
 		PHASE.RACING, PHASE.ROUND_RESULT, PHASE.MATCH_RESULT:
 			if lanes.size() == 2:
 				var settled := _phase != PHASE.RACING
 				var result: Dictionary = view.round_result
-				pose = follow(lanes, _elapsed, result.get("winner", DuelMatch.Side.NONE), settled)
-				if not settled:
-					# 仅在相机侧平滑跟拍目标与视宽，不修改任何遥测、s 或锁存锚点。
-					if not _smooth_active or delta <= 0.0:
-						_smooth_target = pose.target
-						_smooth_width = pose.width
-						_smooth_active = true
-					else:
-						var alpha := 1.0 - exp(-FOLLOW_SMOOTH_HZ * delta)
-						_smooth_target = _smooth_target.lerp(pose.target, alpha)
-						_smooth_width = lerpf(_smooth_width, pose.width, alpha)
-						pose.target = _smooth_target
-						pose.width = _smooth_width
-				points.append_array(_frame_points(lanes[0], not settled))
-				points.append_array(_frame_points(lanes[1], not settled))
+				var snap := (
+					_smooth_distance == 0.0 or (delta <= 0 and not _settling)
+					or delta >= FOLLOW_SECONDS
+				)
+				var dt := minf(delta, 0.05)
+				var alpha := 1.0 if snap else 1.0 - exp(-FOLLOW_SMOOTH_HZ * dt)
+				var chase: Array[Vector3] = []
+				for lane: int in 2:
+					var leader: String = lanes[lane].get("leading_part_id", "")
+					chase.append(_targets[lane].advance(_anchor(lanes[lane]), leader, dt, snap))
+				pose = follow(
+					lanes,
+					_elapsed,
+					result.get("winner", DuelMatch.Side.NONE),
+					settled,
+					chase,
+				)
+				_smooth_target = _smooth_target.lerp(pose.target, alpha)
+				_smooth_roll = lerpf(_smooth_roll, pose.roll * portrait, alpha)
+				pose.target = _smooth_target
+				pose.roll = _smooth_roll
+				_apply(camera, pose, _tracking_transform(pose, pixels.size, lanes, settled, alpha))
+				return
 		PHASE.SAME_CELL:
 			if lanes.size() == 2:
 				var screen := Vector2(pixels.views[0].size)
 				var poses := split_poses(lanes, screen.aspect())
+				_frame_split(poses, lanes[1], screen * pixels.pixel_scale)
 				for lane: int in 2:
-					_apply(pixels.cameras[lane], poses[lane], screen, [])
+					var transform := _transform(poses[lane], screen.aspect(), [])
+					_apply(pixels.cameras[lane], poses[lane], transform)
 					pixels.measure(lane, _anchor(lanes[lane]))
 			return
-	_apply(camera, pose, pixels.size, points)
+	_apply(camera, pose, _transform(pose, pixels.size.aspect(), points))
 
 
-func _apply(camera: Camera3D, pose: Dictionary, screen: Vector2, points: Array[Vector3]) -> void:
-	if screen.y <= 0 or screen.x <= 0:
+func _frame_split(poses: Array[Dictionary], opponent: Dictionary, screen: Vector2) -> void:
+	var pose := poses[1]
+	pose.offset = 110.0 / screen.y
+	if split_window.y <= split_window.x:
 		return
-	var axes := Basis(Vector3.UP, deg_to_rad(-90 - pose.azimuth)) * Basis(
+	var center := (split_window.x + split_window.y) * 0.5
+	var half := maxf(1.0, (split_window.y - split_window.x) * 0.5 - 3.0)
+	pose.offset = 2.0 * center / screen.y - 1.0
+	# 在上屏实际可见窗口内包住物品。两侧同时拉远，保证相同缩放和终点横坐标。
+	var anchor := _anchor(opponent)
+	var bounds := AABB(Vector3.ZERO, Vector3.ZERO)
+	var parts: AABB = opponent.get("bounds_world", AABB(anchor, Vector3.ZERO))
+	if parts.position.is_finite() and parts.size.is_finite():
+		for index: int in 8:
+			bounds = bounds.expand((parts.get_endpoint(index) - anchor).limit_length(MAX_SPREAD))
+	if _split_item != null:
+		var size := _split_item.dimensions
+		var local := _split_item.collision_bounds().get_center() - _split_item.scoring_anchor
+		var frame: Transform3D = opponent.get("transform", Transform3D.IDENTITY)
+		var rotated := Transform3D(frame.basis, Vector3.ZERO) * AABB(local - size / 2, size)
+		bounds = bounds.merge(rotated)
+	var axes := _axes(pose).transposed()
+	var slope := tan(deg_to_rad(FOV * 0.5))
+	var height: float = pose.height
+	for index: int in 8:
+		var point := axes * bounds.get_endpoint(index)
+		var vertical := absf(point.y - point.z * slope * pose.offset)
+		height = maxf(height, vertical * screen.y / half + 2 * slope * point.z)
+	for shot: Dictionary in poses:
+		shot.height = height
+
+
+func _axes(pose: Dictionary) -> Basis:
+	return Basis(Vector3.UP, deg_to_rad(-90 - pose.azimuth)) * Basis(
 		Vector3.RIGHT,
 		deg_to_rad(-pose.pitch),
-	)
+	) * Basis(Vector3.BACK, deg_to_rad(pose.roll))
+
+
+func _frame_overview(pose: Dictionary, aspect: float, menu: bool) -> void:
+	var inverse := _axes(pose).transposed()
+	var slope := tan(deg_to_rad(FOV * 0.5))
+	var horizontal := slope * aspect * 0.92
+	var upper := slope * (0.52 if menu else 0.72)
+	var lower := slope * (0.62 if menu else 0.72)
+	var left := INF
+	var right := -INF
+	var top := -INF
+	var bottom := INF
+	var stage := Vector3(STAGE_HALF_WIDTH + 0.06, 1.56, -0.30)
+	var rear := Vector3(-stage.x, STAGE_FLOOR, -3.56)
+	var rail := Vector3(STAGE_HALF_WIDTH - 1, -DuelTrack.DROP + 0.70, DuelTrack.END + 0.5)
+	var foot := Vector3(-rail.x, STAGE_FLOOR, 0)
+	# 逐顶点求解可容纳高台、桁架、两轨和终点的最小透视视锥。
+	for bounds: AABB in [AABB(rear, stage - rear), AABB(foot, rail - foot)]:
+		for index: int in 8:
+			var point := inverse * bounds.get_endpoint(index)
+			left = minf(left, point.x - point.z * horizontal)
+			right = maxf(right, point.x + point.z * horizontal)
+			top = maxf(top, point.y + point.z * upper)
+			bottom = minf(bottom, point.y - point.z * lower)
+	var distance := maxf((right - left) / (2 * horizontal), (top - bottom) / (upper + lower))
+	var center := Vector3(left + right, top + bottom + distance * (lower - upper), 0) * 0.5
+	pose.target = inverse.transposed() * center
+	pose.height = 2 * distance * slope
+
+
+func _transform(pose: Dictionary, aspect: float, points: Array[Vector3]) -> Transform3D:
+	var axes := _axes(pose)
+	var slope := tan(deg_to_rad(FOV * 0.5))
+	var target: Vector3 = pose.target
+	var margin: float = pose.get("margin", 0.17)
+	var offset: float = pose.get("offset", 0.0)
+	var distance := maxf(pose.width / aspect, pose.height) * 0.5 / slope
+	for point: Vector3 in points:
+		var local := axes.transposed() * (point - target)
+		var horizontal := (absf(local.x) + margin) / (slope * aspect)
+		var vertical := (absf(local.y) + margin) / (slope * (1 - absf(offset)))
+		distance = maxf(distance, maxf(horizontal, vertical) + local.z)
+	target += axes.y * offset * slope * distance
+	return Transform3D(axes, target + axes.z * distance)
+
+
+func _tracking_transform(
+	pose: Dictionary,
+	screen: Vector2,
+	lanes: Array,
+	settled: bool,
+	alpha: float,
+) -> Transform3D:
+	var axes := _axes(pose)
+	var slope := tan(deg_to_rad(FOV * 0.5))
+	var horizontal := slope * screen.aspect() * 0.91
+	var top := clampf(144.0 / screen.y, 0.17, 0.41)
+	var bottom := top
+	if settled:
+		var t := smoothstep(0, 0.45, _elapsed) if _settling else 1.0
+		top = lerpf(top, clampf(260.0 / screen.y, 0.17, 0.41), t)
+		bottom = lerpf(bottom, minf(0.25, 100.0 / screen.y), t)
+	var upper := slope * (1 - 2 * top)
+	var lower := slope * (1 - 2 * bottom)
+	var vertical := slope * (1 - top - bottom)
+	var distance := maxf(pose.width / screen.aspect(), pose.height) * 0.5 / slope
+	# 平滑只用于瞄准。硬约束仍用当帧计分锚点，换领跑部件或高速移动时立即让出视野。
+	for lane: int in 2:
+		var anchor := _anchor(lanes[lane])
+		var point: Vector3 = axes.transposed() * (anchor - pose.target)
+		var radius := _targets[lane].radius(lanes[lane], anchor) + 0.07
+		var x := point.z + (absf(point.x) + radius * sqrt(1 + horizontal * horizontal)) / horizontal
+		var high := (point.y + point.z * upper + radius * sqrt(1 + upper * upper)) / vertical
+		var low := (-point.y + point.z * lower + radius * sqrt(1 + lower * lower)) / vertical
+		distance = maxf(distance, maxf(x, maxf(high, low)))
+	_smooth_distance = maxf(distance, lerpf(_smooth_distance, distance, alpha))
+	var aim: Vector3 = pose.target + axes.y * (top - bottom) * slope * _smooth_distance
+	return Transform3D(axes, aim + axes.z * _smooth_distance)
+
+
+func _apply(camera: Camera3D, pose: Dictionary, transform: Transform3D) -> void:
 	camera.set_cull_mask_value(2, not pose.get("hide_player", false))
 	camera.set_cull_mask_value(3, not pose.hide_opponent)
-	var target: Vector3 = pose.target
-	if pose.get("orthogonal", false):
-		camera.keep_aspect = Camera3D.KEEP_WIDTH
-		camera.set_orthogonal(pose.width, 0.01, 100)
-		camera.transform = Transform3D(axes, target + axes.z * 10)
-		return
 	camera.keep_aspect = Camera3D.KEEP_HEIGHT
 	camera.set_perspective(pose.fov, 0.01, 100)
-	var slope := tan(deg_to_rad(pose.fov * 0.5))
-	var top := minf(0.48, pose.get("reserve", 0.0) / screen.y)
-	var bottom := minf(0.30, pose.get("bottom", 0.0) / screen.y)
-	var margin: float = pose.get("margin", 0.22)
-	var distance := maxf(pose.width / screen.aspect(), 1.25) * 0.5 / slope
-	# 在相机空间逐个约束近角与锚点。预留 HUD 上边距时，目标沿相机上方向偏移。
-	for point: Vector3 in points:
-		var local := axes.inverse() * (point - target)
-		var horizontal := (absf(local.x) + margin) / (slope * screen.aspect())
-		var height := absf(local.y) + margin + absf(local.z) * slope
-		var vertical := height / (slope * (1 - top - bottom))
-		distance = maxf(distance, maxf(horizontal + local.z, vertical))
-	target += axes.y * (top - bottom) * slope * distance
-	camera.transform = Transform3D(axes, target + axes.z * distance)
+	camera.transform = transform
+
+
+class ChaseTarget:
+	var _leader := ""
+	var _position := Vector3.ZERO
+	var _offset := Vector3.ZERO
+	var _radius := 0.15
+
+
+	func reset(id: String) -> void:
+		_leader = ""
+		var item := DuelItems.get_item(id) if DuelItems.can_display(id) else null
+		_radius = item.dimensions.length() * 0.5 if item != null else 0.15
+
+
+	func advance(anchor: Vector3, leader: String, dt: float, snap: bool) -> Vector3:
+		if snap or _leader.is_empty() or leader.is_empty():
+			_offset = Vector3.ZERO
+		elif leader != _leader:
+			_offset = _position - anchor
+		_leader = leader
+		_offset *= exp(-SWAP_SMOOTH_HZ * dt)
+		_position = anchor + _offset
+		return _position
+
+
+	func radius(lane: Dictionary, anchor: Vector3) -> float:
+		var bounds: AABB = lane.get("bounds_world", AABB(anchor, Vector3.ZERO))
+		if not bounds.position.is_finite() or not bounds.size.is_finite():
+			return _radius
+		var spread := bounds.size.length() * 0.5 + bounds.get_center().distance_to(anchor)
+		return maxf(_radius, minf(MAX_SPREAD, spread))

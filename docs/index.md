@@ -4,6 +4,8 @@
 
 ## 当前架构
 
+- [产品与设计](../PRODUCT.md)说明竖屏操作目标，以及 [DESIGN.md](../DESIGN.md) 和 Godot 界面组件之间的对应关系。
+
 - [双轨回合与投放记录](duel-round.md)说明桌面拖选、旋转盘与倒计时投放、Jolt 判停、跨场记录和十三件逐件复跑。[入口场景](../game/scenes/main.tscn) · [入口脚本](../game/scenes/main.gd)
 - [Web 预览](../game/scenes/preview_shell.gd)把正式对局和 Playtest 挂到同一入口。运行 `just preview` 后，用 `?case=` 在浏览器直达用例。
 - gdUnit4 入口测试从项目设置加载场景，验证双指操作、两场连打和返回菜单后的记录。[单测脚本](../game/tests/unit/main_test.gd)
