@@ -85,7 +85,10 @@ func _process(delta: float) -> void:
 				1,
 				maxf(0.07, axes.z.abs().dot(size)),
 			)
-			shadow.visible = absf(point.x) < 0.94 and absf(point.z) < 0.72
+			shadow.visible = (
+				absf(point.x) < DuelTabletopController.HALF.x
+				and absf(point.z) < DuelTabletopController.HALF.z
+			)
 			if body.item.id == _selected:
 				_selection.position = Vector3(point.x, DuelTabletopController.TOP + 0.009, point.z)
 		else:
@@ -342,20 +345,42 @@ func _build_stage() -> void:
 
 func _build_table(parent: Node3D, x: float) -> void:
 	var top := Vector3(x, DuelTabletopController.TOP, TABLE.z)
+	var half := DuelTabletopController.HALF
+	var rail := DuelTabletopController.RAIL
+	var rail_height := DuelTabletopController.RAIL_HEIGHT
+	var inner_x := half.x * 2.0
+	var inner_z := half.z * 2.0
+	var outer_x := inner_x + rail * 2.0
+	var outer_z := inner_z + rail * 2.0
 	var bench := Node3D.new()
 	parent.add_child(bench)
-	_box(bench, Vector3(1.98, 0.09, 1.54), top - Vector3.UP * 0.05, FRAME)
-	_box(bench, Vector3(1.88, 0.08, 1.44), top - Vector3.UP * 0.04, Color("283a63"))
-	_box(bench, Vector3(1.96, 0.026, 1.52), top - Vector3.UP * 0.105, DuelVisuals.YELLOW)
+	_box(bench, Vector3(outer_x, 0.09, outer_z), top - Vector3.UP * 0.05, FRAME)
+	_box(bench, Vector3(inner_x, 0.08, inner_z), top - Vector3.UP * 0.04, Color("283a63"))
+	_box(
+		bench,
+		Vector3(outer_x - 0.02, 0.026, outer_z - 0.02),
+		top - Vector3.UP * 0.105,
+		DuelVisuals.YELLOW,
+	)
 	for side: float in [-1.0, 1.0]:
-		_box(bench, Vector3(0.05, 0.07, 1.54), top + Vector3(side * 0.965, 0.035, 0), FRAME)
-		_box(bench, Vector3(1.88, 0.07, 0.05), top + Vector3(0, 0.035, side * 0.745), FRAME)
-		for depth: float in [-0.65, 0.65]:
-			var foot := Vector3(x + side * 0.88, 0.35, TABLE.z + depth)
+		_box(
+			bench,
+			Vector3(rail, rail_height, outer_z),
+			top + Vector3(side * (half.x + rail * 0.5), rail_height * 0.5, 0),
+			FRAME,
+		)
+		_box(
+			bench,
+			Vector3(inner_x, rail_height, rail),
+			top + Vector3(0, rail_height * 0.5, side * (half.z + rail * 0.5)),
+			FRAME,
+		)
+		for depth: float in [-(half.z - 0.07), half.z - 0.07]:
+			var foot := Vector3(x + side * (half.x - 0.06), 0.35, TABLE.z + depth)
 			_box(bench, Vector3(0.078, 0.70, 0.078), foot, FRAME)
 	_box(
 		bench,
-		Vector3(1.99, 0.002, 1.56),
+		Vector3(outer_x + 0.01, 0.002, outer_z + 0.02),
 		Vector3(x + 0.08, 0.014, TABLE.z + 0.11),
 		Color("202b40"),
 	)
