@@ -350,9 +350,18 @@ func _attempt() -> bool:
 		return false
 	var finished: bool = after.match_winner != DuelMatch.Side.NONE
 	if after.phase == PHASE.SAME_CELL:
+		var scale_x := (
+			_game.get_window().get_screen_transform().get_scale().x
+			if _game.get_viewport() == _game.get_window()
+			else 1.0
+		)
+		var display := Vector2i(_game.pixels.size.ceil())
+		var expected_low: Vector2i = DuelPixelViewport.resolution(display, scale_x).low
+		var expected_split := Vector2i(expected_low.x, expected_low.y >> 1)
 		if (
 			not _game.pixels.split or _sounds.count("sameCell") != 1
-			or _game.pixels.views[1].size != Vector2i(180, 160)
+			or _game.pixels.views[0].size != expected_split
+			or _game.pixels.views[1].size != expected_split
 		):
 			return false
 	elif after.phase == PHASE.ROUND_RESULT and not await _click("advance"):
