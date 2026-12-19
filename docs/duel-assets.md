@@ -13,7 +13,7 @@ python3 -B scripts/restore_duel.py verify
 just import
 just check sculta
 just check unit
-just lab playtest items
+just preview
 ```
 
 [恢复脚本](../scripts/restore_duel.py)复用 [Git 提取和写入保护](../scripts/assets.py)。原型的文件分布在 `assets/`、`public/` 和 `src/`，没有 `dist/<版本>` 交付包，因此使用[独立清单](../game/assets/duel_assets.json)。脚本按完整提交读取 Git 对象，不切换上游分支。它在临时目录核对 40 项原件，适配十三份源文件，再调用与 `just assets sculta` 相同的严格编译入口。26 项派生文件也必须匹配清单中的 SHA-256。全部核对通过后才写入 `game/assets/duel_local/`。重复恢复保留匹配的文件，遇到本地差异时停止。先查明差异并保留本地改动，再重试。
@@ -33,7 +33,7 @@ just lab playtest items
 | 控件和音色 | [图标](../game/assets/ui/duel_controls.svg)由路径绘制。[试听器](../game/shared/duel_sounds.gd)在 Godot 合成十三件物品的撞击和滑行音色，试听页另提供七个流程提示音 | 随工程提供。Kenney 的 CC0 素材仅作风格参考 |
 | 三段音乐 | `public/audio/` 的 `champion-now.mp3`、`victory-lap.mp3` 和 `game-over.mp3` | 缺曲目作者和分发许可记录。仅供有权使用者本地试听 |
 
-模型、音频、贴图、字体和艺术字的 `.import` 设置随工程提交。WOFF2 使用 Godot 的 Keep File，在主线程通过 `FontFile.data` 读取并检查字形。这样能避开本次在 Godot 4.7.1 并行导入字体时观察到的崩溃。中文依赖设备上的苹方、思源黑体或微软雅黑，缺少中文字形的设备仍需补齐字体。受限原件、派生物及包含它们的截图或录音留在本地，公开记录可引用命令、退出码和检查摘要。
+模型、音频、贴图、字体和艺术字的 `.import` 设置随工程提交。WOFF2 使用 Godot 的 Keep File，在主线程通过 `FontFile.data` 读取并检查字形。这样能避开 Godot 并行导入字体时观察到的崩溃。界面中文使用随工程提供的 Noto Sans SC 子集，缺文件时才回退到苹方、思源黑体或微软雅黑。受限原件、派生物及包含它们的截图或录音留在本地，公开记录可引用命令、退出码和检查摘要。
 
 ## 模型与姿态
 
@@ -72,7 +72,7 @@ just lab playtest items
 
 ## 查看和取证
 
-运行 `just lab playtest items` 打开 360×640 视口，或用 `just lab playtest items -- --tall` 查看 390×844。点底部箭头或按左右方向键翻页。点「看物品」打开同一比例的十三件对照页。十三件均已进入正式池，当前没有黄字标记的未入池物品。点任一模型进入特写，点「比例对照」返回。十个画面各自展示固定样例，比分和事件相互独立。亮牌的百分比取自原型 `balloon__mug` 样例。展示不推进正式对局，也不计算胜率。
+运行 `just preview`，打开 `?case=items` 查看 360×640 视口，或打开 `?case=items_tall` 查看 390×844。点底部箭头或按左右方向键翻页。点「看物品」打开同一比例的十三件对照页。十三件均已进入正式池，当前没有黄字标记的未入池物品。点任一模型进入特写，点「比例对照」返回。十个画面各自展示固定样例，比分和事件相互独立。亮牌的百分比取自原型 `balloon__mug` 样例。展示不推进正式对局，也不计算胜率。
 
 | 画面 | 核对重点 |
 | --- | --- |
@@ -87,8 +87,7 @@ just lab playtest items
 展示只验证两种竖屏尺寸的固定排版。桌面以两件历史记录和「先点选物品」展示待选状态，准备页展示「按住旋转」。[正式入口](duel-round.md)支持历史横向滚动、教学提示、选中标记、拖选与双指旋转，需实机检查热区和遮挡。滑行与普通结算按同一比例画出终点前 16 格，物品放大展示，计分点按剩余距离定位。窄屏复用时还需结合跟拍转场、变化中的数字和同格双机位测距检查遮挡。自动取证检查每件物品的滑行音色是否启动。连续滑行的速度调制、设备听感和物理手感仍需人验，当前 `PHYSICS_CONFIRMED_IDS` 为空。
 
 ```bash
-just lab capture items --seed 42
-just lab capture items --seed 42 -- --tall
+just preview
 ```
 
-对两个输出目录分别运行 `just lab verify <证据目录>`。每次采集 51 张截图，包含十个 HUD 画面、比例对照、十三件各自的特写、结构和实战姿态 4，以及音画页。自动检查静音键是否齐全、文字是否超宽，以及实际按钮热区至少 44×44 像素、互不重叠且不越界。人工验收还要查看模型比例、中文字体、长昵称、按钮与模型遮挡，并在目标设备试听。自动检查保留 `human_review=pending`。
+浏览器分别打开 `?case=items` 和 `?case=items_tall`。人工查看十个 HUD 画面、比例对照、十三件各自的特写、结构和实战姿态 4，以及音画页，并核对静音键、文字宽度和按钮热区。模型比例、中文字体、长昵称、按钮与模型遮挡，以及目标设备上的听感，仍须验收人确认。

@@ -4,7 +4,7 @@ const CENTER := Vector2(48, 48)
 const ACTION := DuelPointerDedup.Action
 
 
-func test_native_touch_moves_once_and_emulated_click_stays_available_to_gui() -> void:
+func test_native_touch_moves_once_and_activates_gui_once_with_emulated_click() -> void:
 	var input := DuelPointerDedup.new()
 	var click := _click(true)
 	click.device = InputEvent.DEVICE_ID_EMULATION
@@ -32,10 +32,12 @@ func test_native_touch_moves_once_and_emulated_click_stays_available_to_gui() ->
 		func() -> void:
 			taps.append(true),
 	)
+	viewport.push_input(_touch(0, CENTER), true)
 	viewport.push_input(click, true)
 	var release := _click(false)
 	release.device = InputEvent.DEVICE_ID_EMULATION
 	assert_int(input.feed(release)).is_equal(ACTION.IGNORE)
+	viewport.push_input(_touch(0, CENTER, false), true)
 	viewport.push_input(release, true)
 	assert_array(taps).is_equal([true])
 

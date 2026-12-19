@@ -27,3 +27,10 @@ elif [[ $? -eq 1 ]]; then
 else
     exit 1
 fi
+
+godot_bin="${GODOT_BIN:-godot}"
+if ! godot_version="$("$godot_bin" --version 2>&1)"; then
+    printf '无法读取 Godot 版本：%s\n' "$godot_bin" >&2
+    exit 1
+fi
+python3 -B -c 'import sys; sys.path.insert(0, "scripts"); import web_preview; raise SystemExit(web_preview.report_toolchain(sys.argv[1]))' "$godot_version"

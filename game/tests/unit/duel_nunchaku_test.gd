@@ -1,7 +1,7 @@
 extends GdUnitTestSuite
 
 const ITEM := "nunchaku"
-const FORMAL := "b31398a0700a794fb90b32898132e0abb9d7c95b33f1089f166bfdf3925c877f"
+const FORMAL := "6fa8827854c6e70dfd3c4c93a8ed472b56873bd9049af9418dd9026f15e5b842"
 const SCENE := preload("res://scenes/main.tscn")
 
 

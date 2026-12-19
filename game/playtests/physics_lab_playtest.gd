@@ -15,6 +15,8 @@ const CAMERA_RIG := 1
 
 const PHASE := DuelMatch.Phase
 
+var _managed := false
+var _launch_args := PackedStringArray()
 var _arena := DuelArena.new()
 var _overview_camera: Camera3D
 var _pixels: DuelPixelViewport
@@ -59,7 +61,7 @@ static func hotdog_launches() -> Array[Dictionary]:
 
 func _ready() -> void:
 	add_child(_arena)
-	var args := OS.get_cmdline_user_args()
+	var args := _launch_args if _managed else OS.get_cmdline_user_args()
 	if "--replay" in args:
 		_batch.call_deferred()
 		return
@@ -69,7 +71,8 @@ func _ready() -> void:
 		_connect_race()
 		_probe.call_deferred(args)
 		return
-	get_window().title = "双轨物理实验室"
+	if not _managed:
+		get_window().title = "双轨物理实验室"
 	_build_view()
 	_connect_race()
 	_apply_launch_args(args)
@@ -84,6 +87,13 @@ func _process(delta: float) -> void:
 		_settle_hold += delta
 		if _settle_hold >= _settle_hold_limit:
 			get_tree().quit(0)
+
+
+func configure(params: Dictionary) -> void:
+	_managed = true
+	_launch_args = PackedStringArray(["--preset", str(params.get("preset", "catalog"))])
+	if str(params.get("rig", false)) in ["1", "true"]:
+		_launch_args.append("--rig")
 
 
 func _connect_race() -> void:
@@ -125,7 +135,12 @@ func _apply_launch_args(args: PackedStringArray) -> void:
 
 
 func _batch() -> void:
-	var batch := PhysicsReplayBatch.new()
+	var script := load("res://tools/physics_replay_batch.gd") as Script
+	if script == null:
+		push_error("缺少回放工具脚本：res://tools/physics_replay_batch.gd")
+		get_tree().quit(1)
+		return
+	var batch: Variant = script.new()
 	get_tree().quit(await batch.run(_arena.race, _arena, "physics_lab"))
 
 
@@ -134,7 +149,6 @@ func _build_view() -> void:
 	_camera_mode = OptionButton.new()
 	_pose = OptionButton.new()
 	_status = Label.new()
-	_dialog = FileDialog.new()
 	_overview_camera = Camera3D.new()
 	_overview_camera.environment = _arena.environment
 	_overview_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
@@ -153,6 +167,8 @@ func _build_view() -> void:
 	_rig = DuelCameraRig.new()
 	add_child(_rig)
 	var overlay := MarginContainer.new()
+	overlay.theme = Theme.new()
+	overlay.theme.default_font = DuelVisuals.ui_font()
 	add_child(overlay)
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for side: String in ["top", "bottom", "left", "right"]:
@@ -198,13 +214,15 @@ func _build_view() -> void:
 	_controls.append(_pose)
 	_controls.append(_button(row, "按选择投放", _start))
 	_controls.append(_button(row, "同初态复跑", _reset))
-	_controls.append(_button(row, "加载投放记录", _open_load_dialog))
-	_dialog.access = FileDialog.ACCESS_FILESYSTEM
-	_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
-	_dialog.filters = PackedStringArray(["*.bin ; 投放记录"])
-	_dialog.current_dir = ProjectSettings.globalize_path("res://reports/")
-	_dialog.file_selected.connect(_load_file)
-	add_child(_dialog)
+	if not OS.has_feature("web"):
+		_dialog = FileDialog.new()
+		_controls.append(_button(row, "加载投放记录", _open_load_dialog))
+		_dialog.access = FileDialog.ACCESS_FILESYSTEM
+		_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+		_dialog.filters = PackedStringArray(["*.bin ; 投放记录"])
+		_dialog.current_dir = ProjectSettings.globalize_path("res://reports/")
+		_dialog.file_selected.connect(_load_file)
+		add_child(_dialog)
 	column.add_child(_status)
 	var fingerprint := Label.new()
 	fingerprint.text = "60 Hz    SHA-256    " + DuelRace.fingerprint()

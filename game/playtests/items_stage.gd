@@ -33,7 +33,7 @@ func _ready() -> void:
 	_viewport.size = Vector2i(size) * 2
 	_viewport.transparent_bg = true
 	_viewport.own_world_3d = true
-	_viewport.msaa_3d = Viewport.MSAA_4X
+	_viewport.msaa_3d = Viewport.MSAA_DISABLED if OS.has_feature("web") else Viewport.MSAA_4X
 	container.scale = Vector2.ONE * 0.5
 	container.add_child(_viewport)
 	var camera := Camera3D.new()

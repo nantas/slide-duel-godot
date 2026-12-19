@@ -6,8 +6,8 @@ set dotenv-load
 mod check 'just/check'
 # 素材同步、版本切换、导入、校验与 Sculta 原型模型编译。
 mod assets 'just/assets'
-# 启动体验场景、生成媒体对比和运行有窗口的单测。
-mod lab 'just/lab'
+# 导出 Web 预览，并在本机与局域网提供访问。
+mod preview 'just/preview'
 # 创建、查询和验证 Git worktree。
 mod wt 'just/wt'
 

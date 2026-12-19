@@ -5,7 +5,7 @@
 ## 开发循环
 
 - [日常开发](workflows/daily.md)适用于单人本地开发，从 `just init` 到修改、验证和提交。
-- [检查与单测](workflows/checks.md)用于按改动选查及复验，涵盖 `just check affected`、`just check pre-commit`、`just check unit`、`just check all` 和 Playtest。
+- [检查与单测](workflows/checks.md)用于按改动选查及复验，涵盖 `just check affected`、`just check pre-commit`、`just check unit`、`just check replay`、`just check all` 和 `just preview`。
 - [录制验收证据](workflows/recording.md)用于制作 PR 运行记录中的截图、视频和对比。
 - [准备和清理 Worktree](workflows/worktree.md) 用于为独立写入或只读核对准备、初始化和移除检出。
 - [同步素材](workflows/assets-sync.md)用于新检出、切分支后或导出前恢复锁定素材和导入产物。

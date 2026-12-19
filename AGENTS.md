@@ -1,6 +1,6 @@
 # AGENTS.md
 
-本仓库是可用于启动新游戏的 Godot 4.7 骨架。项目默认使用中文协作。
+本仓库是可用于启动新游戏的 Godot 4.8 骨架。项目默认使用中文协作。
 
 ## 快速上手
 
@@ -19,7 +19,9 @@
 | `just init` | 首次检出后检查工具并启用 Git hooks。 |
 | `just import` | 建立 Godot 资源和脚本类缓存。 |
 | `just play` | 启动游戏并加载入口场景。 |
+| `just preview` | 导出 Web，并在本机与局域网打开统一预览。 |
 | `just check unit` | 无窗口运行单测。 |
+| `just check replay <record>` | 以 60 Hz 无窗口复跑投放记录。 |
 | `just assets sculta <SRC>` | 把 Sculta 原型模型编译为 `.glb`，门禁通过后写入。加 `--preview <PNG>` 生成预览图。 |
 | `just check sculta [PATHS...]` | 校验 `.sculta` 源文件，省略路径时扫描 `game/`。 |
 | `just check affected` | 按暂存改动运行受影响的检查。加 `--dry-run` 可预览。 |
@@ -28,7 +30,7 @@
 
 ## 技术栈
 
-- Godot 4.7、静态类型 GDScript、Mobile 渲染、Jolt 3D 物理、gdUnit4 6.0.0。
+- Godot 4.8、静态类型 GDScript、`gl_compatibility` 渲染、Jolt 3D 物理、gdUnit4 6.0.0。
 - 设计视口为 1280×720，入口场景按屏幕缩放配置窗口。
 - `just` 1.58+ 统一开发命令，仓库级脚本使用 Bash 和 Python 3。
 - `gdscript-formatter` 用于格式检查和 lint，Cocogitto（`cog`）用于校验提交消息。

@@ -11,7 +11,7 @@ for arg in "$@"; do
             path) project="$arg" ;;
             log)
                 if [[ "$arg" == /dev/* || -c "$arg" || -b "$arg" ]]; then
-                    printf '错误：Godot 4.7.1 RotatedFileLogger 会因设备日志路径崩溃；请省略 --log-file 或使用普通临时文件路径：%s\n' "$arg" >&2
+                    printf '错误：Godot 的 RotatedFileLogger 会因设备日志路径崩溃；请省略 --log-file 或使用普通临时文件路径：%s\n' "$arg" >&2
                     exit 2
                 fi ;;
         esac
@@ -27,12 +27,12 @@ for arg in "$@"; do
         --log-file=*)
             value="${arg#--log-file=}"
             if [[ "$value" == /dev/* || -c "$value" || -b "$value" ]]; then
-                printf '错误：Godot 4.7.1 RotatedFileLogger 会因设备日志路径崩溃；请省略 --log-file 或使用普通临时文件路径：%s\n' "$value" >&2
+                printf '错误：Godot 的 RotatedFileLogger 会因设备日志路径崩溃；请省略 --log-file 或使用普通临时文件路径：%s\n' "$value" >&2
                 exit 2
             fi ;;
         -d|--debug)
             if [[ ! -t 0 ]]; then
-                printf '错误：非交互 LocalDebugger 遇到 EOF 会退出，导致 Godot 4.7.1 关闭时发生 0x1d8 崩溃；请省略 -d 或在 TTY 中交互运行。\n' >&2
+                printf '错误：非交互 LocalDebugger 遇到 EOF 会退出，导致 Godot 关闭时发生 0x1d8 崩溃；请省略 -d 或在 TTY 中交互运行。\n' >&2
                 exit 2
             fi ;;
     esac
