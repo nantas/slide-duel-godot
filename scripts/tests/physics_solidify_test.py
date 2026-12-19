@@ -219,7 +219,44 @@ class PhysicsSolidifyTest(unittest.TestCase):
         status_env = physics_solidify.evaluate_signoff_status(signoff_data, live_after_track_edit)
         self.assertEqual(status_env["confirmed_formal_ids"], [])
         self.assertEqual(set(status_env["stale_items"]), {"balloon", "mug", "hotdog"})
+    def test_calibration_timeout_is_reported_without_writing_catalog(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with mock.patch.object(
+                physics_solidify,
+                "run_cmd",
+                side_effect=__import__("subprocess").TimeoutExpired(["godot"], 0.01),
+            ):
+                with self.assertRaises(physics_solidify.SolidifyError):
+                    physics_solidify.run_calibration_report(
+                        root,
+                        items=["mug"],
+                        catalog_path=None,
+                        out_path=root / "report.json",
+                        timeout_sec=0.01,
+                    )
+            self.assertFalse((root / "report.json").exists())
 
+    def test_atomic_group_rolls_back_when_second_replace_fails(self):
+        from scripts._lib.atomic_io import atomic_write_group
 
-if __name__ == "__main__":
-    unittest.main()
+        with tempfile.TemporaryDirectory() as tmp:
+            first = Path(tmp) / "first.json"
+            second = Path(tmp) / "second.json"
+            first.write_text("old first", encoding="utf-8")
+            second.write_text("old second", encoding="utf-8")
+            real_replace = __import__("os").replace
+            calls = 0
+
+            def replace_once(source, target):
+                nonlocal calls
+                calls += 1
+                if calls == 2:
+                    raise OSError("模拟第二文件替换失败")
+                return real_replace(source, target)
+
+            with mock.patch("scripts._lib.atomic_io.os.replace", side_effect=replace_once):
+                with self.assertRaises(OSError):
+                    atomic_write_group({first: "new first", second: "new second"})
+            self.assertEqual(first.read_text(encoding="utf-8"), "old first")
+            self.assertEqual(second.read_text(encoding="utf-8"), "old second")

@@ -15,6 +15,11 @@
 
 [工程词汇表](glossary.md) · [项目上下文](../CONTEXT.md) · [架构决策](adr/)
 
+- [ADR 0001 五层单向依赖](adr/0001-unidirectional-layer-dependencies.md)
+- [ADR 0002 JSON 物理目录与分层指纹](adr/0002-json-physics-catalog-and-layered-fingerprints.md)
+- [ADR 0003 独立 World3D 与零容差二进制回放](adr/0003-isolated-world3d-zero-tolerance-binary-replay.md)
+- [ADR 0004 关卡场景与模型刚体接缝](adr/0004-level-scenes-and-model-rig-binding.md)
+
 ## 文档写法
 
 - 先写当前入口与模块职责，再写依赖、关键流程和约束。代码或配置细节链接到对应文件。

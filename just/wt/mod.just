@@ -33,7 +33,7 @@ add NAME="" BRANCH="":
         exit "$result"
     fi
 
-# 列出本仓 Git 注册的 worktree。
+[doc("列出本仓 Git 注册的 worktree。")]
 list ARG="":
     @case "${1:-}" in -h|--help) exec just help wt list ;; '') exec git worktree list ;; *) echo 'Usage: just wt list' >&2; exit 2 ;; esac
 

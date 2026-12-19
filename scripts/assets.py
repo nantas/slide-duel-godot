@@ -141,7 +141,7 @@ def stage_sources(lock, stage):
     def git(*args, stdout=subprocess.PIPE):
         result = subprocess.run(
             ["git", "-C", str(repo), "--literal-pathspecs", *args],
-            stdout=stdout, stderr=subprocess.PIPE, env=environment,
+            stdout=stdout, stderr=subprocess.PIPE, env=environment, timeout=300,
         )
         if result.returncode:
             raise AssetError(f"读取本地资产仓失败：{result.stderr.decode(errors='replace').strip()}")
@@ -270,7 +270,7 @@ def run(arguments):
         if previous is not None:
             verify(previous)
         if arguments.command == "import":
-            return subprocess.run(["just", "import"], cwd=ROOT).returncode
+            return subprocess.run(["just", "import"], cwd=ROOT, timeout=300).returncode
         return 0
 
     lock = read_lock(arguments.lock.read_bytes()) if checkout else previous

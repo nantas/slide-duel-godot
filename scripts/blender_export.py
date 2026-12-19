@@ -198,15 +198,16 @@ def process(item, spec, build):
     parts = spec['parts']
     require(parts and all(0 < part['mass'] < math.inf and part['colliders'] for part in parts.values()),
             '部件质量或碰撞描述无效')
-    if item == 'hotdog':
-        require(set(parts) == {'bun', 'sausage'}, '清单部件必须为 bun 和 sausage')
-        require([c['shape'] for c in parts['bun']['colliders']] == ['box'] * 3
-                and [c['shape'] for c in parts['sausage']['colliders']] == ['capsule'], '热狗需要三个子盒和一个胶囊')
-    if item == 'nunchaku':
-        require(set(parts) == {'stick_a', 'stick_b'}, '清单部件必须为 stick_a 和 stick_b')
-        require(set(spec.get('visual_parts', {})) == {'chain_link'}, '双截棍需要 chain_link 视觉模板')
-        require(all([c['shape'] for c in p['colliders']] == ['box', 'ball'] for p in parts.values()),
-                '每根棍需要一个子盒和一个球')
+    expected_shapes = spec.get('expected_collider_shapes', {})
+    require(isinstance(expected_shapes, dict) and set(expected_shapes) == set(parts),
+            '清单缺少 expected_collider_shapes')
+    for part_name, shapes in expected_shapes.items():
+        require([collider['shape'] for collider in parts[part_name]['colliders']] == shapes,
+                f'{part_name} 的碰撞形状不符：需要 {shapes}')
+    required_visual_parts = spec.get('required_visual_parts', [])
+    require(isinstance(required_visual_parts, list)
+            and set(required_visual_parts) == set(spec.get('visual_parts', {})),
+            f"required_visual_parts 与视觉模板不符：{required_visual_parts}")
     aligned(spec['anchor'], ORIGIN, EPSILON, '计分锚点')
     if not build:
         return validate(target, spec)

@@ -143,6 +143,7 @@ def read_godot_version() -> str:
             check=False,
             capture_output=True,
             text=True,
+            timeout=30,
         )
     except OSError as error:
         raise PreviewError(f"无法运行 Godot：{godot_bin()}（{error}）") from error
@@ -178,6 +179,7 @@ def git_output(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
         check=False,
         capture_output=True,
         text=True,
+        timeout=30,
     )
 
 
@@ -243,6 +245,7 @@ def export_web(repo: Path, *, debug: bool) -> None:
         ["bash", "scripts/run-godot.sh", "--headless", "--path", "game", flag, PRESET, "web/index.html"],
         cwd=repo,
         check=False,
+        timeout=300,
     )
     if result.returncode != 0:
         raise PreviewError(f"Web 导出失败，退出码 {result.returncode}。")
@@ -262,6 +265,7 @@ def _ipconfig_addr(iface: str) -> str:
         check=False,
         capture_output=True,
         text=True,
+        timeout=30,
     )
     return result.stdout.strip() if result.returncode == 0 else ""
 
@@ -641,6 +645,7 @@ def pid_is_preview(pid: int) -> bool:
         check=False,
         capture_output=True,
         text=True,
+        timeout=30,
     )
     command = result.stdout
     return result.returncode == 0 and "web_preview.py" in command and " serve" in f" {command}"

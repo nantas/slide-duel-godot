@@ -15,6 +15,11 @@
       "center": [0, 0, 0],
       "anchor": [0, 0, 0],
       "clearance": 0.0025,
+      "expected_collider_shapes": {
+        "bun": ["box", "box", "box"],
+        "sausage": ["capsule"]
+      },
+      "required_visual_parts": [],
       "parts": {
         "bun": {
           "position": [0, -0.009, 0],
@@ -51,6 +56,11 @@
       "center": [0, 0, 0],
       "anchor": [0, 0, 0],
       "clearance": 0.094,
+      "expected_collider_shapes": {
+        "stick_a": ["box", "ball"],
+        "stick_b": ["box", "ball"]
+      },
+      "required_visual_parts": ["chain_link"],
       "parts": {
         "stick_a": {
           "position": [-0.078, -0.016, 0],

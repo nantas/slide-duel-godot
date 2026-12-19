@@ -10,7 +10,7 @@ TEST_PATH = "game/tests/unit/"
 
 
 def git_output(*args):
-    return subprocess.check_output(["git", *args], text=True).strip()
+    return subprocess.check_output(["git", *args], text=True, timeout=30).strip()
 
 
 def resolve_commit(revision):
@@ -33,8 +33,7 @@ def main():
         for output in ("--name-status", "--patch"):
             subprocess.run(
                 ["git", "--no-pager", "diff", "--no-ext-diff", "--no-textconv", "--find-renames",
-                 output, base, version, "--", TEST_PATH],
-                check=True,
+                 output, base, version, "--", TEST_PATH], check=True, timeout=30,
             )
     except (OSError, subprocess.CalledProcessError) as error:
         print(f"Unit-test comparison failed: {error}.\nSee `just help check unit-review`.", file=sys.stderr)

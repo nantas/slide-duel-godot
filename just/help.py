@@ -77,7 +77,7 @@ def main():
     path = sys.argv[1:]
     if path in (["-h"], ["--help"]):
         path = ["help"]
-    result = subprocess.run(["just", "--dump", "--dump-format", "json"], stdout=subprocess.PIPE, text=True)
+    result = subprocess.run(["just", "--dump", "--dump-format", "json"], stdout=subprocess.PIPE, text=True, timeout=30)
     if result.returncode:
         return result.returncode
 

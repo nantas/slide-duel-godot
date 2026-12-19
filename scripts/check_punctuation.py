@@ -42,7 +42,7 @@ EMOJI_OUTSIDE_SYMBOL_CATEGORIES = frozenset(
 
 
 def git(*args):
-    return subprocess.check_output(["git", *args])
+    return subprocess.check_output(["git", *args], timeout=15)
 
 
 def tracked_markdown():

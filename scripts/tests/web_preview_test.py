@@ -1,6 +1,7 @@
 """验证 Web 预览的导出元数据、模板探测和本地 HTTP 服务。"""
 
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -15,6 +16,10 @@ from scripts import web_preview
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def clean_git_environment():
+    return {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+
+
 class WebPreviewTest(unittest.TestCase):
     def make_repo(self, files=True):
         directory = tempfile.TemporaryDirectory()
@@ -27,19 +32,31 @@ class WebPreviewTest(unittest.TestCase):
             (web / "index.wasm").write_bytes(b"\0asm")
             (web / "index.pck").write_bytes(b"GDPC")
             (web / "index.js").write_text("console.log('ok')\n", encoding="utf-8")
-        subprocess.run(["git", "init"], cwd=repo, check=True, capture_output=True, text=True)
-        subprocess.run(["git", "config", "user.email", "preview@example.com"], cwd=repo, check=True)
-        subprocess.run(["git", "config", "user.name", "preview"], cwd=repo, check=True)
+        environment = clean_git_environment()
+        subprocess.run(["git", "init"], cwd=repo, env=environment, check=True, capture_output=True, text=True)
+        subprocess.run(["git", "config", "user.email", "preview@example.com"], cwd=repo, env=environment, check=True)
+        subprocess.run(["git", "config", "user.name", "preview"], cwd=repo, env=environment, check=True)
         (repo / "README.md").write_text("preview\n", encoding="utf-8")
-        subprocess.run(["git", "add", "README.md", "game"], cwd=repo, check=True)
+        subprocess.run(["git", "add", "README.md", "game"], cwd=repo, env=environment, check=True)
         subprocess.run(
             ["git", "-c", "commit.gpgsign=false", "commit", "-m", "init"],
             cwd=repo,
+            env=environment,
             check=True,
             capture_output=True,
             text=True,
         )
         return repo
+
+    def test_make_repo_ignores_inherited_git_context(self):
+        original = os.environ.get("GIT_DIR")
+        with mock.patch.dict(os.environ, {"GIT_DIR": "/tmp/invalid-git-context"}):
+            repo = self.make_repo()
+        self.assertTrue((repo / ".git").is_dir())
+        if original is None:
+            self.assertNotIn("GIT_DIR", os.environ)
+        else:
+            self.assertEqual(os.environ["GIT_DIR"], original)
 
     def test_requires_godot_48_and_names_template_dir(self):
         self.assertEqual(web_preview.require_godot_48("4.8.stable.official.abc"), "4.8.stable.official.abc")
