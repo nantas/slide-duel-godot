@@ -423,6 +423,9 @@ func _load_track(path: String, complete: Callable) -> void:
 	if _loading.has(path):
 		_loading[path] = complete
 		return
+	if OS.has_feature("web"):
+		complete.call(load(path) if ResourceLoader.exists(path) else null)
+		return
 	if FileAccess.file_exists(path) and ResourceLoader.exists(path):
 		if ResourceLoader.load_threaded_request(path, "AudioStreamMP3") == OK:
 			_loading[path] = complete
@@ -469,6 +472,7 @@ class Motion extends AudioStreamPlayer:
 		var generator := AudioStreamGenerator.new()
 		generator.mix_rate = DuelSounds.RATE
 		generator.buffer_length = 0.04
+		playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 		stream = generator
 		play()
 		_playback = get_stream_playback() as AudioStreamGeneratorPlayback

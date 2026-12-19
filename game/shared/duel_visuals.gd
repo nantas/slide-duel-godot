@@ -152,15 +152,23 @@ static func font(family: String, weight: int) -> FontVariation:
 		if face.get_supported_chars().is_empty():
 			return null
 		faces.append(face)
-	var chinese := SystemFont.new()
-	chinese.font_names = PackedStringArray(["PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei"])
-	chinese.font_weight = weight
+	var chinese := ui_font(weight)
 	var result := FontVariation.new()
 	result.base_font = faces[0]
 	result.variation_opentype = { "weight": weight }
 	result.opentype_features = { "tnum": 1 }
 	result.fallbacks = [faces[1], chinese]
 	return result
+
+
+static func ui_font(weight: int = 500) -> Font:
+	const PATH := "res://assets/fonts/noto_sans_sc_subset.ttf"
+	if ResourceLoader.exists(PATH):
+		return load(PATH) as Font
+	var chinese := SystemFont.new()
+	chinese.font_names = PackedStringArray(["PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei"])
+	chinese.font_weight = weight
+	return chinese
 
 
 static func avatar(player: bool, emotion: String, diameter: int, avatar_id: int = -1) -> Control:

@@ -663,7 +663,7 @@ func _start_round() -> DuelGame:
 
 
 func _main(match_seed := 1) -> DuelGame:
-	var scene := load(ProjectSettings.get_setting("application/run/main_scene")) as PackedScene
+	var scene := load("res://scenes/main.tscn") as PackedScene
 	# 为本场创建独立的双轨世界，避免其他套件残留的物理体注册序号影响 Jolt 求解顺序。
 	var world := auto_free(SubViewport.new()) as SubViewport
 	world.own_world_3d = true

@@ -2,6 +2,7 @@ extends Control
 
 const DESIGN_SIZE := Vector2i(1280, 720)
 
+var _managed := false
 var _capture_dir: String = ""
 var _run_id: String = ""
 var _seed_value: int = 1
@@ -19,8 +20,11 @@ var _saved_on_exit: bool = false
 
 
 func _ready() -> void:
-	_configure_window()
-	_parse_user_args()
+	theme = Theme.new()
+	theme.default_font = DuelVisuals.ui_font()
+	if not _managed:
+		_configure_window()
+		_parse_user_args()
 	seed(_seed_value)
 	_step_button.pressed.connect(_on_step_pressed)
 	_reset_button.pressed.connect(_on_reset_pressed)
@@ -50,12 +54,18 @@ func _notification(what: int) -> void:
 		_write_run_manifest("passed")
 
 
+func configure(params: Dictionary) -> void:
+	_managed = true
+	_seed_value = int(params.get("seed", 1))
+
+
 func _configure_window() -> void:
 	var window := get_window()
 	window.content_scale_size = DESIGN_SIZE
 	window.content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
 	window.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
-	window.size = DESIGN_SIZE
+	if not OS.has_feature("web"):
+		window.size = DESIGN_SIZE
 
 
 func _parse_user_args() -> void:

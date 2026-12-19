@@ -3,6 +3,7 @@ extends Control
 const AUDIT := preload("res://playtests/items_audit.gd")
 const SHEET := preload("res://playtests/items_sheet.gd")
 
+var _managed := false
 var _sheet: SHEET
 var _body: Font
 var _display: Font
@@ -17,17 +18,25 @@ var _hashes := { }
 
 
 func _ready() -> void:
+	theme = Theme.new()
+	theme.default_font = DuelVisuals.ui_font()
 	add_child(_audio)
 	_target = _argument("--capture-dir")
 	if "--tall" in _args:
 		_viewport_size = Vector2i(390, 844)
-	var window := get_window()
-	window.content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
-	window.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
-	window.content_scale_size = _viewport_size
-	window.size = _viewport_size
-	window.move_to_center()
-	var issue := AUDIT.verify()
+	if not _managed:
+		var window := get_window()
+		window.content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
+		window.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
+		window.content_scale_size = _viewport_size
+		if not OS.has_feature("web"):
+			window.size = _viewport_size
+			window.move_to_center()
+	var issue := ""
+	if OS.has_feature("web"):
+		print("网页版仅展示已导入的资源，不校验原始文件。")
+	else:
+		issue = AUDIT.verify()
 	if not issue.is_empty():
 		push_error(issue + "。先运行 python3 -B scripts/restore_duel.py sync 和 just import。")
 		get_tree().quit(1)
@@ -73,6 +82,13 @@ func _notification(what: int) -> void:
 		if _screens.is_empty():
 			_capture()
 		_write_run()
+
+
+func configure(params: Dictionary) -> void:
+	_managed = true
+	_args.clear()
+	if str(params.get("tall", false)) in ["true", "1"]:
+		_args.append("--tall")
 
 
 func _argument(key: String) -> String:

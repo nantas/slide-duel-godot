@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+	<title>重力对决</title>
+	<style>
+		html, body, canvas { width: 100%; height: 100%; margin: 0; overflow: hidden; display: block; background: #141821; color: white; }
+		canvas { touch-action: none; outline: none; }
+		main { position: absolute; inset: 0; display: grid; place-content: center; gap: 16px; text-align: center; font: 16px system-ui, sans-serif; padding: 24px; }
+		progress { width: min(70vw, 320px); accent-color: #70e4cf; }
+	</style>
+	$GODOT_HEAD_INCLUDE
+</head>
+<body>
+	<canvas id="canvas" tabindex="0"></canvas>
+	<main role="status"><span id="message">正在加载重力对决…</span><progress></progress></main>
+	<script src="$GODOT_URL"></script>
+	<script>
+		const loading = document.querySelector('main');
+		const bar = document.querySelector('progress');
+		function fail(error) {
+			bar.remove();
+			document.getElementById('message').textContent = '启动失败：' + error;
+		}
+		if (!document.createElement('canvas').getContext('webgl2')) {
+			fail('浏览器无法使用 WebGL 2，请启用硬件加速或更换浏览器。');
+		} else {
+			try {
+				const engine = new Engine($GODOT_CONFIG);
+				engine.startGame({
+					onProgress(current, total) {
+						if (total > 0) {
+							bar.max = total;
+							bar.value = current;
+						}
+					},
+				}).then(() => loading.remove()).catch(fail);
+			} catch (error) {
+				fail(error);
+			}
+		}
+	</script>
+</body>
+</html>

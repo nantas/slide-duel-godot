@@ -4,6 +4,7 @@ const MAIN := preload("res://scenes/main.tscn")
 
 const PHASE := DuelMatch.Phase
 
+var _managed := false
 var _game := MAIN.instantiate() as DuelGame
 var _args := OS.get_cmdline_user_args()
 var _target := ""
@@ -44,6 +45,8 @@ func _ready() -> void:
 			},
 		}
 	add_child(_game)
+	if _managed or OS.has_feature("web"):
+		return
 	_game.hud.action.connect(_log_action)
 	if not _mixed_item.is_empty() and "--quit-on-settle" in _args:
 		_mixed_round.call_deferred()
@@ -54,7 +57,10 @@ func _ready() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F12:
+	if (
+		not _target.is_empty() and event is InputEventKey and event.pressed
+		and not event.echo and event.keycode == KEY_F12
+	):
 		_capture("manual_%02d" % _screens.size())
 
 
@@ -63,6 +69,15 @@ func _notification(what: int) -> void:
 		if _screens.is_empty():
 			_capture("manual")
 		_write()
+
+
+func configure(params: Dictionary) -> void:
+	_managed = true
+	_game.configure(params)
+	_args = PackedStringArray(["--seed", str(params.get("seed", 1))])
+	var sample := str(params.get("sample_mode", "nunchaku"))
+	if sample in ["nunchaku", "hotdog"]:
+		_args.append("--mixed-" + sample)
 
 
 func _mixed_round() -> void:

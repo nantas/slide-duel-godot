@@ -20,6 +20,7 @@ var _view: Dictionary = { }
 var _pose: DuelItems.Fixture
 var _visual: AABB
 var _can_start := false
+var _managed := false
 var _dpr := 1.0
 
 @onready var arena: DuelArena = $Arena
@@ -36,15 +37,16 @@ var _dpr := 1.0
 
 func _ready() -> void:
 	var window := get_window()
-	if get_viewport() == window:
+	if not _managed and get_viewport() == window:
 		window.title = "重力对决"
 		window.content_scale_size = DESIGN_SIZE
 		window.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 		window.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
-		if DisplayServer.get_name() != "headless":
+		if not OS.has_feature("web") and DisplayServer.get_name() != "headless":
 			window.size = DESIGN_SIZE
 			window.move_to_center()
-			_dpr = window.get_screen_transform().get_scale().x
+	if get_viewport() == window:
+		_dpr = window.get_screen_transform().get_scale().x
 	for camera: Camera3D in pixels.cameras:
 		camera.environment = arena.environment
 	hud.name = "Hud"
@@ -106,7 +108,7 @@ func _physics_process(delta: float) -> void:
 
 func _exit_tree() -> void:
 	# 导演子节点已发出停播命令，退出前留给 Dummy 音频线程一个完整的混音周期。
-	if AudioServer.get_driver_name() == "Dummy":
+	if not OS.has_feature("web") and AudioServer.get_driver_name() == "Dummy":
 		var period := AudioServer.get_time_since_last_mix() + AudioServer.get_time_to_next_mix()
 		OS.delay_usec(ceili(period * 1000000))
 
@@ -132,6 +134,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		handled = prep.handle_input(pointer, camera)
 	if handled:
 		get_viewport().set_input_as_handled()
+
+
+func configure(params: Dictionary) -> void:
+	_managed = true
+	match_seed = int(params.get("seed", match_seed))
 
 
 func snapshot() -> Dictionary:
@@ -207,7 +214,7 @@ func _queue_action(key: String) -> void:
 
 
 func _dispatch(key: String, source: DuelMatch.Phase, attempt: int) -> void:
-	if source == _view.phase and attempt == _view.attempt:
+	if is_inside_tree() and source == _view.phase and attempt == _view.attempt:
 		act(key)
 
 
