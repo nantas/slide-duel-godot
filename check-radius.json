@@ -85,6 +85,7 @@
     "files": [
       "check-radius.json",
       "game/assets/duel_assets.json",
+      "game/entities/items/physics_catalog.json",
       "just/**/*.just",
       "just/**/*.py",
       "justfile",

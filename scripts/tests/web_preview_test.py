@@ -143,15 +143,221 @@ class WebPreviewTest(unittest.TestCase):
             second = web_preview.start_daemon(repo, "127.0.0.1", port)
             self.assertTrue(second["reused"])
             self.assertEqual(second["pid"], first["pid"])
+            # Changing server_hash forces restart instead of reusing stale server code
+            with mock.patch.object(web_preview, "server_hash", return_value="differenthash123"):
+                restarted = web_preview.start_daemon(repo, "127.0.0.1", port)
+            self.assertFalse(restarted["reused"])
+            self.assertNotEqual(restarted["pid"], first["pid"])
             report = web_preview.status(repo)
             self.assertIn("运行中", report)
-            self.assertIn(str(first["pid"]), report)
+            self.assertIn(str(restarted["pid"]), report)
             self.assertIn(f"http://127.0.0.1:{port}/", report)
             self.assertIn("4.8.stable.test", report)
             message = web_preview.stop(repo)
             self.assertIn("已停止", message)
             self.assertIn("未运行", web_preview.status(repo))
             self.assertIn("未在运行", web_preview.stop(repo))
+
+    def test_tuning_draft_catalog_and_baseline_endpoints(self):
+        from urllib.error import HTTPError
+        from urllib.request import Request, urlopen
+
+        repo = self.make_repo()
+        catalog_file = repo / web_preview.CATALOG_REL
+        catalog_file.parent.mkdir(parents=True, exist_ok=True)
+        sample_catalog = {
+            "schema_version": 1,
+            "track_surfaces": {
+                "deck": {"friction": 1.0, "bounce": 0.0},
+                "wall": {"friction": 0.05, "bounce": 0.02},
+                "stop": {"friction": 0.06, "bounce": 0.86},
+            },
+            "materials": {
+                "ceramic": {"friction": 0.5, "bounce": 0.25, "angular_damp": 0.13, "rolling_damp": 0.42}
+            },
+            "items": {
+                "mug": {
+                    "parts": {
+                        "mug": {
+                            "material_id": "ceramic",
+                            "mass": 0.36,
+                            "gravity_scale": 1.0,
+                            "air_drag_x": 0.02,
+                            "air_drag_y": 0.3,
+                        }
+                    }
+                }
+            },
+        }
+        catalog_file.write_text(json.dumps(sample_catalog), encoding="utf-8")
+
+        server = web_preview.make_server("127.0.0.1", 0, web_preview.web_dir(repo), repo)
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(server.shutdown)
+        self.addCleanup(server.server_close)
+
+        # GET /api/tuning-catalog returns live disk catalog
+        with urlopen(f"http://127.0.0.1:{port}/api/tuning-catalog") as resp:
+            self.assertEqual(resp.status, 200)
+            cat_payload = json.loads(resp.read().decode("utf-8"))
+        self.assertTrue(cat_payload["exists"])
+        self.assertEqual(cat_payload["catalog"]["materials"]["ceramic"]["friction"], 0.5)
+
+        # Initial GET /api/tuning-draft is empty and writable on loopback
+        with urlopen(f"http://127.0.0.1:{port}/api/tuning-draft") as resp:
+            empty_draft = json.loads(resp.read().decode("utf-8"))
+        self.assertFalse(empty_draft["exists"])
+        self.assertTrue(empty_draft["writable"])
+
+        # POST invalid payload returns 400
+        bad_req = Request(
+            f"http://127.0.0.1:{port}/api/tuning-draft",
+            data=json.dumps({"catalog": {"schema_version": 1}}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with self.assertRaises(HTTPError) as ctx:
+            urlopen(bad_req)
+        self.assertEqual(ctx.exception.code, 400)
+
+        # POST valid draft persists to game/reports/physics_tuning/draft.json
+        edited = json.loads(json.dumps(sample_catalog))
+        edited["materials"]["ceramic"]["friction"] = 0.42
+        post_req = Request(
+            f"http://127.0.0.1:{port}/api/tuning-draft",
+            data=json.dumps({"note": "降低硬瓷摩擦", "catalog": edited}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urlopen(post_req) as resp:
+            self.assertEqual(resp.status, 200)
+            saved = json.loads(resp.read().decode("utf-8"))
+        self.assertEqual(saved["status"], "saved")
+        self.assertTrue(web_preview.tuning_draft_path(repo).is_file())
+
+        # GET /api/tuning-draft reads back persisted draft
+        with urlopen(f"http://127.0.0.1:{port}/api/tuning-draft") as resp:
+            loaded = json.loads(resp.read().decode("utf-8"))
+        self.assertTrue(loaded["exists"])
+        self.assertEqual(loaded["draft"]["note"], "降低硬瓷摩擦")
+        self.assertEqual(loaded["draft"]["catalog"]["materials"]["ceramic"]["friction"], 0.42)
+
+        # Non-loopback client is rejected with 403 on POST and DELETE
+        with mock.patch.object(web_preview, "is_loopback_address", return_value=False):
+            with self.assertRaises(HTTPError) as post_ctx:
+                urlopen(post_req)
+            self.assertEqual(post_ctx.exception.code, 403)
+            del_req = Request(f"http://127.0.0.1:{port}/api/tuning-draft", method="DELETE")
+            with self.assertRaises(HTTPError) as del_ctx:
+                urlopen(del_req)
+            self.assertEqual(del_ctx.exception.code, 403)
+
+        # Loopback DELETE clears draft
+        del_req = Request(f"http://127.0.0.1:{port}/api/tuning-draft", method="DELETE")
+        with urlopen(del_req) as resp:
+            self.assertEqual(resp.status, 200)
+        self.assertFalse(web_preview.tuning_draft_path(repo).exists())
+
+        # GET /api/tuning-baseline returns saved review baseline & summary
+        web_preview._write_json_atomic(web_preview.tuning_baseline_path(repo), sample_catalog)
+        web_preview._write_json_atomic(web_preview.tuning_summary_path(repo), {"affected_items": ["mug"]})
+        with urlopen(f"http://127.0.0.1:{port}/api/tuning-baseline") as resp:
+            base_payload = json.loads(resp.read().decode("utf-8"))
+        self.assertTrue(base_payload["exists"])
+        self.assertEqual(base_payload["summary"]["affected_items"], ["mug"])
+
+    def test_tuning_draft_rejects_cross_site_and_non_json_and_handles_concurrent_posts(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from urllib.error import HTTPError
+        from urllib.request import Request, urlopen
+
+        repo = self.make_repo()
+        valid_catalog = {
+            "schema_version": 1,
+            "track_surfaces": {
+                "deck": {"friction": 1.0, "bounce": 0.0},
+                "wall": {"friction": 0.05, "bounce": 0.02},
+                "stop": {"friction": 0.06, "bounce": 0.86},
+            },
+            "materials": {
+                "ceramic": {"friction": 0.5, "bounce": 0.25, "angular_damp": 0.13, "rolling_damp": 0.42}
+            },
+            "items": {
+                "mug": {
+                    "parts": {
+                        "mug": {
+                            "material_id": "ceramic",
+                            "mass": 0.36,
+                            "gravity_scale": 1.0,
+                            "air_drag_x": 0.02,
+                            "air_drag_y": 0.3,
+                        }
+                    }
+                }
+            },
+        }
+        server = web_preview.make_server("127.0.0.1", 0, web_preview.web_dir(repo), repo)
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(server.shutdown)
+        self.addCleanup(server.server_close)
+
+        url = f"http://127.0.0.1:{port}/api/tuning-draft"
+        body = json.dumps({"note": "test", "catalog": valid_catalog}).encode("utf-8")
+
+        # Reject text/plain simple request (blocks no-cors browser CSRF)
+        plain_req = Request(url, data=body, headers={"Content-Type": "text/plain"}, method="POST")
+        with self.assertRaises(HTTPError) as ct_ctx:
+            urlopen(plain_req)
+        self.assertEqual(ct_ctx.exception.code, 415)
+
+        # Reject cross-site Origin
+        evil_origin = Request(
+            url,
+            data=body,
+            headers={"Content-Type": "application/json", "Origin": "https://evil.example"},
+            method="POST",
+        )
+        with self.assertRaises(HTTPError) as orig_ctx:
+            urlopen(evil_origin)
+        self.assertEqual(orig_ctx.exception.code, 403)
+
+        # Reject Sec-Fetch-Site: cross-site
+        cross_site = Request(
+            url,
+            data=body,
+            headers={"Content-Type": "application/json", "Sec-Fetch-Site": "cross-site"},
+            method="POST",
+        )
+        with self.assertRaises(HTTPError) as fetch_ctx:
+            urlopen(cross_site)
+        self.assertEqual(fetch_ctx.exception.code, 403)
+
+        # Accept same-origin concurrent writes without temp-file collision
+        def post_one(idx: int) -> int:
+            payload = json.loads(json.dumps(valid_catalog))
+            payload["materials"]["ceramic"]["friction"] = round(0.4 + idx * 0.01, 3)
+            req = Request(
+                url,
+                data=json.dumps({"note": f"worker-{idx}", "catalog": payload}).encode("utf-8"),
+                headers={
+                    "Content-Type": "application/json",
+                    "Origin": f"http://127.0.0.1:{port}",
+                    "Sec-Fetch-Site": "same-origin",
+                },
+                method="POST",
+            )
+            with urlopen(req) as resp:
+                return resp.status
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            statuses = list(pool.map(post_one, range(8)))
+        self.assertEqual(statuses, [200] * 8)
+        saved = json.loads(web_preview.tuning_draft_path(repo).read_text(encoding="utf-8"))
+        self.assertIn("catalog", saved)
 
 
 class socket_port:

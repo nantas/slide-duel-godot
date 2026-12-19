@@ -13,10 +13,13 @@ import signal
 import socket
 import subprocess
 import sys
+import tempfile
+import threading
 import time
 from datetime import datetime, timezone
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import URLError
+from urllib.parse import urlparse
 from urllib.request import urlopen
 
 
@@ -27,9 +30,16 @@ STATE_ROOT = Path("/tmp/slide-duel-web-preview")
 ROOT_ENV = "SLIDE_DUEL_WEB_PREVIEW_ROOT"
 CASE_QUERIES = (
     "?case=duel_main",
+    "?case=physics_lab",
     "?case=physics_lab&preset=nunchaku",
     "?case=items",
 )
+TUNING_REPORT_REL = Path("game/reports/physics_tuning")
+CATALOG_REL = Path("game/entities/items/physics_catalog.json")
+MAX_DRAFT_BYTES = 2 * 1024 * 1024
+LOOPBACK_HOSTS = {"127.0.0.1", "::1", "::ffff:127.0.0.1"}
+LOOPBACK_ORIGINS = {"127.0.0.1", "localhost", "::1"}
+_DRAFT_LOCK = threading.Lock()
 MIME = {
     ".wasm": "application/wasm",
     ".js": "application/javascript; charset=utf-8",
@@ -294,48 +304,256 @@ def format_access(host: str, port: int, lan_ip: str, *, pid: int | None = None, 
     return "\n".join(lines)
 
 
+def tuning_dir(repo: Path) -> Path:
+    return repo / TUNING_REPORT_REL
+
+
+def tuning_draft_path(repo: Path) -> Path:
+    return tuning_dir(repo) / "draft.json"
+
+
+def tuning_baseline_path(repo: Path) -> Path:
+    return tuning_dir(repo) / "review_baseline.json"
+
+
+def tuning_summary_path(repo: Path) -> Path:
+    return tuning_dir(repo) / "review_summary.json"
+
+
+def is_loopback_address(address: str) -> bool:
+    return address in LOOPBACK_HOSTS
+
+
+def _read_json_file(path: Path) -> dict | None:
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _write_json_atomic(path: Path, payload: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
+    fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    tmp = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
+def _validate_catalog_payload(catalog: object) -> str:
+    try:
+        from scripts import physics_solidify
+    except ImportError:
+        import physics_solidify  # type: ignore[no-redef]
+    errors = physics_solidify.validate_catalog(catalog)
+    return "；".join(errors) if errors else ""
+
+
+def is_trusted_local_origin(origin: str, port: int) -> bool:
+    if not origin:
+        return True
+    parsed = urlparse(origin)
+    if parsed.scheme != "http":
+        return False
+    if parsed.hostname not in LOOPBACK_ORIGINS:
+        return False
+    origin_port = parsed.port if parsed.port is not None else 80
+    return origin_port == port
+
+
 class PreviewHandler(SimpleHTTPRequestHandler):
     extensions_map = {**SimpleHTTPRequestHandler.extensions_map, **MIME}
     repo_id = ""
+    repo_root: Path | None = None
 
     def end_headers(self):
         self.send_header("Cache-Control", CACHE_CONTROL)
         super().end_headers()
 
+    def _send_json(self, status: int, payload: dict) -> None:
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", MIME[".json"])
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _client_ip(self) -> str:
+        return self.client_address[0] if self.client_address else ""
+
+    def _is_local_client(self) -> bool:
+        return is_loopback_address(self._client_ip())
+
+    def _check_local_mutation_guard(self, *, require_json_ct: bool) -> bool:
+        if not self._is_local_client():
+            self._send_json(403, {"error": "仅允许本机（127.0.0.1）修改调参草稿"})
+            return False
+        fetch_site = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
+        if fetch_site == "cross-site":
+            self._send_json(403, {"error": "拒绝跨站修改调参草稿"})
+            return False
+        origin = (self.headers.get("Origin") or "").strip()
+        port = self.server.server_address[1]
+        if origin and not is_trusted_local_origin(origin, port):
+            self._send_json(403, {"error": "拒绝来自非本机同源页面的写入"})
+            return False
+        if require_json_ct:
+            content_type = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+            if content_type != "application/json":
+                self._send_json(415, {"error": "Content-Type 必须是 application/json"})
+                return False
+        return True
+
     def do_GET(self):
-        if self.path.split("?", 1)[0] == "/healthz":
+        route = self.path.split("?", 1)[0]
+        if route == "/healthz":
             self._health()
+            return
+        if route == "/api/tuning-draft":
+            self._get_tuning_draft()
+            return
+        if route == "/api/tuning-baseline":
+            self._get_tuning_baseline()
+            return
+        if route == "/api/tuning-catalog":
+            self._get_tuning_catalog()
             return
         super().do_GET()
 
+    def do_POST(self):
+        route = self.path.split("?", 1)[0]
+        if route == "/api/tuning-draft":
+            self._post_tuning_draft()
+            return
+        self._send_json(404, {"error": f"未知接口：{route}"})
+
+    def do_DELETE(self):
+        route = self.path.split("?", 1)[0]
+        if route == "/api/tuning-draft":
+            self._delete_tuning_draft()
+            return
+        self._send_json(404, {"error": f"未知接口：{route}"})
+
+    def _get_tuning_draft(self) -> None:
+        root = self.repo_root
+        draft = _read_json_file(tuning_draft_path(root)) if root is not None else None
+        self._send_json(
+            200,
+            {
+                "exists": draft is not None,
+                "writable": self._is_local_client(),
+                "draft": draft,
+                "path": str(TUNING_REPORT_REL / "draft.json"),
+            },
+        )
+
+    def _get_tuning_baseline(self) -> None:
+        root = self.repo_root
+        baseline = _read_json_file(tuning_baseline_path(root)) if root is not None else None
+        summary = _read_json_file(tuning_summary_path(root)) if root is not None else None
+        self._send_json(
+            200,
+            {
+                "exists": baseline is not None,
+                "baseline": baseline,
+                "summary": summary,
+            },
+        )
+
+    def _get_tuning_catalog(self) -> None:
+        root = self.repo_root
+        catalog = _read_json_file(root / CATALOG_REL) if root is not None else None
+        if catalog is None:
+            self._send_json(404, {"error": "未找到 physics_catalog.json"})
+            return
+        self._send_json(200, {"exists": True, "catalog": catalog})
+
+    def _post_tuning_draft(self) -> None:
+        if not self._check_local_mutation_guard(require_json_ct=True):
+            return
+        if self.repo_root is None:
+            self._send_json(500, {"error": "未配置仓库根目录"})
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            self._send_json(400, {"error": "无效的 Content-Length"})
+            return
+        if length <= 0:
+            self._send_json(400, {"error": "请求体为空"})
+            return
+        if length > MAX_DRAFT_BYTES:
+            self._send_json(413, {"error": "草稿体积超出 2 MiB 上限"})
+            return
+        raw = self.rfile.read(length)
+        try:
+            body = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            self._send_json(400, {"error": "请求体不是有效 JSON"})
+            return
+        if not isinstance(body, dict):
+            self._send_json(400, {"error": "请求体必须是 JSON 对象"})
+            return
+        catalog = body.get("catalog")
+        err = _validate_catalog_payload(catalog)
+        if err:
+            self._send_json(400, {"error": err})
+            return
+        saved_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        record = {
+            "saved_at": saved_at,
+            "source": str(body.get("source", "physics_lab")),
+            "note": str(body.get("note", "")),
+            "catalog": catalog,
+        }
+        if isinstance(body.get("diff"), dict):
+            record["diff"] = body["diff"]
+        with _DRAFT_LOCK:
+            _write_json_atomic(tuning_draft_path(self.repo_root), record)
+        self._send_json(
+            200,
+            {
+                "status": "saved",
+                "saved_at": saved_at,
+                "path": str(TUNING_REPORT_REL / "draft.json"),
+            },
+        )
+
+    def _delete_tuning_draft(self) -> None:
+        if not self._check_local_mutation_guard(require_json_ct=False):
+            return
+        if self.repo_root is not None:
+            with _DRAFT_LOCK:
+                tuning_draft_path(self.repo_root).unlink(missing_ok=True)
+        self._send_json(200, {"status": "cleared"})
+
     def _health(self):
         meta_path = Path(self.directory) / "meta.json"
-        meta = None
-        if meta_path.is_file():
-            try:
-                meta = json.loads(meta_path.read_text(encoding="utf-8"))
-            except json.JSONDecodeError:
-                meta = None
+        meta = _read_json_file(meta_path)
         payload = {
             "status": "ok",
             "pid": os.getpid(),
             "port": self.server.server_address[1],
             "repo_id": self.repo_id,
+            "server_hash": server_hash(),
             "meta": meta,
         }
-        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        self.send_response(200)
-        self.send_header("Content-Type", MIME[".json"])
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        self._send_json(200, payload)
 
 
 def make_server(host: str, port: int, directory: Path, root: Path) -> ThreadingHTTPServer:
     handler = type(
         "BoundPreviewHandler",
         (PreviewHandler,),
-        {"repo_id": repo_id(root)},
+        {"repo_id": repo_id(root), "repo_root": root.resolve()},
     )
     handler_init = handler.__init__
 
@@ -362,6 +580,10 @@ def serve_forever(repo: Path, host: str, port: int) -> None:
 
 def repo_id(repo: Path) -> str:
     return hashlib.sha256(str(repo.resolve()).encode()).hexdigest()[:16]
+
+
+def server_hash() -> str:
+    return hashlib.sha256(Path(__file__).resolve().read_bytes()).hexdigest()[:16]
 
 
 def state_dir(repo: Path) -> Path:
@@ -464,11 +686,11 @@ def wait_until_ready(repo: Path, pid: int, port: int, log: Path) -> None:
 
 def start_daemon(repo: Path, host: str, port: int) -> dict:
     running = healthy_daemon(repo, port)
-    if running:
+    if running and running.get("health", {}).get("server_hash") == server_hash():
         running["reused"] = True
         return running
     stale = read_state(repo)
-    if stale:
+    if stale or running:
         stop(repo)
     log = log_path(repo)
     env = os.environ.copy()
