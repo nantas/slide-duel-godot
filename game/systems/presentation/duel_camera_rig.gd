@@ -70,8 +70,8 @@ static func turnaround(seconds: float, center: Vector3 = TABLE) -> Dictionary:
 	var arch := sin(PI * t)
 	var target := center.lerp(LAUNCH, t) + Vector3.RIGHT * 0.94 * arch
 	var yaw := lerpf(-90, 90, t)
-	var pitch := lerpf(60, 44, t) + 28.0 * arch
-	var pose := _pose(target, yaw, pitch, lerpf(2.10, 1.65, t), lerpf(2.08, 1.85, t))
+	var pitch := lerpf(68, 44, t) + 24.0 * arch
+	var pose := _pose(target, yaw, pitch, lerpf(0.0, 1.65, t), lerpf(0.0, 1.85, t))
 	pose.hide_opponent = yaw >= 35.0
 	return pose
 
@@ -213,19 +213,14 @@ func update(
 			var pullback := 0.0
 			if _phase == PHASE.PREPARE and lanes.size() == 2:
 				pullback = smoothstep(deadline - 0.25, deadline, _elapsed)
-			pose.offset = lerpf(65.0, 0.0, turn) / pixels.size.y
-			pose.margin = 0.025
-			for side: float in [-1.0, 1.0]:
-				for depth: float in [-1.0, 1.0]:
-					var corner := Vector3(side, 0, depth * 0.92)
-					var box := Vector3(side * 0.64, 0.05 - depth * 0.25, depth * 0.35 - 0.18)
-					points.append(pose.target + corner.lerp(box, turn))
+			var setup := _tabletop_transform(pose, pixels.size, turn)
 			if pullback > 0:
 				var release := follow(lanes, 0.0)
-				var setup := _transform(pose, pixels.size.aspect(), points)
 				var start := _tracking_transform(release, pixels.size, lanes, false, 1.0)
 				_apply(camera, pose, setup.interpolate_with(start, pullback))
 				return
+			_apply(camera, pose, setup)
+			return
 		PHASE.RACING, PHASE.ROUND_RESULT, PHASE.MATCH_RESULT:
 			if lanes.size() == 2:
 				var settled := _phase != PHASE.RACING
@@ -331,6 +326,37 @@ func _frame_overview(pose: Dictionary, aspect: float, menu: bool) -> void:
 	var center := Vector3(left + right, top + bottom + distance * (lower - upper), 0) * 0.5
 	pose.target = inverse.transposed() * center
 	pose.height = 2 * distance * slope
+
+
+func _tabletop_transform(pose: Dictionary, screen: Vector2, turn: float) -> Transform3D:
+	var axes := _axes(pose)
+	var inverse := axes.transposed()
+	var slope := tan(deg_to_rad(FOV * 0.5))
+	var aspect := screen.aspect()
+	var top := lerpf(clampf(132.0 / screen.y, 0.14, 0.28), 0.0, turn)
+	var bottom := lerpf(clampf(44.0 / screen.y, 0.05, 0.12), 0.0, turn)
+	var horizontal := slope * aspect
+	var upper := slope * (1.0 - 2.0 * top)
+	var lower := slope * (1.0 - 2.0 * bottom)
+	var vertical := slope * (1.0 - top - bottom)
+	var margin := lerpf(0.0, 0.025, turn)
+	var distance := maxf(pose.width / aspect, pose.height) * 0.5 / slope
+	var outer := DuelTabletopController.OUTER_HALF
+	var rail_y := DuelTabletopController.RAIL_HEIGHT
+	for side: float in [-1.0, 1.0]:
+		# 水平方向以桌面中部（z = 0）撑满屏宽，保证竖屏中部无左右黑边；转场时过渡到发射盒。
+		for depth: float in [-1.0, 1.0]:
+			var box := Vector3(side * 0.64, 0.05 - depth * 0.25, depth * 0.35 - 0.18)
+			var mid_local := inverse * Vector3(side * outer.x, 0.0, 0.0).lerp(box, turn)
+			distance = maxf(distance, (absf(mid_local.x) + margin) / horizontal + mid_local.z)
+			for height_y: float in [0.0, rail_y]:
+				var corner := Vector3(side * outer.x, height_y, depth * outer.z)
+				var local := inverse * corner.lerp(box, turn)
+				var high := (local.y + margin + local.z * upper) / vertical
+				var low := (-local.y + margin + local.z * lower) / vertical
+				distance = maxf(distance, maxf(high, low))
+	var aim: Vector3 = pose.target + axes.y * (top - bottom) * slope * distance
+	return Transform3D(axes, aim + axes.z * distance)
 
 
 func _transform(pose: Dictionary, aspect: float, points: Array[Vector3]) -> Transform3D:

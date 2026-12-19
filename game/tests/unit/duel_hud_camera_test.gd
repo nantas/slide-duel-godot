@@ -380,7 +380,7 @@ func test_camera_turnaround_near_corners_and_opponent_cull() -> void:
 	var start := DuelCameraRig.turnaround(0)
 	assert_vector(start.target).is_equal(Vector3(-1.18, 0.78, -2.38))
 	assert_float(start.azimuth).is_equal(-90.0)
-	assert_float(start.pitch).is_equal(60.0)
+	assert_float(start.pitch).is_equal(68.0)
 	var mid := DuelCameraRig.turnaround(0.475)
 	assert_float(mid.azimuth).is_equal_approx(0, 0.0001)
 	assert_float(mid.pitch).is_equal_approx(80, 0.0001)
@@ -397,10 +397,17 @@ func test_camera_turnaround_near_corners_and_opponent_cull() -> void:
 		rig.update(pixels, game.snapshot(), 0)
 		var camera := pixels.cameras[0]
 		var table_pose := camera.transform
-		for x: float in [-0.99, 0.99]:
-			for z: float in [-0.905, 0.905]:
-				var corner := DuelArena.TABLE + Vector3(x, 0, z)
-				assert_bool(camera.is_position_in_frustum(corner)).is_true()
+		var outer := DuelTabletopController.OUTER_HALF
+		for x: float in [-outer.x, outer.x]:
+			var far_corner := DuelArena.TABLE + Vector3(x, 0, -outer.z)
+			assert_bool(camera.is_position_in_frustum(far_corner)).is_true()
+		for z: float in [-outer.z, outer.z]:
+			var edge_center := DuelArena.TABLE + Vector3(0, 0, z)
+			assert_bool(camera.is_position_in_frustum(edge_center)).is_true()
+		var origin := Vector3(DuelArena.TABLE.x, 0.0, DuelArena.TABLE.z)
+		for i: int in 6:
+			var slot_pos := origin + DuelTabletopController.slot(i)
+			assert_bool(camera.is_position_in_frustum(slot_pos)).is_true()
 		_pick(game)
 		rig.update(pixels, game.snapshot(), 0)
 		assert_bool(camera.transform.is_equal_approx(table_pose)).is_true()
@@ -426,6 +433,39 @@ func test_camera_turnaround_near_corners_and_opponent_cull() -> void:
 		assert_bool(camera.transform.is_equal_approx(release_pose)).is_true()
 		for lane: Dictionary in lanes:
 			assert_bool(camera.is_position_in_frustum(lane.transform.origin)).is_true()
+
+
+func test_tabletop_fills_portrait_width_and_larger_height_without_hud_overlap() -> void:
+	for entry: Dictionary in [
+		{ "size": Vector2(360, 640), "min_height": 0.58 },
+		{ "size": Vector2(390, 844), "min_height": 0.48 },
+	]:
+		var size: Vector2 = entry.size
+		var pixels := _pixels(size)
+		var rig := auto_free(DuelCameraRig.new()) as DuelCameraRig
+		rig.table_center = DuelArena.TABLE
+		var game := _tabletop()
+		rig.update(pixels, game.snapshot(), 0)
+		var camera := pixels.cameras[0]
+		var hud_layout := DuelVisuals.layout(size)
+		var half := DuelTabletopController.OUTER_HALF
+		var scale := pixels.pixel_scale
+		var mid_l := camera.unproject_position(DuelArena.TABLE + Vector3(-half.x, 0, 0)) * scale
+		var mid_r := camera.unproject_position(DuelArena.TABLE + Vector3(half.x, 0, 0)) * scale
+		var near_c := camera.unproject_position(DuelArena.TABLE + Vector3(0, 0, half.z)) * scale
+		var far_c := camera.unproject_position(DuelArena.TABLE + Vector3(0, 0, -half.z)) * scale
+		var width_ratio := (mid_r.x - mid_l.x) / size.x
+		var height_ratio := (near_c.y - far_c.y) / size.y
+		assert_float(width_ratio).is_greater_equal(0.995)
+		assert_float(height_ratio).is_greater_equal(entry.min_height)
+		var tut: Rect2 = hud_layout.tutorial
+		var ball: Rect2 = hud_layout.trackball
+		var origin := Vector3(DuelArena.TABLE.x, 0.0, DuelArena.TABLE.z)
+		for i: int in 6:
+			var slot_world := origin + DuelTabletopController.slot(i) + Vector3.UP * 0.08
+			var pt := camera.unproject_position(slot_world) * scale
+			assert_float(pt.y).is_greater(tut.end.y)
+			assert_bool(ball.has_point(pt)).is_false()
 
 
 func test_race_and_split_project_real_lane_telemetry_with_right_stop_aligned() -> void:

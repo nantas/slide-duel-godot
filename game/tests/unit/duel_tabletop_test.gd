@@ -23,7 +23,7 @@ func before_test() -> void:
 	_camera.position = Vector3(0, 3, 0)
 	_camera.rotation.x = -PI * 0.5
 	_camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	_camera.size = 2.0
+	_camera.size = 2.6
 	_table.tabletop_reset.connect(
 		func(id: String, reason: String) -> void:
 			_resets.append(id + "/" + reason),
@@ -50,7 +50,7 @@ func test_push_brake_arrival_and_lift_obey_mass_and_speed_limits() -> void:
 			mass,
 			DT,
 		)
-		assert_float(push.x).is_equal_approx(1.5 * DT / mass, 0.00001)
+		assert_float(push.x).is_equal_approx(DuelTabletopController.PUSH_FORCE * DT / mass, 0.00001)
 		var brake := DuelTabletopController.drag_velocity(
 			Vector3.ZERO,
 			Vector3.LEFT,
@@ -58,7 +58,10 @@ func test_push_brake_arrival_and_lift_obey_mass_and_speed_limits() -> void:
 			mass,
 			DT,
 		)
-		assert_float(brake.x).is_equal_approx(1.0 - 2.05 * DT / mass, 0.00001)
+		assert_float(brake.x).is_equal_approx(
+			maxf(0.0, 1.0 - DuelTabletopController.BRAKE_FORCE * DT / mass),
+			0.00001,
+		)
 		var lift := DuelTabletopController.drag_velocity(
 			Vector3.ZERO,
 			Vector3.ONE,
@@ -66,7 +69,7 @@ func test_push_brake_arrival_and_lift_obey_mass_and_speed_limits() -> void:
 			mass,
 			DT,
 		)
-		assert_float(lift.length()).is_less_equal(3.0)
+		assert_float(lift.length()).is_less_equal(DuelTabletopController.MAX_SPEED)
 		var close := DuelTabletopController.drag_velocity(
 			Vector3.ZERO,
 			Vector3.RIGHT * 0.005,
@@ -90,10 +93,11 @@ func test_six_slots_dynamic_jolt_gravity_and_legal_drop_preserve_both_velocities
 	assert_int(_resets.size()).is_equal(6)
 	for i: int in 6:
 		var prop := _table.body_for(POOL[i])
+		var expected := DuelTabletopController.slot(i)
 		assert_bool(prop.freeze).is_false()
 		assert_float(prop.gravity_scale).is_equal(1.0)
-		assert_float(prop.position.x).is_equal_approx((i % 3 - 1) * 0.56, 0.00001)
-		assert_float(prop.position.z).is_equal_approx(-0.26 if i < 3 else 0.26, 0.00001)
+		assert_float(prop.position.x).is_equal_approx(expected.x, 0.00001)
+		assert_float(prop.position.z).is_equal_approx(expected.z, 0.00001)
 	var body := _table.body_for("sponge")
 	_pick(body)
 	var velocity := Vector3(1.13, 0.21, -0.14)
@@ -149,7 +153,8 @@ func test_drag_confirm_freezes_world_pose_until_cancel_and_allows_immediate_seco
 	var height := DuelPrepController.half_extents(body.item, Basis(rotation), DuelItemModel.bounds(
 		body.get_child(-1)
 	)).y
-	assert_bool(body.position.is_equal_approx(Vector3(0, 0.78 + height, -0.26))).is_true()
+	var reset_pos := DuelTabletopController.slot(1) + Vector3.UP * height
+	assert_bool(body.position.is_equal_approx(reset_pos)).is_true()
 	assert_bool(body.global_basis.is_equal_approx(Basis(rotation))).is_true()
 	_pick(body)
 	_up(0.90)
@@ -236,21 +241,22 @@ func test_dragged_ball_stays_rotated_through_physics_sync_and_confirmation() -> 
 func test_oob_keeps_body_dynamic_and_lifted_then_returns_inside_rotated_margin() -> void:
 	await _setup(["sponge"])
 	var body := _table.body_for("sponge")
+	var half_z := DuelTabletopController.HALF.z
 	_pick(body)
 	body.quaternion = Quaternion(Vector3.UP, PI * 0.5)
-	body.position = Vector3(0.2, 0.925, 0.89)
+	body.position = Vector3(0.2, 0.925, half_z + 0.17)
 	body.linear_velocity = Vector3.ZERO
 	body.angular_velocity = Vector3.ZERO
 	_up(0.79, true)
 	assert_array(_resets).is_equal(["sponge/init", "sponge/oob_return"])
 	assert_bool(body.freeze).is_false()
-	assert_float(body.position.z).is_equal_approx(0.89, 0.0001)
-	await _frames(4)
-	assert_float(body.position.z).is_less(0.89)
-	assert_float(body.position.z).is_greater(0.72)
+	assert_float(body.position.z).is_equal_approx(half_z + 0.17, 0.0001)
+	await _frames(2)
+	assert_float(body.position.z).is_less(half_z + 0.17)
+	assert_float(body.position.z).is_greater(half_z)
 	assert_float(body.position.y).is_greater(0.90)
 	await _frames(64)
-	assert_float(body.position.z).is_less_equal(0.72 - 0.11 - 0.02 + 0.004)
+	assert_float(body.position.z).is_less_equal(half_z - 0.11 - 0.02 + 0.004)
 	assert_float(body.position.y).is_less(0.84)
 	assert_float(body.position.x).is_equal_approx(0.2, 0.01)
 	assert_array(_contacts).contains(["sponge/table/oob_return"])
@@ -260,16 +266,20 @@ func test_oob_keeps_body_dynamic_and_lifted_then_returns_inside_rotated_margin()
 func test_drag_target_allows_overhang_and_ordinary_release_slides_back_without_hard_reset() -> void:
 	await _setup(["sponge"])
 	var body := _table.body_for("sponge")
+	var half_z := DuelTabletopController.HALF.z
 	_pick(body)
 	_drag(1.2)
 	await _frames(55)
-	assert_float(body.position.z).is_equal_approx(0.72 - 0.075 - 0.02 + 0.38, 0.005)
+	assert_float(body.position.z).is_equal_approx(
+		half_z - 0.075 - 0.02 + DuelTabletopController.OVERHANG,
+		0.005,
+	)
 	assert_float(body.position.y).is_equal_approx(0.78 + 0.045 + 0.10, 0.005)
 	_up(0.79)
 	assert_array(_confirmed).is_empty()
 	assert_array(_resets).is_equal(["sponge/init", "sponge/oob_return"])
 	await _frames(55)
-	assert_float(body.position.z).is_less_equal(0.72 - 0.075 - 0.02 + 0.004)
+	assert_float(body.position.z).is_less_equal(half_z - 0.075 - 0.02 + 0.004)
 	assert_array(_resets).is_equal(["sponge/init", "sponge/oob_return"])
 
 
@@ -283,7 +293,7 @@ func test_repeated_rotation_events_cannot_accelerate_horizontal_drag_between_ste
 		_table.apply_rotation(Quaternion(Vector3.UP, 0.02), Vector3.UP, "outer")
 	await get_tree().create_timer(0.0, true, true).timeout
 	var speed := Vector2(body.linear_velocity.x, body.linear_velocity.z).length()
-	assert_float(speed).is_equal_approx(1.5 * DT / 0.06, 0.0001)
+	assert_float(speed).is_equal_approx(DuelTabletopController.PUSH_FORCE * DT / 0.06, 0.0001)
 
 
 func test_falling_held_prop_only_emits_one_reset_and_cannot_be_confirmed() -> void:
@@ -311,7 +321,8 @@ func test_true_fall_hard_resets_at_original_slot_and_clears_velocities() -> void
 	await get_tree().create_timer(0.0, true, true).timeout
 	assert_vector(body.linear_velocity).is_equal(Vector3.ZERO)
 	assert_vector(body.angular_velocity).is_equal(Vector3.ZERO)
-	assert_bool(body.position.is_equal_approx(Vector3(-0.56, 0.855, -0.26))).is_true()
+	var slot0 := DuelTabletopController.slot(0)
+	assert_bool(body.position.is_equal_approx(slot0 + Vector3.UP * 0.075)).is_true()
 	assert_array(_resets).is_equal(["sponge/init", "sponge/fall_reset"])
 	await _frames(6)
 	assert_array(_contacts).contains(["sponge/table/fall_reset"])
@@ -392,7 +403,7 @@ func test_jolt_table_and_rail_emit_impulse_sources_and_exclude_item_collisions()
 	await _frames(5)
 	assert_float(first.linear_velocity.x).is_less(1.0)
 	assert_array(_contacts).is_empty()
-	first.position = Vector3(0.79, 0.83, 0.2)
+	first.position = Vector3(DuelTabletopController.HALF.x - 0.15, 0.83, 0.2)
 	first.linear_velocity = Vector3.RIGHT * 2
 	await _frames(10)
 	assert_array(_contacts).contains(["sponge/rail/real", "sponge/table/init"])
@@ -432,7 +443,7 @@ func test_used_item_keeps_original_slot_and_match_result_without_a_pickable_body
 	await _frames(2)
 	var display := _table.used_display(id)
 	assert_object(display).is_not_null()
-	assert_float(display.position.x).is_equal_approx(0.56, 0.0001)
+	assert_float(display.position.x).is_equal_approx(DuelTabletopController.slot(2).x, 0.0001)
 	assert_float(display.get_meta("remaining")).is_equal_approx(3.76, 0.0001)
 	assert_int(display.get_meta("display_precision")).is_equal(2)
 	assert_object(_table.body_for(id)).is_null()
@@ -474,6 +485,51 @@ func test_private_handling_does_not_change_public_snapshot_or_opponent_placement
 		game.advance_tabletop(10.0)
 	assert_str(duel.placement().ai_item).is_equal(control.placement().ai_item)
 	assert_str(duel.placement().ai_fixture_id).is_equal(control.placement().ai_fixture_id)
+
+
+func test_quick_flick_drag_and_release_slides_item_across_table() -> void:
+	await _setup(["mug"])
+	var body := _table.body_for("mug")
+	body.position = Vector3(-0.30, DuelTabletopController.TOP + body.half().y, 0.0)
+	body.linear_velocity = Vector3.ZERO
+	await _frames(2)
+	_pick(body)
+	var start := body.global_position
+	for step: int in range(1, 6):
+		await _frames(1)
+		var world_target := start + Vector3(step * 0.05, 0.0, 0.0)
+		var event := InputEventScreenDrag.new()
+		event.index = 2
+		event.position = _camera.unproject_position(world_target)
+		assert_bool(_table.handle_input(event, _camera)).is_true()
+	var end_pixel := _camera.unproject_position(start + Vector3(0.25, 0.0, 0.0))
+	assert_bool(_table.handle_input(_touch(end_pixel, false), _camera)).is_true()
+	var release_speed := Vector2(body.linear_velocity.x, body.linear_velocity.z).length()
+	assert_float(release_speed).is_greater_equal(2.0)
+	var released_pos := body.position
+	await _frames(25)
+	var moved := body.position - released_pos
+	var slide := Vector2(moved.x, moved.z).length()
+	assert_float(slide).is_greater_equal(0.35)
+	assert_array(_resets).not_contains(["mug/fall_reset"])
+	# 拖动后停顿再松手不应产生明显甩飞速度。
+	body.position = Vector3(-0.20, DuelTabletopController.TOP + body.half().y, 0.0)
+	body.linear_velocity = Vector3.ZERO
+	await _frames(2)
+	_pick(body)
+	var pause_start := body.global_position
+	for step: int in range(1, 5):
+		await _frames(1)
+		var world_target := pause_start + Vector3(step * 0.04, 0.0, 0.0)
+		var event := InputEventScreenDrag.new()
+		event.index = 2
+		event.position = _camera.unproject_position(world_target)
+		assert_bool(_table.handle_input(event, _camera)).is_true()
+	await _frames(8)
+	var pause_pixel := _camera.unproject_position(pause_start + Vector3(0.16, 0.0, 0.0))
+	assert_bool(_table.handle_input(_touch(pause_pixel, false), _camera)).is_true()
+	var calm_speed := Vector2(body.linear_velocity.x, body.linear_velocity.z).length()
+	assert_float(calm_speed).is_less(0.35)
 
 
 func _monitor_table_sounds() -> Array[String]:

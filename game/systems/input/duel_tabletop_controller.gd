@@ -9,14 +9,26 @@ signal drag_ratio_changed(ratio: float)
 signal dropped(item_id: String)
 
 const TOP := 0.78
-const HALF := Vector3(0.94, 0, 0.72)
+const HALF := Vector3(0.74, 0, 0.92)
+const RAIL := 0.05
+const RAIL_HEIGHT := 0.07
+const OUTER_HALF := Vector3(HALF.x + RAIL, 0, HALF.z + RAIL)
 const MARGIN := 0.02
+const OVERHANG := 0.24
+const DRAG_LIFT := 0.045
 const LIFT := 0.10
 const PROP_LAYER := 1 << 8
 const TABLE_LAYER := 1 << 9
 const ARRIVED := 0.004
 const STOP_SPEED := 0.03
-const MAX_SPEED := 3.0
+const PUSH_FORCE := 7.5
+const BRAKE_FORCE := 10.0
+const MAX_SPEED := 4.2
+const FLICK_WINDOW := 0.10
+const FLICK_STALE := 0.07
+const TRACK_WINDOW := 0.06
+const TRACK_STALE := 0.025
+const MIN_FLICK_TIME := 0.008
 
 var selected := ""
 var pending := ""
@@ -31,10 +43,17 @@ var _target: Vector3
 var _ratio := -1.0
 var _spinning := false
 var _lift_once := false
+var _clock := 0.0
+var _last_move := -1.0
+var _trail: Array[Vector3] = []
 
 
 static func slot(index: int) -> Vector3:
-	return Vector3((index % 3 - 1) * 0.56, TOP, -0.26 if index < 3 else 0.26)
+	var x := -0.35 if index % 2 == 0 else 0.35
+	@warning_ignore("integer_division")
+	var row := index / 2
+	var z := -0.54 + row * 0.50
+	return Vector3(x, TOP, z)
 
 
 static func drag_velocity(
@@ -43,10 +62,11 @@ static func drag_velocity(
 	velocity: Vector3,
 	mass: float,
 	dt: float,
+	target_velocity := Vector3.ZERO,
 ) -> Vector3:
 	if (
-		dt <= 0 or mass <= 0 or not current.is_finite()
-		or not target.is_finite() or not velocity.is_finite()
+		dt <= 0 or mass <= 0 or not current.is_finite() or not target.is_finite()
+		or not velocity.is_finite() or not target_velocity.is_finite()
 	):
 		return Vector3.ZERO
 	# 临界阻尼的解析解。Jolt 先积分重力再更新位置，预补偿本步重力。
@@ -58,29 +78,52 @@ static func drag_velocity(
 	var budget := sqrt(maxf(0.0, MAX_SPEED * MAX_SPEED - vertical * vertical))
 	var gap := Vector2(target.x - current.x, target.z - current.z)
 	var previous := Vector2(velocity.x, velocity.z)
-	var brake := 2.05 / mass
-	var desired := Vector2.ZERO
-	if gap.length() > ARRIVED or previous.length() > STOP_SPEED:
+	var pointer := Vector2(target_velocity.x, target_velocity.z)
+	var relative := previous - pointer
+	var brake := BRAKE_FORCE / mass
+	var closing := Vector2.ZERO
+	if gap.length() > ARRIVED or relative.length() > STOP_SPEED:
 		# v²/(2a) + v·dt/0.8 = gap，留出一个物理步的制动距离。
 		var reserve := brake * dt / 0.8
 		var twice := 2.0 * brake * gap.length()
 		var speed := twice / (sqrt(twice + reserve * reserve) + reserve)
-		desired = gap.normalized() * minf(speed, budget)
-		if desired.dot(previous) < 0:
-			desired = Vector2.ZERO
-	var acceleration := brake if (desired - previous).dot(previous) < 0 else 1.5 / mass
+		if gap.length() > 0.0:
+			closing = gap.normalized() * speed
+		if closing.dot(relative) < 0.0:
+			closing = Vector2.ZERO
+	var desired := (pointer + closing).limit_length(budget)
+	var acceleration := brake if (desired - previous).dot(relative) < 0.0 else PUSH_FORCE / mass
 	var next := previous.move_toward(desired, acceleration * dt).limit_length(budget)
 	return Vector3(next.x, vertical, next.y)
 
 
 func _ready() -> void:
-	_surface("table", Vector3(1.88, 0.09, 1.44), Vector3(0, TOP - 0.045, 0))
+	var width := HALF.x * 2.0
+	var depth := HALF.z * 2.0
+	var guard_thick := 0.12
+	var guard_height := 0.24
+	_surface("table", Vector3(width, 0.09, depth), Vector3(0, TOP - 0.045, 0))
+	# 左右与后侧围栏加厚加高并保持内壁对齐桌面边界，防止快甩飞出；前侧保持实体低沿便于拖入选区。
 	for side: float in [-1.0, 1.0]:
-		_surface("rail", Vector3(0.05, 0.07, 1.54), Vector3(side * 0.965, TOP + 0.035, 0))
-		_surface("rail", Vector3(1.88, 0.07, 0.05), Vector3(0, TOP + 0.035, side * 0.745))
+		_surface(
+			"rail",
+			Vector3(guard_thick, guard_height, depth + 2.0 * guard_thick),
+			Vector3(side * (HALF.x + guard_thick * 0.5), TOP + guard_height * 0.5, 0),
+		)
+	_surface(
+		"rail",
+		Vector3(width, guard_height, guard_thick),
+		Vector3(0, TOP + guard_height * 0.5, -(HALF.z + guard_thick * 0.5)),
+	)
+	_surface(
+		"rail",
+		Vector3(width, RAIL_HEIGHT, RAIL),
+		Vector3(0, TOP + RAIL_HEIGHT * 0.5, HALF.z + RAIL * 0.5),
+	)
 
 
 func _physics_process(dt: float) -> void:
+	_clock += dt
 	for prop: Prop in _props.values():
 		var id := prop.item.id
 		if pending == id:
@@ -194,6 +237,7 @@ func set_attempt(attempt: int) -> void:
 func cancel() -> void:
 	_pointer.cancel()
 	_drag_id = DuelPointerDedup.NONE
+	_clear_trail()
 	end_rotation(true)
 	if not held.is_empty():
 		_release(false)
@@ -231,6 +275,8 @@ func handle_input(event: InputEvent, camera: Camera3D) -> bool:
 			prop.sleeping = false
 			_target = prop.position
 			_offset = prop.position - to_local(point)
+			_clear_trail()
+			_record_target(_target)
 			pickup.emit(held)
 			_set_ratio(0.0)
 		DuelPointerDedup.Action.MOVE:
@@ -238,8 +284,15 @@ func handle_input(event: InputEvent, camera: Camera3D) -> bool:
 			var point: Variant = DuelPointerDedup.plane_point(camera, event.position, TOP)
 			if point != null:
 				_target = to_local(point) + _offset
+				_record_target(_target)
 		DuelPointerDedup.Action.UP:
 			var ratio: float = event.position.y / camera.get_viewport().get_visible_rect().size.y
+			var point: Variant = DuelPointerDedup.plane_point(camera, event.position, TOP)
+			if point != null:
+				var end_target := to_local(point) + _offset
+				if _clock > _last_move and end_target.distance_squared_to(_target) > 1e-6:
+					_target = end_target
+					_record_target(_target)
 			_release(ratio >= DuelDropZone.CONFIRM)
 		DuelPointerDedup.Action.CANCEL:
 			cancel()
@@ -323,12 +376,14 @@ func _release(confirm: bool) -> void:
 	held = ""
 	_drag_id = DuelPointerDedup.NONE
 	if not prop.is_inside_tree() or prop.position.y < TOP - 0.20:
+		_clear_trail()
 		_set_ratio(0.0)
 		dropped.emit(id)
 		return
 	var orientation := prop.global_basis.get_rotation_quaternion()
 	var length := orientation.length_squared()
 	if confirm and is_finite(length) and length > 1e-12:
+		_clear_trail()
 		end_rotation(false)
 		selected = ""
 		pending = id
@@ -338,6 +393,8 @@ func _release(confirm: bool) -> void:
 		_set_ratio(-1.0)
 		drag_confirm.emit(id, orientation.normalized())
 		return
+	var fling := _pointer_velocity(FLICK_WINDOW)
+	_clear_trail()
 	_set_ratio(0.0)
 	prop.sleeping = false
 	var target := _constrain(prop.position, prop.half(), 0.0)
@@ -345,7 +402,55 @@ func _release(confirm: bool) -> void:
 		prop.home = target
 		prop.homing = true
 		_mark(prop, "oob_return")
+	elif fling.length() > STOP_SPEED:
+		var body_xz := Vector2(prop.linear_velocity.x, prop.linear_velocity.z)
+		var launch := fling if fling.length() >= body_xz.length() else body_xz.lerp(fling, 0.5)
+		launch = launch.limit_length(MAX_SPEED)
+		prop.linear_velocity = Vector3(launch.x, minf(prop.linear_velocity.y, 0.0), launch.y)
 	dropped.emit(id)
+
+
+func _clear_trail() -> void:
+	_trail.clear()
+	_last_move = -1.0
+
+
+func _record_target(point: Vector3) -> void:
+	var sample := Vector3(point.x, point.z, _clock)
+	if not _trail.is_empty() and absf(_clock - _trail[-1].z) < 1e-6:
+		_trail[-1] = sample
+	else:
+		_trail.append(sample)
+	_last_move = _clock
+	var cutoff := _clock - FLICK_WINDOW * 1.5
+	while _trail.size() > 2 and _trail[1].z < cutoff:
+		_trail.remove_at(0)
+
+
+func _pointer_velocity(window: float, stale := FLICK_STALE) -> Vector2:
+	if _trail.size() < 2 or _last_move < 0.0 or _clock - _last_move > stale:
+		return Vector2.ZERO
+	var cutoff := _clock - window
+	var start := 0
+	while start < _trail.size() - 2 and _trail[start].z < cutoff:
+		start += 1
+	var weighted := Vector2.ZERO
+	var weight_sum := 0.0
+	var total_dt := 0.0
+	var latest_t := _trail[-1].z
+	for i: int in range(start + 1, _trail.size()):
+		var seg_dt := _trail[i].z - _trail[i - 1].z
+		if seg_dt <= 1e-5:
+			continue
+		var seg_delta := Vector2(_trail[i].x - _trail[i - 1].x, _trail[i].y - _trail[i - 1].y)
+		var age := latest_t - _trail[i].z
+		var weight := seg_dt * exp(-age * 16.0)
+		weighted += (seg_delta / seg_dt) * weight
+		weight_sum += weight
+		total_dt += seg_dt
+	if total_dt < MIN_FLICK_TIME or weight_sum <= 1e-6:
+		return Vector2.ZERO
+	return (weighted / weight_sum).limit_length(MAX_SPEED)
 
 
 func _constrain(point: Vector3, half: Vector3, overhang: float) -> Vector3:
@@ -373,11 +478,15 @@ func _reset(prop: Prop, reason: String) -> void:
 func _follow(prop: Prop, dt: float) -> void:
 	var half := prop.half()
 	var point := prop.position
-	var target := _constrain(_target, half, 0.38 * DuelDropZone.glow(_ratio))
-	var lift := LIFT
+	var glow := DuelDropZone.glow(_ratio)
+	var target := _constrain(_target, half, OVERHANG * glow)
+	var rotating := (_spinning or _lift_once) and selected == prop.item.id
+	var lift := LIFT if rotating else lerpf(DRAG_LIFT, LIFT, glow)
+	var pointer_velocity := Vector3.ZERO
 	if prop.homing:
 		prop.home = _constrain(prop.home, half, 0.0)
 		target = prop.home
+		lift = LIFT
 		var outside := absf(point.x) + half.x > HALF.x or absf(point.z) + half.z > HALF.z
 		if not outside and not (_spinning and selected == prop.item.id):
 			lift = 0.0
@@ -386,8 +495,18 @@ func _follow(prop: Prop, dt: float) -> void:
 				prop.homing = false
 				prop.linear_velocity = Vector3.ZERO
 				return
+	elif held == prop.item.id and not rotating:
+		var track := _pointer_velocity(TRACK_WINDOW, TRACK_STALE)
+		pointer_velocity = Vector3(track.x, 0.0, track.y)
 	target.y = TOP + half.y + lift
-	prop.linear_velocity = drag_velocity(point, target, prop.linear_velocity, prop.mass, dt)
+	prop.linear_velocity = drag_velocity(
+		point,
+		target,
+		prop.linear_velocity,
+		prop.mass,
+		dt,
+		pointer_velocity,
+	)
 
 
 class Prop extends DuelBody:
