@@ -1,7 +1,7 @@
 ---
 name: reviewer
 description: 只读评审 Godot 改动和验收证据
-tools: bash, read, grep, find, ls
+tools: bash, read, grep, find, ls, hc_report_submit
 thinking: high
 ---
 
