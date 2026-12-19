@@ -1,0 +1,305 @@
+{
+  "items": {
+    "balloon": {
+      "label": "气球",
+      "parts": {
+        "balloon": {
+          "air_drag_x": 0.38,
+          "air_drag_y": 0.01,
+          "gravity_scale": 0.173,
+          "label": "主体",
+          "mass": 0.015,
+          "material_id": "rubber_bouncy",
+          "membrane": {
+            "lift": 0.974,
+            "terminal": 4.44
+          }
+        }
+      }
+    },
+    "book": {
+      "label": "书本",
+      "parts": {
+        "book": {
+          "air_drag_x": 0.4,
+          "air_drag_y": 0.12,
+          "gravity_scale": 1,
+          "label": "主体",
+          "mass": 0.45,
+          "material_id": "paper"
+        }
+      }
+    },
+    "hotdog": {
+      "label": "热狗",
+      "parts": {
+        "bun": {
+          "air_drag_x": 1.55,
+          "air_drag_y": 0.35,
+          "gravity_scale": 1,
+          "label": "面包",
+          "mass": 0.06,
+          "material_id": "foam_plush"
+        },
+        "sausage": {
+          "air_drag_x": 0.72,
+          "air_drag_y": 0.22,
+          "gravity_scale": 1,
+          "label": "香肠",
+          "mass": 0.08,
+          "material_id": "rubber_grip"
+        }
+      },
+      "sample_only": true
+    },
+    "microphone": {
+      "label": "动圈麦克风",
+      "parts": {
+        "microphone": {
+          "air_drag_x": 0.14,
+          "air_drag_y": 0.12,
+          "gravity_scale": 1,
+          "label": "主体",
+          "mass": 0.32,
+          "material_id": "metal_hard"
+        }
+      }
+    },
+    "mug": {
+      "label": "马克杯",
+      "parts": {
+        "mug": {
+          "air_drag_x": 0.02,
+          "air_drag_y": 0.3,
+          "gravity_scale": 1,
+          "label": "主体",
+          "mass": 0.36,
+          "material_id": "ceramic"
+        }
+      }
+    },
+    "nunchaku": {
+      "label": "双截棍",
+      "parts": {
+        "stick_a": {
+          "air_drag_x": 0.4,
+          "air_drag_y": 0.12,
+          "gravity_scale": 1,
+          "label": "A 棍",
+          "mass": 0.5,
+          "material_id": "wood"
+        },
+        "stick_b": {
+          "air_drag_x": 0.4,
+          "air_drag_y": 0.12,
+          "gravity_scale": 1,
+          "label": "B 棍",
+          "mass": 0.5,
+          "material_id": "wood"
+        }
+      },
+      "sample_only": true
+    },
+    "paper_ball": {
+      "label": "纸团",
+      "parts": {
+        "paper_ball": {
+          "air_drag_x": 0.7,
+          "air_drag_y": 0.22,
+          "gravity_scale": 1,
+          "label": "主体",
+          "mass": 0.035,
+          "material_id": "paper"
+        }
+      }
+    },
+    "penguin_tumbler": {
+      "label": "企鹅不倒翁",
+      "parts": {
+        "penguin_tumbler": {
+          "air_drag_x": 0.01,
+          "air_drag_y": 0.12,
+          "gravity_scale": 1,
+          "label": "主体",
+          "mass": 0.38,
+          "material_id": "hard_plastic"
+        }
+      }
+    },
+    "piggy_bank": {
+      "label": "小猪存钱罐",
+      "parts": {
+        "piggy_bank": {
+          "air_drag_x": 0.03,
+          "air_drag_y": 0.12,
+          "gravity_scale": 1,
+          "label": "主体",
+          "mass": 0.4,
+          "material_id": "ceramic"
+        }
+      }
+    },
+    "plunger": {
+      "label": "马桶搋子",
+      "parts": {
+        "plunger": {
+          "air_drag_x": 0.72,
+          "air_drag_y": 0.22,
+          "gravity_scale": 1,
+          "label": "主体",
+          "mass": 0.34,
+          "material_id": "rubber_grip"
+        }
+      }
+    },
+    "poop_plush": {
+      "label": "粉色便便毛绒玩具",
+      "parts": {
+        "poop_plush": {
+          "air_drag_x": 1.39,
+          "air_drag_y": 0.28,
+          "gravity_scale": 0.7,
+          "label": "主体",
+          "mass": 0.08,
+          "material_id": "foam_plush"
+        }
+      }
+    },
+    "rubber_ball": {
+      "label": "实心橡胶球",
+      "parts": {
+        "rubber_ball": {
+          "air_drag_x": 0.45,
+          "air_drag_y": 0.45,
+          "gravity_scale": 1,
+          "label": "主体",
+          "mass": 0.22,
+          "material_id": "rubber_bouncy"
+        }
+      }
+    },
+    "soap": {
+      "label": "肥皂",
+      "parts": {
+        "soap": {
+          "air_drag_x": 0.58,
+          "air_drag_y": 0.12,
+          "gravity_scale": 1,
+          "label": "主体",
+          "mass": 0.14,
+          "material_id": "soap_wax"
+        }
+      }
+    },
+    "sponge": {
+      "label": "海绵",
+      "parts": {
+        "sponge": {
+          "air_drag_x": 1.55,
+          "air_drag_y": 0.35,
+          "gravity_scale": 0.4,
+          "label": "主体",
+          "mass": 0.06,
+          "material_id": "foam_plush"
+        }
+      }
+    },
+    "stapler": {
+      "label": "订书机",
+      "parts": {
+        "stapler": {
+          "air_drag_x": 0.65,
+          "air_drag_y": 0.25,
+          "gravity_scale": 1,
+          "label": "主体",
+          "mass": 0.32,
+          "material_id": "metal_hard"
+        }
+      }
+    }
+  },
+  "materials": {
+    "ceramic": {
+      "angular_damp": 0.13,
+      "bounce": 0.25,
+      "friction": 0.5,
+      "label": "硬瓷",
+      "rolling_damp": 0.42
+    },
+    "foam_plush": {
+      "angular_damp": 1.1,
+      "bounce": 0.08,
+      "friction": 0.48,
+      "label": "海绵毛绒",
+      "rolling_damp": 0.75
+    },
+    "hard_plastic": {
+      "angular_damp": 0.48,
+      "bounce": 0.52,
+      "friction": 0.4,
+      "label": "光滑硬塑",
+      "rolling_damp": 1.38
+    },
+    "metal_hard": {
+      "angular_damp": 0.45,
+      "bounce": 0.22,
+      "friction": 0.3,
+      "label": "硬金属",
+      "rolling_damp": 0.75
+    },
+    "paper": {
+      "angular_damp": 0.8,
+      "bounce": 0.18,
+      "friction": 0.3,
+      "label": "纸质",
+      "rolling_damp": 1.15
+    },
+    "rubber_bouncy": {
+      "angular_damp": 0.22,
+      "bounce": 0.8,
+      "friction": 0.32,
+      "label": "高弹橡胶",
+      "rolling_damp": 0.65
+    },
+    "rubber_grip": {
+      "angular_damp": 1.8,
+      "bounce": 0.12,
+      "friction": 0.56,
+      "label": "高摩擦软胶",
+      "rolling_damp": 2.6
+    },
+    "soap_wax": {
+      "angular_damp": 2.8,
+      "bounce": 0.18,
+      "friction": 0.094,
+      "label": "蜡质肥皂",
+      "rolling_damp": 2.05
+    },
+    "wood": {
+      "angular_damp": 1.6,
+      "bounce": 0.25,
+      "friction": 0.4,
+      "label": "木质",
+      "rolling_damp": 0.835,
+      "sample_only": true
+    }
+  },
+  "schema_version": 1,
+  "track_surfaces": {
+    "deck": {
+      "bounce": 0,
+      "friction": 1,
+      "label": "滑道表面"
+    },
+    "stop": {
+      "bounce": 0.86,
+      "friction": 0.06,
+      "label": "终点挡板"
+    },
+    "wall": {
+      "bounce": 0.02,
+      "friction": 0.05,
+      "label": "侧墙与空气墙"
+    }
+  }
+}

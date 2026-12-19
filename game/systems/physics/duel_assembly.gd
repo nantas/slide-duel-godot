@@ -1,107 +1,83 @@
 class_name DuelAssembly
 extends RefCounted
 
-# 原型 tuning.ts 材质参数。摩擦、弹性、重力倍率、水平和竖直空阻、角阻尼、滚动阻尼。
-const SURFACES := {
-	"foam": [0.336, 0.06, 0.4, 1.55, 0.35, 1.15, 0.75],
-	"metal_plastic": [0.325, 0.12, 1.0, 0.65, 0.25, 1.1, 1.6],
-	"latex_balloon": [0.186, 0.729, 0.173, 0.101, 0.395, 0.559, 6.438],
-	"ceramic": [0.569, 0.179, 1.0, 0.02, 0.3, 0.135, 0.521],
-	"soap_wax": [0.094, 0.18, 1.0, 0.58, 0.12, 2.8, 2.05],
-	"solid_rubber": [0.36, 0.83, 1.0, 0.45, 0.45, 0.185, 0.6],
-	"crumpled_paper": [0.375, 0.14, 1.0, 0.7, 0.22, 1.6, 1.6],
-	"paperback": [0.23, 0.22, 1.0, 0.4, 0.12, 0.385, 0.835],
-	"mic_metal": [0.265, 0.34, 1.0, 0.14, 0.12, 0.13, 0.3],
-	"rubber_cup": [0.5, 0.14, 1.0, 0.72, 0.22, 1.05, 2.6],
-	"smooth_toy_plastic": [0.4, 0.52, 1.0, 0.01, 0.12, 0.48, 1.38],
-	"piggy_ceramic": [0.41, 0.36, 1.0, 0.03, 0.12, 0.12, 0.32],
-	"plush_fabric": [0.62, 0.17, 0.7, 1.4, 0.3, 0.6, 0.86],
-}
 
-# 样品材质不进入正式目录回放指纹。摩擦、回弹和旋转阻尼来自原型，空气阻力沿用同类材质。
-const SAMPLE_SURFACES := {
-	"sponge_foam": [0.537, 0.035, 1.0, 1.55, 0.35, 2.57, 0.75],
-	"wood": [0.4, 0.25, 1.0, 0.4, 0.12, 1.6, 0.835],
-	"soft_rubber": [0.68, 0.08, 1.0, 0.72, 0.22, 5.1, 2.6],
-}
-
-static var _references: Dictionary[String, PartSpec] = { }
+static func surface(material_id: String, snapshot: Dictionary = { }) -> Dictionary:
+	return DuelPhysicsCatalog.material(material_id, snapshot)
 
 
-static func surface(material: String) -> Array:
-	return SAMPLE_SURFACES.get(material, SURFACES.get(material, []))
-
-
-static func spec_for(item: DuelItems.Item) -> AssemblySpec:
+static func spec_for(item: DuelItems.Item, snapshot: Dictionary = { }) -> AssemblySpec:
 	var spec := AssemblySpec.new()
 	spec.id = item.id
 	if item.id == "hotdog":
-		spec.parts = [
-			PartSpec.custom(
-				"bun",
-				[
-					DuelItems
-					.Collider
-					.new(
-						"cuboid",
-						Vector3(0.081, 0.009, 0.035),
-						Vector3(0, -0.018, 0),
-						0.008,
-						Vector3.ZERO,
-						2.0,
-					),
-					DuelItems
-					.Collider
-					.new(
-						"cuboid",
-						Vector3(0.082, 0.0225, 0.00875),
-						Vector3(0, 0.0045, -0.03325),
-						0.0075,
-					),
-					DuelItems
-					.Collider
-					.new(
-						"cuboid",
-						Vector3(0.082, 0.0225, 0.00875),
-						Vector3(0, 0.0045, 0.03325),
-						0.0075,
-					),
-				],
-				"sponge_foam",
-				0.06,
-				Transform3D(Basis.IDENTITY, Vector3(0, -0.009, 0)),
-				Vector3.ZERO,
-				Vector3(0, -0.016, 0),
-			),
-			PartSpec.custom(
-				"sausage",
-				[
-					DuelItems
-					.Collider
-					.new(
-						"capsule",
-						Vector3(0.022, 0.09, 0.022),
-						Vector3.ZERO,
-						0.0,
-						Vector3(0, 0, -PI / 2),
-					)
-				],
-				"soft_rubber",
-				0.08,
-				Transform3D(Basis.IDENTITY, Vector3(0, 0.0065, 0)),
-			),
-		]
+		var wall_half := Vector3(0.082, 0.0225, 0.00875)
+		var bun := PartSpec.custom(
+			"bun",
+			[
+				DuelItems
+				.Collider
+				.new(
+					"cuboid",
+					Vector3(0.081, 0.009, 0.035),
+					Vector3(0, -0.018, 0),
+					0.008,
+					Vector3.ZERO,
+					2.0,
+				),
+				DuelItems.Collider.new("cuboid", wall_half, Vector3(0, 0.0045, -0.03325), 0.0075),
+				DuelItems.Collider.new("cuboid", wall_half, Vector3(0, 0.0045, 0.03325), 0.0075),
+			],
+			"foam_plush",
+			0.06,
+			Transform3D(Basis.IDENTITY, Vector3(0, -0.009, 0)),
+			Vector3.ZERO,
+			Vector3(0, -0.016, 0),
+			false,
+			Color.WHITE,
+			1.0,
+			Vector2(1.55, 0.35),
+		)
+		bun.item_id = item.id
+		bun.apply_catalog_profile(DuelPhysicsCatalog.part_profile(item.id, "bun", snapshot))
+		var sausage := PartSpec.custom(
+			"sausage",
+			[
+				DuelItems
+				.Collider
+				.new(
+					"capsule",
+					Vector3(0.022, 0.09, 0.022),
+					Vector3.ZERO,
+					0.0,
+					Vector3(0, 0, -PI / 2),
+				)
+			],
+			"rubber_grip",
+			0.08,
+			Transform3D(Basis.IDENTITY, Vector3(0, 0.0065, 0)),
+			Vector3.ZERO,
+			Vector3.ZERO,
+			false,
+			Color.WHITE,
+			1.0,
+			Vector2(0.72, 0.22),
+		)
+		sausage.item_id = item.id
+		sausage.apply_catalog_profile(DuelPhysicsCatalog.part_profile(item.id, "sausage", snapshot))
+		spec.parts = [bun, sausage]
 	elif item.id == "nunchaku":
 		for i: int in DuelItems.STICK_ORIGINS.size():
-			spec.parts.append(
-				PartSpec.custom(
-					"stick_a" if i == 0 else "stick_b",
-					DuelItems.stick_colliders(),
-					item.material,
-					item.mass * 0.5,
-					Transform3D(Basis.IDENTITY, DuelItems.STICK_ORIGINS[i]),
-				)
+			var part_id := "stick_a" if i == 0 else "stick_b"
+			var stick := PartSpec.custom(
+				part_id,
+				DuelItems.stick_colliders(),
+				item.material,
+				item.mass * 0.5,
+				Transform3D(Basis.IDENTITY, DuelItems.STICK_ORIGINS[i]),
 			)
+			stick.item_id = item.id
+			stick.apply_catalog_profile(DuelPhysicsCatalog.part_profile(item.id, part_id, snapshot))
+			spec.parts.append(stick)
 		var rope := JointSpec.new(
 			"stick_a",
 			"stick_b",
@@ -115,7 +91,7 @@ static func spec_for(item: DuelItems.Item) -> AssemblySpec:
 		rope.length = 0.156
 		spec.joints.append(rope)
 	else:
-		spec.parts.append(PartSpec.new(item))
+		spec.parts.append(PartSpec.new(item, snapshot))
 	return spec
 
 
@@ -126,26 +102,30 @@ static func synthetic_overtake() -> AssemblySpec:
 		PartSpec.custom(
 			"near_foam",
 			[DuelItems.Collider.new("cuboid", Vector3(0.09, 0.045, 0.075), Vector3.ZERO, 0.008)],
-			"foam",
+			"foam_plush",
 			0.06,
 			Transform3D(Basis.IDENTITY, Vector3(-0.22, 0.0, 0.16)),
 			Vector3.ZERO,
 			Vector3.ZERO,
 			false,
 			Color("5cc8ff"),
+			0.4,
+			Vector2(1.55, 0.35),
 		)
 	)
 	spec.parts.append(
 		PartSpec.custom(
 			"far_ball",
 			[DuelItems.Collider.new("ball", Vector3.ONE * 0.078)],
-			"solid_rubber",
+			"rubber_bouncy",
 			0.22,
 			Transform3D(Basis.IDENTITY, Vector3(0.22, 0.033, -0.16)),
 			Vector3.ZERO,
 			Vector3.ZERO,
 			false,
 			Color("ff7a59"),
+			1.0,
+			Vector2(0.45, 0.45),
 		)
 	)
 	return spec
@@ -158,13 +138,15 @@ static func synthetic_wall_rebound() -> AssemblySpec:
 		PartSpec.custom(
 			"rebound_ball",
 			[DuelItems.Collider.new("ball", Vector3.ONE * 0.08)],
-			"solid_rubber",
+			"rubber_bouncy",
 			0.22,
 			Transform3D(Basis.IDENTITY, Vector3(-0.22, 0.04, 0.14)),
 			Vector3.ZERO,
 			Vector3.ZERO,
 			true,
 			Color("ff8c42"),
+			1.0,
+			Vector2(0.45, 0.45),
 		)
 	)
 	spec.parts.append(
@@ -178,6 +160,8 @@ static func synthetic_wall_rebound() -> AssemblySpec:
 			Vector3.ZERO,
 			false,
 			Color("ffd166"),
+			1.0,
+			Vector2(0.02, 0.3),
 		)
 	)
 	return spec
@@ -190,26 +174,30 @@ static func synthetic_jointed() -> AssemblySpec:
 		PartSpec.custom(
 			"link_front",
 			[DuelItems.Collider.new("cuboid", Vector3(0.08, 0.035, 0.09), Vector3.ZERO, 0.006)],
-			"paperback",
+			"paper",
 			0.25,
 			Transform3D(Basis.IDENTITY, Vector3(0.0, 0.0, 0.13)),
 			Vector3.ZERO,
 			Vector3.ZERO,
 			false,
 			Color("7ce577"),
+			1.0,
+			Vector2(0.4, 0.12),
 		)
 	)
 	spec.parts.append(
 		PartSpec.custom(
 			"link_rear",
 			[DuelItems.Collider.new("cuboid", Vector3(0.08, 0.035, 0.09), Vector3.ZERO, 0.006)],
-			"metal_plastic",
+			"metal_hard",
 			0.25,
 			Transform3D(Basis.IDENTITY, Vector3(0.0, 0.0, -0.13)),
 			Vector3.ZERO,
 			Vector3.ZERO,
 			false,
 			Color("c58af9"),
+			1.0,
+			Vector2(0.65, 0.25),
 		)
 	)
 	spec.joints.append(
@@ -250,30 +238,21 @@ static func synthetic_launch(
 	}
 
 
-# 目录中每种材质已有一个按米、千克标定的参照物。用其等效密度和单位面积阻力推导新规格。
-static func derive(part: PartSpec) -> AssemblyState:
-	if _references.is_empty():
-		for id: String in DuelItems.IDS:
-			var item := DuelItems.get_item(id)
-			if not _references.has(item.material):
-				_references[item.material] = PartSpec.new(item)
-		for id: String in DuelItems.SAMPLE_IDS:
-			for sample: PartSpec in spec_for(DuelItems.get_item(id)).parts:
-				if not _references.has(sample.material_id):
-					_references[sample.material_id] = sample
-	var reference := _references[part.material_id]
+# 按三层独立参数推导装配物理状态，不引入跨物隐式缩放耦合。
+static func derive(part: PartSpec, snapshot: Dictionary = { }) -> AssemblyState:
 	var state := AssemblyState.new()
 	state.part = part
-	state.mass = part.explicit_mass
-	if state.mass <= 0.0:
-		state.mass = reference.explicit_mass * (part.geometry.volume / reference.geometry.volume)
-	var ratio := (part.geometry.area / reference.geometry.area) * (
-		reference.explicit_mass / state.mass
+	state.mass = (
+		part.explicit_mass if part.explicit_mass > 0.0 else maxf(part.geometry.volume * 500.0, 0.01)
 	)
-	var params := surface(part.material_id)
-	state.drag = Vector3(params[3], params[4], params[3]) * ratio
-	state.angular_damp = params[5] * ratio
-	state.rolling = params[6] * ratio
+	var mat := DuelPhysicsCatalog.material(part.material_id, snapshot)
+	state.friction = float(mat.get("friction", 0.4))
+	state.bounce = float(mat.get("bounce", 0.2))
+	state.angular_damp = float(mat.get("angular_damp", 0.5))
+	state.rolling = float(mat.get("rolling_damp", 0.8))
+	state.gravity_scale = part.gravity_scale
+	state.drag = Vector3(part.air_drag.x, part.air_drag.y, part.air_drag.x)
+	state.membrane = part.membrane
 	for i: int in part.colliders.size():
 		var kg := part.geometry.collider_mass(part.colliders[i], state.mass)
 		state.inertia += kg * part.geometry.unit_inertia[i]
@@ -282,10 +261,14 @@ static func derive(part: PartSpec) -> AssemblyState:
 
 class PartSpec:
 	var id: String
+	var item_id := ""
 	var colliders: Array[DuelItems.Collider]
 	var local_transform := Transform3D.IDENTITY
 	var explicit_mass: float
 	var material_id: String
+	var gravity_scale := 1.0
+	var air_drag := Vector2(0.4, 0.12)
+	var membrane := Vector2.ZERO
 	var scoring_anchor: Vector3
 	var center_of_mass: Vector3
 	var ccd := false
@@ -303,6 +286,9 @@ class PartSpec:
 		com: Vector3 = Vector3.ZERO,
 		enable_ccd: bool = false,
 		tint: Color = Color.WHITE,
+		g_scale: float = 1.0,
+		drag_xy: Vector2 = Vector2(0.4, 0.12),
+		mem: Vector2 = Vector2.ZERO,
 	) -> PartSpec:
 		var part := PartSpec.new()
 		part.id = part_id
@@ -310,6 +296,9 @@ class PartSpec:
 		part.local_transform = local
 		part.explicit_mass = mass_kg
 		part.material_id = material
+		part.gravity_scale = g_scale
+		part.air_drag = drag_xy
+		part.membrane = mem
 		part.scoring_anchor = anchor
 		part.center_of_mass = com
 		part.ccd = enable_ccd
@@ -318,10 +307,11 @@ class PartSpec:
 		return part
 
 
-	func _init(item: DuelItems.Item = null) -> void:
+	func _init(item: DuelItems.Item = null, snapshot: Dictionary = { }) -> void:
 		if item == null:
 			return
 		id = item.id
+		item_id = item.id
 		colliders = item.colliders
 		explicit_mass = item.mass
 		material_id = item.material
@@ -329,6 +319,26 @@ class PartSpec:
 		center_of_mass = item.center_of_mass
 		ccd = item.ccd
 		geometry = item.geometry()
+		var profile := DuelPhysicsCatalog.part_profile(item.id, id, snapshot)
+		if not profile.is_empty():
+			apply_catalog_profile(profile)
+
+
+	func apply_catalog_profile(profile: Dictionary) -> void:
+		if profile.is_empty():
+			return
+		material_id = str(profile.get("material_id", material_id))
+		explicit_mass = float(profile.get("mass", explicit_mass))
+		gravity_scale = float(profile.get("gravity_scale", gravity_scale))
+		air_drag = Vector2(
+			float(profile.get("air_drag_x", air_drag.x)),
+			float(profile.get("air_drag_y", air_drag.y)),
+		)
+		if profile.has("membrane") and profile.membrane is Dictionary:
+			var m := profile.membrane as Dictionary
+			membrane = Vector2(float(m.get("terminal", 0.0)), float(m.get("lift", 0.0)))
+		else:
+			membrane = Vector2.ZERO
 
 
 class JointSpec:
@@ -401,6 +411,10 @@ class AssemblyState:
 	var part: PartSpec
 	var mass: float
 	var inertia := Vector3.ZERO
+	var friction := 0.0
+	var bounce := 0.0
+	var gravity_scale := 1.0
 	var drag: Vector3
 	var angular_damp: float
 	var rolling: float
+	var membrane := Vector2.ZERO

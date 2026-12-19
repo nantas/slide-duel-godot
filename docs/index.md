@@ -9,6 +9,7 @@
 - gdUnit4 入口测试从项目设置加载场景，验证双指操作、两场连打和返回菜单后的记录。[单测脚本](../game/tests/unit/main_test.gd)
 - [原型占位块](../game/shared/models/prototype_block.sculta)由 Sculta 编译为 glTF，Godot 导入为 `Node3D` 根节点和 `base`、`top_cap` 两个 `MeshInstance3D` 子节点。[单测脚本](../game/tests/unit/prototype_block_test.gd)、[资产规范](../specs/assets.md#原型-3d-占位模型sculta)
 - [对决物品与竖屏展示](duel-assets.md)说明十三件正式物品的模型恢复、姿态目录、材质音色和十个 HUD 画面的核对方法。
+- [物理校准签核记录](physics-signoff.md)记录[物理目录](../game/entities/items/physics_catalog.json)的逐件人工确认状态、分层指纹与失效追踪，配合[物品物理调优与固化](../workflows/physics-tuning.md)维护。
 
 [工程词汇表](glossary.md) · [项目上下文](../CONTEXT.md) · [架构决策](adr/)
 

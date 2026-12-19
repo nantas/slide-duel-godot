@@ -56,328 +56,10 @@ const SPINS := [
 
 
 static func get_item(id: String) -> Item:
-	match id:
-		"nunchaku":
-			var sticks: Array[Collider] = []
-			for origin: Vector3 in STICK_ORIGINS:
-				sticks.append_array(stick_colliders(origin))
-			return Item.new(
-				id,
-				"双截棍",
-				Vector3(0.218, 0.300, 0.062),
-				Vector3.ZERO,
-				"wood",
-				1.0,
-				sticks,
-				[
-					Vector3(PI / 2, 0, 0),
-					Vector3.ZERO,
-					Vector3(PI / 6, -PI / 4, PI / 3),
-					Vector3(PI / 2, PI / 4, 0),
-				],
-			)
-		"hotdog":
-			# 整件外包盒用于桌面抓取和投放限位。释放后按 DuelAssembly 的部件规格模拟。
-			return Item.new(
-				id,
-				"热狗",
-				Vector3(0.18, 0.072, 0.084),
-				Vector3(0, -0.006, 0),
-				"foam",
-				0.14,
-				[Collider.new("cuboid", Vector3(0.09, 0.036, 0.042), Vector3.ZERO, 0.022)],
-				[Vector3(1.35, 0, 0), Vector3(PI, 0, 0)],
-			)
-		"sponge":
-			return Item.new(
-				id,
-				"海绵",
-				Vector3(0.22, 0.09, 0.15),
-				Vector3(0, -0.008, 0),
-				"foam",
-				0.06,
-				[Collider.new("cuboid", Vector3(0.11, 0.045, 0.075), Vector3.ZERO, 0.01)],
-				_flat(0.4),
-			)
-		"stapler":
-			var base_half := Vector3(0.045, 0.024, 0.14)
-			return Item.new(
-				id,
-				"订书机",
-				Vector3(0.09, 0.11, 0.28),
-				Vector3(0, -0.016, 0.02),
-				"metal_plastic",
-				0.32,
-				[
-					Collider.new("cuboid", base_half, Vector3(0, -0.026, 0), 0.01),
-					Collider.new(
-						"cuboid",
-						Vector3(0.038, 0.026, 0.124),
-						Vector3(0, 0.022, 0.01),
-						0.006,
-					),
-				],
-				_flat(0.35),
-			)
-		"balloon":
-			return Item.new(
-				id,
-				"气球",
-				Vector3(0.33, 0.36, 0.33),
-				Vector3(0, -0.0225, 0),
-				"latex_balloon",
-				0.025,
-				[Collider.new("ball", Vector3.ONE * 0.165)],
-				[Vector3.ZERO, Vector3(0.2, 0.5, 0), Vector3(-0.2, -0.5, 0), Vector3(0, 1, 0.2)],
-			)
-		"mug":
-			return Item.new(
-				id,
-				"马克杯",
-				Vector3(0.245, 0.189, 0.171),
-				Vector3(0.0144, -0.0216, 0),
-				"ceramic",
-				0.36,
-				[
-					Collider.new("cylinder", Vector3(0.0855, 0.0945, 0.0855)),
-					Collider.new(
-						"cuboid",
-						Vector3(0.0225, 0.0144, 0.0144),
-						Vector3(0.1008, 0.0594, 0),
-					),
-					Collider.new("cuboid", Vector3(0.0171, 0.045, 0.0144), Vector3(0.1422, 0, 0)),
-					Collider.new(
-						"cuboid",
-						Vector3(0.0225, 0.0144, 0.0144),
-						Vector3(0.1008, -0.0594, 0),
-					),
-				],
-				[
-					Vector3.ZERO,
-					Vector3.UP * PI / 2.0,
-					Vector3.UP * PI,
-					Vector3.RIGHT * PI / 2.0,
-					Vector3(0, 0.6, PI / 2.0),
-				],
-			)
-		"soap":
-			return Item.new(
-				id,
-				"肥皂",
-				Vector3(0.187, 0.0704, 0.1276),
-				Vector3(0, -0.0044, 0),
-				"soap_wax",
-				0.14,
-				[Collider.new("cuboid", Vector3(0.0935, 0.0176, 0.0638), Vector3.ZERO, 0.0286)],
-				_flat(0.5),
-			)
-		"rubber_ball":
-			return Item.new(
-				id,
-				"实心橡胶球",
-				Vector3.ONE * 0.1632,
-				Vector3.ZERO,
-				"solid_rubber",
-				0.22,
-				[Collider.new("ball", Vector3.ONE * 0.0816)],
-				[Vector3.ZERO, Vector3(0.3, 0.3, 0), Vector3(-0.3, 0.6, 0)],
-			)
-		"paper_ball":
-			return Item.new(
-				id,
-				"纸团",
-				Vector3(0.1748, 0.1656, 0.1702),
-				Vector3(0.0069, -0.0046, 0.0046),
-				"crumpled_paper",
-				0.035,
-				[
-					Collider.new("cuboid", Vector3(0.0736, 0.069, 0.0713)),
-					Collider.new(
-						"cuboid",
-						Vector3.ONE * 0.0598,
-						Vector3(0.0115, 0.0092, -0.0092),
-						0.0,
-						Vector3(0.45, 0.55, 0.3),
-					),
-				],
-				[
-					Vector3.ZERO,
-					Vector3(0.5, 0.7, 0.2),
-					Vector3(1.1, 0.3, 0.8),
-					Vector3(0.3, 1.4, 0.5),
-				],
-			)
-		"book":
-			var poses := _flat(0.4)
-			poses.append(Vector3(0, 0, 0.35))
-			return Item.new(
-				id,
-				"书本",
-				Vector3(0.24, 0.048, 0.336),
-				Vector3(0, -0.0032, 0),
-				"paperback",
-				0.45,
-				[Collider.new("cuboid", Vector3(0.12, 0.024, 0.168), Vector3.ZERO, 0.0096)],
-				poses,
-			)
-		"microphone":
-			return Item.new(
-				id,
-				"动圈麦克风",
-				Vector3(0.096, 0.31, 0.096),
-				Vector3(0.002, 0.018, 0.001),
-				"mic_metal",
-				0.32,
-				[
-					_ball(0.046, Vector3(0, 0.109, 0), 1.8),
-					_cylinder(0.025, 0.052, Vector3(0, 0.012, 0), 2.0),
-					_cylinder(0.02, 0.048, Vector3(0, -0.088, 0), 1.6),
-					_ball(0.02, Vector3(0, -0.135, 0), 0.4),
-				],
-				[
-					Vector3.ZERO,
-					Vector3(PI / 2, 0, 0),
-					Vector3(0, 0, PI / 2),
-					Vector3(PI / 2, 0.45, 0),
-					Vector3(0.4, 0.3, PI / 2),
-					Vector3(-0.5, 0.2, 0.4),
-				],
-			)
-		"plunger":
-			return Item.new(
-				id,
-				"马桶搋子",
-				Vector3(0.19, 0.42, 0.19),
-				Vector3(0, -0.115, 0),
-				"rubber_cup",
-				0.34,
-				[
-					_cylinder(0.094, 0.03, Vector3(0, -0.18, 0), 4.5),
-					_cylinder(0.064, 0.028, Vector3(0, -0.125, 0), 2.0),
-					_cylinder(0.02, 0.145, Vector3(0, 0.045, 0), 1.5),
-					_ball(0.022, Vector3(0, 0.188, 0), 0.5),
-				],
-				[
-					Vector3.ZERO,
-					Vector3(0.35, 0.2, 0),
-					Vector3(PI / 2, 0, 0),
-					Vector3(0, 0, PI / 2),
-					Vector3(PI / 2, 0.5, 0),
-					Vector3(0.7, 0.4, 0.6),
-				],
-			)
-		"penguin_tumbler":
-			var fin := Vector3(0.018, 0.044, 0.019)
-			return Item.new(
-				id,
-				"企鹅不倒翁",
-				Vector3(0.22, 0.24, 0.185),
-				Vector3(0, -0.078, 0),
-				"smooth_toy_plastic",
-				0.38,
-				[
-					_ball(0.08, Vector3(0, -0.04, 0.0125), 5.0),
-					_ball(0.08, Vector3(0, -0.04, -0.0125), 5.0),
-					_ball(0.072, Vector3(0, 0.048, 0), 0.7),
-					Collider.new(
-						"cuboid",
-						fin,
-						Vector3(-0.084, 0.007, 0),
-						0.006,
-						Vector3(0, 0, -0.25),
-						0.3,
-					),
-					Collider.new(
-						"cuboid",
-						fin,
-						Vector3(0.084, 0.007, 0),
-						0.006,
-						Vector3(0, 0, 0.25),
-						0.3,
-					),
-				],
-				[
-					Vector3.ZERO,
-					Vector3(0, PI / 2, 0),
-					Vector3(0.7, 0.3, 0),
-					Vector3(0, 0.4, 1.0),
-					Vector3(PI / 2, PI / 2, 0),
-					Vector3(2.3, 0.5, 0.6),
-					Vector3(-0.9, 0.8, 0.4),
-				],
-			)
-		"piggy_bank":
-			var ear := Vector3(0.02, 0.015, 0.018)
-			return Item.new(
-				id,
-				"小猪存钱罐",
-				Vector3(0.236, 0.196, 0.248),
-				Vector3(0, -0.008, 0.004),
-				"piggy_ceramic",
-				0.4,
-				[
-					_ball(0.093, Vector3(0, 0.0045, 0), 5.0),
-					_ball(0.084, Vector3(-0.032, 0.0045, 0), 1.5),
-					_ball(0.084, Vector3(0.032, 0.0045, 0), 1.5),
-					_cylinder(0.04, 0.024, Vector3(0, -0.024, 0.098), 0.8, Vector3(PI / 2, 0, 0)),
-					_ball(0.016, Vector3(0, -0.004, -0.106), 0.2),
-					_cylinder(0.02, 0.0185, Vector3(-0.038, -0.079, 0.033), 0.35),
-					_cylinder(0.02, 0.0185, Vector3(0.038, -0.079, 0.033), 0.35),
-					_cylinder(0.02, 0.0185, Vector3(-0.039, -0.079, -0.037), 0.35),
-					_cylinder(0.02, 0.0185, Vector3(0.039, -0.079, -0.037), 0.35),
-					Collider.new(
-						"cuboid",
-						ear,
-						Vector3(-0.072, 0.071, 0.046),
-						0.005,
-						Vector3(0.3, 0, 0.35),
-						0.2,
-					),
-					Collider.new(
-						"cuboid",
-						ear,
-						Vector3(0.072, 0.071, 0.046),
-						0.005,
-						Vector3(0.3, 0, -0.35),
-						0.2,
-					),
-				],
-				[
-					Vector3.ZERO,
-					Vector3(0, PI / 2, 0),
-					Vector3(0, 0, PI / 2),
-					Vector3(PI / 2, 0, 0),
-					Vector3(0.45, 0.6, 0.85),
-					Vector3(PI, 0.3, 0.2),
-				],
-			)
-		"poop_plush":
-			return Item.new(
-				id,
-				"粉色便便毛绒玩具",
-				Vector3(0.236, 0.215, 0.22),
-				Vector3(-0.004, -0.008, 0.003),
-				"plush_fabric",
-				0.08,
-				[
-					_ball(0.075, Vector3(0, -0.0325, 0), 2.0),
-					_ball(0.048, Vector3(0.066, -0.035, 0), 0.55),
-					_ball(0.048, Vector3(-0.066, -0.035, 0), 0.55),
-					_ball(0.048, Vector3(0, -0.035, 0.066), 0.55),
-					_ball(0.048, Vector3(0, -0.035, -0.066), 0.55),
-					_cylinder(0.092, 0.034, Vector3(0, -0.004, 0), 2.0),
-					_cylinder(0.068, 0.026, Vector3(0, 0.052, 0), 1.0),
-					_ball(0.02, Vector3(0, 0.0875, 0), 0.3),
-				],
-				[
-					Vector3.ZERO,
-					Vector3(0, 0.5, 0),
-					Vector3(0, -0.5, 0),
-					Vector3(0.25, 0.4, 0),
-					Vector3(0, PI / 2, 0.2),
-				],
-			)
-	return null
+	var item := _build_item(id)
+	if item != null:
+		_apply_catalog(item)
+	return item
 
 
 static func stick_colliders(origin := Vector3.ZERO) -> Array[Collider]:
@@ -446,6 +128,350 @@ static func validated_fixture_ids() -> Dictionary[String, PackedStringArray]:
 
 static func simulation_fixture_ids() -> Dictionary[String, PackedStringArray]:
 	return _fixture_ids(SIMULATION_IDS)
+
+
+static func _apply_catalog(item: Item) -> void:
+	var part_ids := DuelPhysicsCatalog.item_part_ids(item.id)
+	if part_ids.is_empty():
+		return
+	var total_mass := 0.0
+	var primary_material := ""
+	for part_id: String in part_ids:
+		var profile := DuelPhysicsCatalog.part_profile(item.id, part_id)
+		if profile.is_empty():
+			continue
+		if primary_material.is_empty() and profile.has("material_id"):
+			primary_material = str(profile.get("material_id", ""))
+		total_mass += float(profile.get("mass", 0.0))
+	if not primary_material.is_empty():
+		item.material = primary_material
+	if total_mass > 0.0:
+		item.mass = total_mass
+
+
+static func _build_item(id: String) -> Item:
+	match id:
+		"nunchaku":
+			var sticks: Array[Collider] = []
+			for origin: Vector3 in STICK_ORIGINS:
+				sticks.append_array(stick_colliders(origin))
+			return Item.new(
+				id,
+				"双截棍",
+				Vector3(0.218, 0.300, 0.062),
+				Vector3.ZERO,
+				"wood",
+				1.0,
+				sticks,
+				[
+					Vector3(PI / 2, 0, 0),
+					Vector3.ZERO,
+					Vector3(PI / 6, -PI / 4, PI / 3),
+					Vector3(PI / 2, PI / 4, 0),
+				],
+			)
+		"hotdog":
+			# 整件外包盒用于桌面抓取和投放限位。释放后按 DuelAssembly 的部件规格模拟。
+			return Item.new(
+				id,
+				"热狗",
+				Vector3(0.18, 0.072, 0.084),
+				Vector3(0, -0.006, 0),
+				"foam_plush",
+				0.14,
+				[Collider.new("cuboid", Vector3(0.09, 0.036, 0.042), Vector3.ZERO, 0.022)],
+				[Vector3(1.35, 0, 0), Vector3(PI, 0, 0)],
+			)
+		"sponge":
+			return Item.new(
+				id,
+				"海绵",
+				Vector3(0.22, 0.09, 0.15),
+				Vector3(0, -0.008, 0),
+				"foam_plush",
+				0.06,
+				[Collider.new("cuboid", Vector3(0.11, 0.045, 0.075), Vector3.ZERO, 0.01)],
+				_flat(0.4),
+			)
+		"stapler":
+			var base_half := Vector3(0.045, 0.024, 0.14)
+			return Item.new(
+				id,
+				"订书机",
+				Vector3(0.09, 0.11, 0.28),
+				Vector3(0, -0.016, 0.02),
+				"metal_hard",
+				0.32,
+				[
+					Collider.new("cuboid", base_half, Vector3(0, -0.026, 0), 0.01),
+					Collider.new(
+						"cuboid",
+						Vector3(0.038, 0.026, 0.124),
+						Vector3(0, 0.022, 0.01),
+						0.006,
+					),
+				],
+				_flat(0.35),
+			)
+		"balloon":
+			return Item.new(
+				id,
+				"气球",
+				Vector3(0.33, 0.36, 0.33),
+				Vector3(0, -0.0225, 0),
+				"rubber_bouncy",
+				0.025,
+				[Collider.new("ball", Vector3.ONE * 0.165)],
+				[Vector3.ZERO, Vector3(0.2, 0.5, 0), Vector3(-0.2, -0.5, 0), Vector3(0, 1, 0.2)],
+			)
+		"mug":
+			return Item.new(
+				id,
+				"马克杯",
+				Vector3(0.245, 0.189, 0.171),
+				Vector3(0.0144, -0.0216, 0),
+				"ceramic",
+				0.36,
+				[
+					Collider.new("cylinder", Vector3(0.0855, 0.0945, 0.0855)),
+					Collider.new(
+						"cuboid",
+						Vector3(0.0225, 0.0144, 0.0144),
+						Vector3(0.1008, 0.0594, 0),
+					),
+					Collider.new("cuboid", Vector3(0.0171, 0.045, 0.0144), Vector3(0.1422, 0, 0)),
+					Collider.new(
+						"cuboid",
+						Vector3(0.0225, 0.0144, 0.0144),
+						Vector3(0.1008, -0.0594, 0),
+					),
+				],
+				[
+					Vector3.ZERO,
+					Vector3.UP * PI / 2.0,
+					Vector3.UP * PI,
+					Vector3.RIGHT * PI / 2.0,
+					Vector3(0, 0.6, PI / 2.0),
+				],
+			)
+		"soap":
+			return Item.new(
+				id,
+				"肥皂",
+				Vector3(0.187, 0.0704, 0.1276),
+				Vector3(0, -0.0044, 0),
+				"soap_wax",
+				0.14,
+				[Collider.new("cuboid", Vector3(0.0935, 0.0176, 0.0638), Vector3.ZERO, 0.0286)],
+				_flat(0.5),
+			)
+		"rubber_ball":
+			return Item.new(
+				id,
+				"实心橡胶球",
+				Vector3.ONE * 0.1632,
+				Vector3.ZERO,
+				"rubber_bouncy",
+				0.22,
+				[Collider.new("ball", Vector3.ONE * 0.0816)],
+				[Vector3.ZERO, Vector3(0.3, 0.3, 0), Vector3(-0.3, 0.6, 0)],
+			)
+		"paper_ball":
+			return Item.new(
+				id,
+				"纸团",
+				Vector3(0.1748, 0.1656, 0.1702),
+				Vector3(0.0069, -0.0046, 0.0046),
+				"paper",
+				0.035,
+				[
+					Collider.new("cuboid", Vector3(0.0736, 0.069, 0.0713)),
+					Collider.new(
+						"cuboid",
+						Vector3.ONE * 0.0598,
+						Vector3(0.0115, 0.0092, -0.0092),
+						0.0,
+						Vector3(0.45, 0.55, 0.3),
+					),
+				],
+				[
+					Vector3.ZERO,
+					Vector3(0.5, 0.7, 0.2),
+					Vector3(1.1, 0.3, 0.8),
+					Vector3(0.3, 1.4, 0.5),
+				],
+			)
+		"book":
+			var poses := _flat(0.4)
+			poses.append(Vector3(0, 0, 0.35))
+			return Item.new(
+				id,
+				"书本",
+				Vector3(0.24, 0.048, 0.336),
+				Vector3(0, -0.0032, 0),
+				"paper",
+				0.45,
+				[Collider.new("cuboid", Vector3(0.12, 0.024, 0.168), Vector3.ZERO, 0.0096)],
+				poses,
+			)
+		"microphone":
+			return Item.new(
+				id,
+				"动圈麦克风",
+				Vector3(0.096, 0.31, 0.096),
+				Vector3(0.002, 0.018, 0.001),
+				"metal_hard",
+				0.32,
+				[
+					_ball(0.046, Vector3(0, 0.109, 0), 1.8),
+					_cylinder(0.025, 0.052, Vector3(0, 0.012, 0), 2.0),
+					_cylinder(0.02, 0.048, Vector3(0, -0.088, 0), 1.6),
+					_ball(0.02, Vector3(0, -0.135, 0), 0.4),
+				],
+				[
+					Vector3.ZERO,
+					Vector3(PI / 2, 0, 0),
+					Vector3(0, 0, PI / 2),
+					Vector3(PI / 2, 0.45, 0),
+					Vector3(0.4, 0.3, PI / 2),
+					Vector3(-0.5, 0.2, 0.4),
+				],
+			)
+		"plunger":
+			return Item.new(
+				id,
+				"马桶搋子",
+				Vector3(0.19, 0.42, 0.19),
+				Vector3(0, -0.115, 0),
+				"rubber_grip",
+				0.34,
+				[
+					_cylinder(0.094, 0.03, Vector3(0, -0.18, 0), 4.5),
+					_cylinder(0.064, 0.028, Vector3(0, -0.125, 0), 2.0),
+					_cylinder(0.02, 0.145, Vector3(0, 0.045, 0), 1.5),
+					_ball(0.022, Vector3(0, 0.188, 0), 0.5),
+				],
+				[
+					Vector3.ZERO,
+					Vector3(0.35, 0.2, 0),
+					Vector3(PI / 2, 0, 0),
+					Vector3(0, 0, PI / 2),
+					Vector3(PI / 2, 0.5, 0),
+					Vector3(0.7, 0.4, 0.6),
+				],
+			)
+		"penguin_tumbler":
+			var fin := Vector3(0.018, 0.044, 0.019)
+			return Item.new(
+				id,
+				"企鹅不倒翁",
+				Vector3(0.22, 0.24, 0.185),
+				Vector3(0, -0.078, 0),
+				"hard_plastic",
+				0.38,
+				[
+					_ball(0.08, Vector3(0, -0.04, 0.0125), 5.0),
+					_ball(0.08, Vector3(0, -0.04, -0.0125), 5.0),
+					_ball(0.072, Vector3(0, 0.048, 0), 0.7),
+					Collider.new(
+						"cuboid",
+						fin,
+						Vector3(-0.084, 0.007, 0),
+						0.006,
+						Vector3(0, 0, -0.25),
+						0.3,
+					),
+					Collider.new(
+						"cuboid",
+						fin,
+						Vector3(0.084, 0.007, 0),
+						0.006,
+						Vector3(0, 0, 0.25),
+						0.3,
+					),
+				],
+				[
+					Vector3.ZERO,
+					Vector3(0, PI / 2, 0),
+					Vector3(0.7, 0.3, 0),
+					Vector3(0, 0.4, 1.0),
+					Vector3(PI / 2, PI / 2, 0),
+					Vector3(2.3, 0.5, 0.6),
+					Vector3(-0.9, 0.8, 0.4),
+				],
+			)
+		"piggy_bank":
+			var ear := Vector3(0.02, 0.015, 0.018)
+			return Item.new(
+				id,
+				"小猪存钱罐",
+				Vector3(0.236, 0.196, 0.248),
+				Vector3(0, -0.008, 0.004),
+				"ceramic",
+				0.4,
+				[
+					_ball(0.093, Vector3(0, 0.0045, 0), 5.0),
+					_ball(0.084, Vector3(-0.032, 0.0045, 0), 1.5),
+					_ball(0.084, Vector3(0.032, 0.0045, 0), 1.5),
+					_cylinder(0.04, 0.024, Vector3(0, -0.024, 0.098), 0.8, Vector3(PI / 2, 0, 0)),
+					_ball(0.016, Vector3(0, -0.004, -0.106), 0.2),
+					_cylinder(0.02, 0.0185, Vector3(-0.038, -0.079, 0.033), 0.35),
+					_cylinder(0.02, 0.0185, Vector3(0.038, -0.079, 0.033), 0.35),
+					_cylinder(0.02, 0.0185, Vector3(-0.039, -0.079, -0.037), 0.35),
+					_cylinder(0.02, 0.0185, Vector3(0.039, -0.079, -0.037), 0.35),
+					Collider.new(
+						"cuboid",
+						ear,
+						Vector3(-0.072, 0.071, 0.046),
+						0.005,
+						Vector3(0.3, 0, 0.35),
+						0.2,
+					),
+					Collider.new(
+						"cuboid",
+						ear,
+						Vector3(0.072, 0.071, 0.046),
+						0.005,
+						Vector3(0.3, 0, -0.35),
+						0.2,
+					),
+				],
+				[
+					Vector3.ZERO,
+					Vector3(0, PI / 2, 0),
+					Vector3(0, 0, PI / 2),
+					Vector3(PI / 2, 0, 0),
+					Vector3(0.45, 0.6, 0.85),
+					Vector3(PI, 0.3, 0.2),
+				],
+			)
+		"poop_plush":
+			return Item.new(
+				id,
+				"粉色便便毛绒玩具",
+				Vector3(0.236, 0.215, 0.22),
+				Vector3(-0.004, -0.008, 0.003),
+				"foam_plush",
+				0.08,
+				[
+					_ball(0.075, Vector3(0, -0.0325, 0), 2.0),
+					_ball(0.048, Vector3(0.066, -0.035, 0), 0.55),
+					_ball(0.048, Vector3(-0.066, -0.035, 0), 0.55),
+					_ball(0.048, Vector3(0, -0.035, 0.066), 0.55),
+					_ball(0.048, Vector3(0, -0.035, -0.066), 0.55),
+					_cylinder(0.092, 0.034, Vector3(0, -0.004, 0), 2.0),
+					_cylinder(0.068, 0.026, Vector3(0, 0.052, 0), 1.0),
+					_ball(0.02, Vector3(0, 0.0875, 0), 0.3),
+				],
+				[
+					Vector3.ZERO,
+					Vector3(0, 0.5, 0),
+					Vector3(0, -0.5, 0),
+					Vector3(0.25, 0.4, 0),
+					Vector3(0, PI / 2, 0.2),
+				],
+			)
+	return null
 
 
 static func _ball(radius: float, center: Vector3, weight: float) -> Collider:

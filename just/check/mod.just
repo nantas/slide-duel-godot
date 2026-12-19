@@ -88,6 +88,20 @@ blender *ARGS:
     @case "${1:-}" in -h|--help) exec just help check blender ;; esac; \
       exec python3 -B scripts/blender_export.py check "$@"
 
+[doc("无头采集物品 §9 物理分布指标并打印汇总表。")]
+[metadata("usage", "[--items <id1,id2>] [--mode all|baseline|gameplay] [--out <json>]")]
+[metadata("example", "just check calibration --items mug,piggy_bank,hotdog")]
+calibration *ARGS:
+    @case "$#:${1:-}" in 1:-h|1:--help) exec just help check calibration ;; esac; \
+      exec python3 -B scripts/physics_solidify.py report "$@"
+
+[doc("分析或固化物理实验室草稿，产出受影响物品清单、§9 前后对比与审阅链接。")]
+[metadata("usage", "<impact|solidify> [ARGS...]")]
+[metadata("example", "just check solidify impact")]
+solidify *ARGS:
+    @case "$#:${1:-}" in 1:-h|1:--help) exec just help check solidify ;; esac; \
+      exec python3 -B scripts/physics_solidify.py "$@"
+
 # 运行全部素材、Sculta、Blender、格式、lint、标点、工具测试和单测。
 all ARG="":
     @case "${1:-}" in -h|--help) exec just help check all ;; '') ;; *) echo 'Usage: just check all' >&2; exit 2 ;; esac; \

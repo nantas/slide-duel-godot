@@ -1,0 +1,162 @@
+{
+  "schema_version": 1,
+  "items": {
+    "balloon": {
+      "decision": "confirmed",
+      "signed_at": "2026-12-19T10:04:33+00:00",
+      "env_fingerprint": "325a2b38bf4bfe75ec8438f33db524d41f0ef1da3e5403e13af51b70934dbeda",
+      "item_fingerprint": "408d9cabd2ba81b6f27c975a5fca19e7e78d7fc4e9be2807426d4516d93706e3",
+      "materials": {
+        "balloon": "rubber_bouncy"
+      },
+      "note": "已通过同品 A/B 与审阅队列确认单件体感",
+      "evidence": "",
+      "metrics": {
+        "baseline": {
+          "anomalies": [],
+          "curve_speed_ratio": 0.644017216006465,
+          "distance": 17.0817832946777,
+          "fixture_id": "balloon_baseline",
+          "hit_wall": false,
+          "settled": true,
+          "steps": 533
+        },
+        "gameplay": {
+          "anomalies": [],
+          "count": 16,
+          "curve_speed_ratio": 0.619377939030777,
+          "max": 21.5570545196533,
+          "median": 18.146577835083,
+          "min": 14.9472742080688,
+          "p10": 16.4304800033569,
+          "p90": 21.3935098648071,
+          "pose_spread": 4.9630298614502,
+          "settle_rate": 1.0,
+          "valid_count": 16,
+          "wall_hit_rate": 0.0
+        }
+      }
+    },
+    "hotdog": {
+      "decision": "confirmed",
+      "signed_at": "2026-12-19T10:27:43+00:00",
+      "env_fingerprint": "325a2b38bf4bfe75ec8438f33db524d41f0ef1da3e5403e13af51b70934dbeda",
+      "item_fingerprint": "8762623a8abcb2b7c1bdc8631e6718f241dc84bb2924b1e52218d4cca3c758d7",
+      "materials": {
+        "bun": "foam_plush",
+        "sausage": "rubber_grip"
+      },
+      "note": "已通过多件审阅队列确认热狗面包材质联动表现",
+      "evidence": "",
+      "metrics": {
+        "summary": {
+          "anomalies": [],
+          "count": 2,
+          "curve_speed_ratio": 0.0,
+          "max": 9.33985328674316,
+          "median": 8.84228849411011,
+          "min": 8.34472370147705,
+          "p10": 8.44423666000366,
+          "p90": 9.24034032821655,
+          "pose_spread": 0.79610366821289,
+          "settle_rate": 1.0,
+          "valid_count": 2,
+          "wall_hit_rate": 0.0
+        },
+        "samples": [
+          {
+            "anomalies": [],
+            "curve_speed_ratio": 0.0,
+            "distance": 9.33985328674316,
+            "fixture_id": "hotdog_cradled",
+            "hit_wall": false,
+            "settled": true,
+            "steps": 170
+          },
+          {
+            "anomalies": [],
+            "curve_speed_ratio": 0.0,
+            "distance": 8.34472370147705,
+            "fixture_id": "hotdog_inverted",
+            "hit_wall": false,
+            "settled": true,
+            "steps": 131
+          }
+        ]
+      }
+    },
+    "poop_plush": {
+      "decision": "confirmed",
+      "signed_at": "2026-12-19T10:27:44+00:00",
+      "env_fingerprint": "325a2b38bf4bfe75ec8438f33db524d41f0ef1da3e5403e13af51b70934dbeda",
+      "item_fingerprint": "ac764ba76b889db61b1cf82d0b5b0e4e92223641fc26d8b793dcf035beb3e795",
+      "materials": {
+        "poop_plush": "foam_plush"
+      },
+      "note": "已通过多件审阅队列确认粉色便便毛绒手感",
+      "evidence": "",
+      "metrics": {
+        "baseline": {
+          "anomalies": [],
+          "curve_speed_ratio": 0.0,
+          "distance": 10.5876808166504,
+          "fixture_id": "poop_plush_baseline",
+          "hit_wall": false,
+          "settled": true,
+          "steps": 232
+        },
+        "gameplay": {
+          "anomalies": [],
+          "count": 16,
+          "curve_speed_ratio": 0.101118643569078,
+          "max": 12.4191799163818,
+          "median": 11.651207447052,
+          "min": 11.0559921264648,
+          "p10": 11.1726651191711,
+          "p90": 12.1055254936218,
+          "pose_spread": 0.932860374450684,
+          "settle_rate": 1.0,
+          "valid_count": 16,
+          "wall_hit_rate": 0.0
+        }
+      }
+    },
+    "sponge": {
+      "decision": "confirmed",
+      "signed_at": "2026-12-19T10:27:45+00:00",
+      "env_fingerprint": "325a2b38bf4bfe75ec8438f33db524d41f0ef1da3e5403e13af51b70934dbeda",
+      "item_fingerprint": "4f5e4bd88406dcc808b0221d91ef91b0dcbee67b7ccd9b05638957033a6abb2d",
+      "materials": {
+        "sponge": "foam_plush"
+      },
+      "note": "已通过多件审阅队列确认海绵受共享材质联动表现",
+      "evidence": "",
+      "metrics": {
+        "baseline": {
+          "anomalies": [],
+          "curve_speed_ratio": 0.0,
+          "distance": 7.66756248474121,
+          "fixture_id": "sponge_baseline",
+          "hit_wall": false,
+          "settled": true,
+          "steps": 194
+        },
+        "gameplay": {
+          "anomalies": [],
+          "count": 16,
+          "curve_speed_ratio": 0.0,
+          "max": 7.85637474060059,
+          "median": 7.29366326332092,
+          "min": 7.11213064193726,
+          "p10": 7.13943576812744,
+          "p90": 7.78606772422791,
+          "pose_spread": 0.646631956100464,
+          "settle_rate": 1.0,
+          "valid_count": 16,
+          "wall_hit_rate": 0.0
+        }
+      }
+    }
+  },
+  "pairing_expectations": []
+}

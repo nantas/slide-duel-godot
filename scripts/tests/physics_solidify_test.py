@@ -1,0 +1,201 @@
+import copy
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest import mock
+
+from scripts import physics_solidify
+
+
+class PhysicsSolidifyTest(unittest.TestCase):
+    def setUp(self):
+        self.repo_root = Path(__file__).resolve().parents[2]
+        self.real_catalog = json.loads(
+            (self.repo_root / physics_solidify.CATALOG_REL).read_text(encoding="utf-8")
+        )
+
+    def test_real_catalog_passes_validation(self):
+        errors = physics_solidify.validate_catalog(self.real_catalog)
+        self.assertEqual(errors, [])
+
+    def test_validation_rejects_bad_material_and_negative_mass(self):
+        broken = copy.deepcopy(self.real_catalog)
+        broken["items"]["mug"]["parts"]["mug"]["material_id"] = "nonexistent_mat"
+        broken["items"]["soap"]["parts"]["soap"]["mass"] = -0.5
+        broken["materials"]["ceramic"]["friction"] = -0.1
+        errors = physics_solidify.validate_catalog(broken)
+        self.assertGreaterEqual(len(errors), 3)
+
+    def test_single_item_edit_only_affects_that_item(self):
+        after = copy.deepcopy(self.real_catalog)
+        after["items"]["mug"]["parts"]["mug"]["mass"] = 0.52
+        diff = physics_solidify.compute_diff(self.real_catalog, after)
+        self.assertTrue(diff["has_changes"])
+        self.assertEqual(diff["affected_items"], ["mug"])
+        self.assertEqual(
+            diff["affected_parts"],
+            [{"item_id": "mug", "part_id": "mug", "reasons": ["part:mug"]}],
+        )
+
+    def test_shared_material_edit_finds_all_affected_items_and_multipart_components(self):
+        after = copy.deepcopy(self.real_catalog)
+        after["materials"]["foam_plush"]["friction"] = 0.35
+        diff = physics_solidify.compute_diff(self.real_catalog, after)
+        self.assertEqual(diff["affected_items"], ["hotdog", "poop_plush", "sponge"])
+        part_pairs = [(p["item_id"], p["part_id"]) for p in diff["affected_parts"]]
+        self.assertIn(("hotdog", "bun"), part_pairs)
+        self.assertNotIn(("hotdog", "sausage"), part_pairs)
+
+    def test_multipart_independent_material_reassignment(self):
+        after = copy.deepcopy(self.real_catalog)
+        after["items"]["nunchaku"]["parts"]["stick_b"]["material_id"] = "metal_hard"
+        diff = physics_solidify.compute_diff(self.real_catalog, after)
+        self.assertEqual(diff["affected_items"], ["nunchaku"])
+        self.assertEqual(
+            diff["affected_parts"],
+            [{"item_id": "nunchaku", "part_id": "stick_b", "reasons": ["part:stick_b"]}],
+        )
+
+    def test_track_surface_edit_affects_all_items(self):
+        after = copy.deepcopy(self.real_catalog)
+        after["track_surfaces"]["deck"]["friction"] = 0.85
+        diff = physics_solidify.compute_diff(self.real_catalog, after)
+        self.assertEqual(set(diff["affected_items"]), set(self.real_catalog["items"].keys()))
+
+    def test_solidify_writes_baseline_catalog_and_summary(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cat_path = root / physics_solidify.CATALOG_REL
+            cat_path.parent.mkdir(parents=True, exist_ok=True)
+            cat_path.write_text(json.dumps(self.real_catalog, indent=2), encoding="utf-8")
+
+            edited = copy.deepcopy(self.real_catalog)
+            edited["materials"]["ceramic"]["friction"] = 0.44
+            draft_path = root / physics_solidify.TUNING_DIR_REL / physics_solidify.DRAFT_NAME
+            draft_path.parent.mkdir(parents=True, exist_ok=True)
+            draft_path.write_text(
+                json.dumps({"note": "硬瓷更顺滑", "catalog": edited}, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+
+            summary = physics_solidify.solidify(root, run_report=False, port=8099)
+            self.assertEqual(summary["status"], "solidified")
+            self.assertEqual(summary["affected_items"], ["mug", "piggy_bank"])
+            self.assertEqual(
+                summary["review_url"],
+                "http://127.0.0.1:8099/?case=physics_lab&review=mug,piggy_bank&compare=baseline",
+            )
+
+            # Baseline preserves old value; catalog has new value; draft cleared & archived
+            baseline = json.loads(
+                (root / physics_solidify.TUNING_DIR_REL / physics_solidify.BASELINE_NAME).read_text(encoding="utf-8")
+            )
+            new_cat = json.loads(cat_path.read_text(encoding="utf-8"))
+            self.assertEqual(baseline["materials"]["ceramic"]["friction"], self.real_catalog["materials"]["ceramic"]["friction"])
+            self.assertEqual(new_cat["materials"]["ceramic"]["friction"], 0.44)
+            self.assertFalse(draft_path.exists())
+            self.assertTrue((root / physics_solidify.TUNING_DIR_REL / physics_solidify.LAST_DRAFT_NAME).is_file())
+            self.assertTrue((root / physics_solidify.TUNING_DIR_REL / physics_solidify.SUMMARY_NAME).is_file())
+
+    def test_validation_rejects_zero_membrane_terminal_and_foreign_material_fields(self):
+        zero_mem = copy.deepcopy(self.real_catalog)
+        zero_mem["items"]["hotdog"]["parts"]["bun"]["membrane"] = {"terminal": 0.0, "lift": 0.0}
+        self.assertTrue(
+            any("membrane.terminal" in e for e in physics_solidify.validate_catalog(zero_mem))
+        )
+
+        leaked = copy.deepcopy(self.real_catalog)
+        leaked["materials"]["ceramic"]["gravity_scale"] = 0.5
+        self.assertTrue(
+            any("不属于共享材质层" in e for e in physics_solidify.validate_catalog(leaked))
+        )
+
+    def test_material_switch_between_two_edited_materials_records_both_reasons(self):
+        after = copy.deepcopy(self.real_catalog)
+        after["materials"]["ceramic"]["friction"] = 0.41
+        after["materials"]["metal_hard"]["friction"] = 0.25
+        after["items"]["mug"]["parts"]["mug"]["material_id"] = "metal_hard"
+        diff = physics_solidify.compute_diff(self.real_catalog, after)
+        mug_entry = [p for p in diff["affected_parts"] if p["item_id"] == "mug"][0]
+        self.assertIn("material:metal_hard", mug_entry["reasons"])
+        self.assertIn("material:ceramic", mug_entry["reasons"])
+        self.assertIn("part:mug", mug_entry["reasons"])
+
+    def test_solidify_failure_during_calibration_leaves_catalog_and_draft_untouched(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cat_path = root / physics_solidify.CATALOG_REL
+            cat_path.parent.mkdir(parents=True, exist_ok=True)
+            original_text = json.dumps(self.real_catalog, indent=2)
+            cat_path.write_text(original_text, encoding="utf-8")
+
+            edited = copy.deepcopy(self.real_catalog)
+            edited["materials"]["ceramic"]["friction"] = 0.44
+            draft_path = root / physics_solidify.TUNING_DIR_REL / physics_solidify.DRAFT_NAME
+            draft_path.parent.mkdir(parents=True, exist_ok=True)
+            draft_path.write_text(
+                json.dumps({"note": "失败回滚验证", "catalog": edited}, ensure_ascii=False),
+                encoding="utf-8",
+            )
+
+            with mock.patch.object(
+                physics_solidify,
+                "run_calibration_report",
+                side_effect=physics_solidify.SolidifyError("模拟无头校准失败"),
+            ):
+                with self.assertRaises(physics_solidify.SolidifyError):
+                    physics_solidify.solidify(root, run_report=True, port=8088)
+
+            self.assertEqual(cat_path.read_text(encoding="utf-8"), original_text)
+            self.assertTrue(draft_path.is_file())
+            self.assertFalse((root / physics_solidify.TUNING_DIR_REL / physics_solidify.SUMMARY_NAME).exists())
+
+    def test_signoff_status_marks_only_affected_items_stale(self):
+        signoff_data = {
+            "schema_version": 1,
+            "items": {
+                "balloon": {
+                    "decision": "confirmed",
+                    "env_fingerprint": "env1",
+                    "item_fingerprint": "fp_balloon_v1",
+                    "note": "ok",
+                },
+                "mug": {
+                    "decision": "confirmed",
+                    "env_fingerprint": "env1",
+                    "item_fingerprint": "fp_mug_v1",
+                    "note": "ok",
+                },
+                "hotdog": {
+                    "decision": "confirmed",
+                    "env_fingerprint": "env1",
+                    "item_fingerprint": "fp_hotdog_v1",
+                    "note": "sample ok",
+                },
+            },
+        }
+        live_after_mug_edit = {
+            "env_fingerprint": "env1",
+            "catalog_fingerprint": "cat2",
+            "items": {
+                "balloon": {"display_name": "气球", "sample_only": False, "item_fingerprint": "fp_balloon_v1", "materials": {"balloon": "rubber_bouncy"}},
+                "mug": {"display_name": "马克杯", "sample_only": False, "item_fingerprint": "fp_mug_v2", "materials": {"mug": "ceramic"}},
+                "hotdog": {"display_name": "热狗", "sample_only": True, "item_fingerprint": "fp_hotdog_v1", "materials": {"bun": "foam_plush", "sausage": "rubber_grip"}},
+            },
+        }
+        status = physics_solidify.evaluate_signoff_status(signoff_data, live_after_mug_edit)
+        # Only balloon stays confirmed_formal (hotdog is sample_only, mug is stale)
+        self.assertEqual(status["confirmed_formal_ids"], ["balloon"])
+        self.assertEqual(status["stale_items"], ["mug"])
+
+        # Changing env_fingerprint marks all confirmed items stale
+        live_after_track_edit = copy.deepcopy(live_after_mug_edit)
+        live_after_track_edit["env_fingerprint"] = "env2"
+        status_env = physics_solidify.evaluate_signoff_status(signoff_data, live_after_track_edit)
+        self.assertEqual(status_env["confirmed_formal_ids"], [])
+        self.assertEqual(set(status_env["stale_items"]), {"balloon", "mug", "hotdog"})
+
+
+if __name__ == "__main__":
+    unittest.main()

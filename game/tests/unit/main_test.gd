@@ -12,7 +12,7 @@ func test_mixed_round_keeps_whole_pose_until_release_and_clears_both_lanes() -> 
 	game.act("advance")
 	await get_tree().physics_frame
 	var prop := game.table.body_for("hotdog")
-	assert_float(prop.mass).is_equal_approx(0.14, 0.000001)
+	assert_float(prop.mass).is_equal_approx(DuelItems.get_item("hotdog").mass, 0.000001)
 	assert_int(DuelItemModel.meshes(prop).size()).is_equal(2)
 	assert_int(prop.find_children("*", "CollisionShape3D", false, false).size()).is_equal(1)
 	var sounds := _sounds(game)

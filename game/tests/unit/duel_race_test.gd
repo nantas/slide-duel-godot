@@ -315,11 +315,12 @@ func test_step_480_scheduler_applies_wrap_up_damping_to_all_parts() -> void:
 	var race := auto_free(DuelRace.new()) as DuelRace
 	add_child(race)
 	var spec := DuelAssembly.synthetic_overtake()
+	spec.parts[1].air_drag = Vector2(0.15, 0.15)
 	var launch := DuelAssembly.synthetic_launch(spec, 0, Vector3(0.0, 0.16, 0.34))
 	assert_bool(race.prepare_assemblies([spec], [launch], "synthetic_overtake")).is_true()
 	var bodies := race.lane_bodies(0)
 	assert_int(bodies.size()).is_equal(2)
-	# 两部件初始弹性均严格大于 0（foam=0.06, solid_rubber=0.83）。
+	# 两部件初始弹性均严格大于 0（foam_plush=0.08, rubber_bouncy=0.80）。
 	assert_float(bodies[0].physics_material_override.bounce).is_greater(0.0)
 	assert_float(bodies[1].physics_material_override.bounce).is_greater(0.0)
 	var obs := { "step_479_ok": false, "step_480_ok": false, "step_481_ok": false }

@@ -4,7 +4,6 @@ extends RigidBody3D
 # 同步接触台面、承托、侧墙及挡板时，复合物品单步可能超过 40 个触点。
 const CONTACT_LIMIT := 128
 
-const SURFACES := DuelAssembly.SURFACES
 const SLOW_PLANAR := 0.22
 const SLOW_VERTICAL := 0.05
 const SLOW_DRAG := Vector3(4, 0, 4)
@@ -73,13 +72,18 @@ func part_id() -> String:
 	return assembly.part.id if assembly != null and assembly.part != null else ""
 
 
-func assemble(spec: DuelItems.Item, tabletop := false) -> void:
-	var part := DuelAssembly.PartSpec.new(spec)
-	assemble_part(part, spec.ccd, tabletop)
+func assemble(spec: DuelItems.Item, tabletop := false, snapshot: Dictionary = { }) -> void:
+	var part := DuelAssembly.PartSpec.new(spec, snapshot)
+	assemble_part(part, spec.ccd, tabletop, snapshot)
 	item = spec
 
 
-func assemble_part(part: DuelAssembly.PartSpec, ccd := false, tabletop := false) -> void:
+func assemble_part(
+	part: DuelAssembly.PartSpec,
+	ccd := false,
+	tabletop := false,
+	snapshot: Dictionary = { },
+) -> void:
 	item = null
 	_tabletop = tabletop
 	_ccd = ccd or part.ccd
@@ -87,7 +91,7 @@ func assemble_part(part: DuelAssembly.PartSpec, ccd := false, tabletop := false)
 	can_sleep = false
 	continuous_cd = _ccd
 	max_contacts_reported = CONTACT_LIMIT
-	assembly = DuelAssembly.derive(part)
+	assembly = DuelAssembly.derive(part, snapshot)
 	mass = assembly.mass
 	center_of_mass_mode = CENTER_OF_MASS_MODE_CUSTOM
 	center_of_mass = part.center_of_mass
@@ -97,18 +101,17 @@ func assemble_part(part: DuelAssembly.PartSpec, ccd := false, tabletop := false)
 		collision.shape = _shape(collider)
 		add_child(collision)
 	inertia = assembly.inertia
-	var params := DuelAssembly.surface(part.material_id)
 	var surface := PhysicsMaterial.new()
-	surface.friction = params[0]
-	surface.bounce = params[1]
+	surface.friction = assembly.friction
+	surface.bounce = assembly.bounce
 	physics_material_override = surface
-	gravity_scale = 1.0 if tabletop else params[2]
+	gravity_scale = 1.0 if tabletop else assembly.gravity_scale
 	linear_damp_mode = DAMP_MODE_REPLACE
 	linear_damp = assembly.drag.x if tabletop else 0.0
 	angular_damp_mode = DAMP_MODE_REPLACE
 	angular_damp = assembly.angular_damp
-	if not tabletop and DuelMembrane.MATERIALS.has(part.material_id):
-		_membrane = DuelMembrane.new(part.material_id, self)
+	if not tabletop and assembly.membrane.x > 0.0:
+		_membrane = DuelMembrane.new(assembly.membrane, self)
 
 
 func place(pose: Transform3D) -> void:

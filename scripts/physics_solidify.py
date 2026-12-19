@@ -1,0 +1,726 @@
+#!/usr/bin/env python3
+"""固化物理调参草稿、分析跨物品影响面、产出 §9 指标对比并生成审阅入口。"""
+
+from __future__ import annotations
+
+import argparse
+from datetime import datetime, timezone
+import json
+import math
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+from typing import Any
+
+ALLOWED_TRACK_FIELDS = {"label", "friction", "bounce"}
+ALLOWED_MATERIAL_FIELDS = {"label", "friction", "bounce", "angular_damp", "rolling_damp", "sample_only"}
+ALLOWED_PART_FIELDS = {"label", "material_id", "mass", "gravity_scale", "air_drag_x", "air_drag_y", "membrane"}
+ALLOWED_MEMBRANE_FIELDS = {"terminal", "lift"}
+
+
+CATALOG_REL = Path("game/entities/items/physics_catalog.json")
+SIGNOFF_JSON_REL = Path("docs/physics-signoff.json")
+SIGNOFF_MD_REL = Path("docs/physics-signoff.md")
+TUNING_DIR_REL = Path("game/reports/physics_tuning")
+DRAFT_NAME = "draft.json"
+LAST_DRAFT_NAME = "last_solidified_draft.json"
+BASELINE_NAME = "review_baseline.json"
+SUMMARY_NAME = "review_summary.json"
+EPSILON = 1e-6
+
+
+class SolidifyError(Exception):
+    pass
+
+
+def repo_root() -> Path:
+    override = os.environ.get("SLIDE_DUEL_REPO_ROOT")
+    if override:
+        return Path(override).resolve()
+    return Path(__file__).resolve().parents[1]
+
+
+def _is_finite_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(float(value))
+
+
+def validate_catalog(catalog: Any) -> list[str]:
+    errors: list[str] = []
+    if not isinstance(catalog, dict):
+        return ["catalog 必须是 JSON 对象"]
+    if catalog.get("schema_version") != 1:
+        errors.append(f"不支持的 schema_version：{catalog.get('schema_version')}")
+
+    track_surfaces = catalog.get("track_surfaces")
+    if not isinstance(track_surfaces, dict):
+        errors.append("缺少 track_surfaces 对象")
+    else:
+        for sid in ("deck", "wall", "stop"):
+            entry = track_surfaces.get(sid)
+            if not isinstance(entry, dict):
+                errors.append(f"缺少赛道表面：{sid}")
+                continue
+            extra = set(entry.keys()) - ALLOWED_TRACK_FIELDS
+            if extra:
+                errors.append(f"track_surfaces.{sid} 包含不允许的字段：{sorted(extra)}")
+            for field in ("friction", "bounce"):
+                val = entry.get(field)
+                if not _is_finite_number(val) or float(val) < 0.0:
+                    errors.append(f"track_surfaces.{sid}.{field} 必须是非负有限数")
+
+    materials = catalog.get("materials")
+    if not isinstance(materials, dict) or not materials:
+        errors.append("缺少 materials 对象")
+    else:
+        for mid, entry in materials.items():
+            if not isinstance(entry, dict):
+                errors.append(f"materials.{mid} 必须是对象")
+                continue
+            extra = set(entry.keys()) - ALLOWED_MATERIAL_FIELDS
+            if extra:
+                errors.append(f"materials.{mid} 包含不属于共享材质层的字段：{sorted(extra)}")
+            for field in ("friction", "bounce", "angular_damp", "rolling_damp"):
+                val = entry.get(field)
+                if not _is_finite_number(val) or float(val) < 0.0:
+                    errors.append(f"materials.{mid}.{field} 必须是非负有限数")
+
+    items = catalog.get("items")
+    if not isinstance(items, dict) or not items:
+        errors.append("缺少 items 对象")
+    else:
+        valid_mats = set(materials.keys()) if isinstance(materials, dict) else set()
+        for item_id, item_entry in items.items():
+            if not isinstance(item_entry, dict):
+                errors.append(f"items.{item_id} 必须是对象")
+                continue
+            parts = item_entry.get("parts")
+            if not isinstance(parts, dict) or not parts:
+                errors.append(f"items.{item_id}.parts 必须是非空对象")
+                continue
+            for part_id, part in parts.items():
+                if not isinstance(part, dict):
+                    errors.append(f"items.{item_id}.parts.{part_id} 必须是对象")
+                    continue
+                extra = set(part.keys()) - ALLOWED_PART_FIELDS
+                if extra:
+                    errors.append(f"items.{item_id}.parts.{part_id} 包含不允许的字段：{sorted(extra)}")
+                mat_id = part.get("material_id")
+                if not isinstance(mat_id, str) or mat_id not in valid_mats:
+                    errors.append(f"items.{item_id}.parts.{part_id}.material_id 引用了未知材质：{mat_id}")
+                mass = part.get("mass")
+                if not _is_finite_number(mass) or float(mass) <= 0.0:
+                    errors.append(f"items.{item_id}.parts.{part_id}.mass 必须是正数")
+                for field in ("gravity_scale", "air_drag_x", "air_drag_y"):
+                    val = part.get(field)
+                    if not _is_finite_number(val) or float(val) < 0.0:
+                        errors.append(f"items.{item_id}.parts.{part_id}.{field} 必须是非负有限数")
+                membrane = part.get("membrane")
+                if membrane is not None:
+                    if not isinstance(membrane, dict):
+                        errors.append(f"items.{item_id}.parts.{part_id}.membrane 必须是对象")
+                    else:
+                        extra_mem = set(membrane.keys()) - ALLOWED_MEMBRANE_FIELDS
+                        if extra_mem:
+                            errors.append(
+                                f"items.{item_id}.parts.{part_id}.membrane 包含不允许的字段：{sorted(extra_mem)}"
+                            )
+                        terminal = membrane.get("terminal")
+                        if not _is_finite_number(terminal) or float(terminal) <= 0.0:
+                            errors.append(f"items.{item_id}.parts.{part_id}.membrane.terminal 必须大于 0")
+                        lift = membrane.get("lift")
+                        if not _is_finite_number(lift) or float(lift) < 0.0:
+                            errors.append(f"items.{item_id}.parts.{part_id}.membrane.lift 必须是非负有限数")
+    return errors
+
+
+def _values_differ(a: Any, b: Any) -> bool:
+    if _is_finite_number(a) and _is_finite_number(b):
+        return abs(float(a) - float(b)) > EPSILON
+    return a != b
+
+
+def _diff_fields(before: dict, after: dict, fields: tuple[str, ...]) -> dict[str, list[Any]]:
+    changed: dict[str, list[Any]] = {}
+    for field in fields:
+        old_val = before.get(field)
+        new_val = after.get(field)
+        if _values_differ(old_val, new_val):
+            changed[field] = [old_val, new_val]
+    return changed
+
+
+def compute_diff(before: dict, after: dict) -> dict[str, Any]:
+    track_changes: dict[str, dict[str, list[Any]]] = {}
+    b_tracks = before.get("track_surfaces", {})
+    a_tracks = after.get("track_surfaces", {})
+    for sid in sorted(set(b_tracks.keys()) | set(a_tracks.keys())):
+        delta = _diff_fields(b_tracks.get(sid, {}), a_tracks.get(sid, {}), ("friction", "bounce"))
+        if delta:
+            track_changes[sid] = delta
+
+    material_changes: dict[str, dict[str, list[Any]]] = {}
+    b_mats = before.get("materials", {})
+    a_mats = after.get("materials", {})
+    for mid in sorted(set(b_mats.keys()) | set(a_mats.keys())):
+        if mid not in b_mats:
+            material_changes[mid] = {"_added": [None, a_mats[mid]]}
+            continue
+        if mid not in a_mats:
+            material_changes[mid] = {"_removed": [b_mats[mid], None]}
+            continue
+        delta = _diff_fields(
+            b_mats[mid],
+            a_mats[mid],
+            ("friction", "bounce", "angular_damp", "rolling_damp", "label", "sample_only"),
+        )
+        if delta:
+            material_changes[mid] = delta
+
+    item_changes: dict[str, dict[str, dict[str, list[Any]]]] = {}
+    b_items = before.get("items", {})
+    a_items = after.get("items", {})
+    part_fields = ("material_id", "mass", "gravity_scale", "air_drag_x", "air_drag_y", "membrane")
+    for item_id in sorted(set(b_items.keys()) | set(a_items.keys())):
+        b_parts = b_items.get(item_id, {}).get("parts", {})
+        a_parts = a_items.get(item_id, {}).get("parts", {})
+        for part_id in sorted(set(b_parts.keys()) | set(a_parts.keys())):
+            delta = _diff_fields(b_parts.get(part_id, {}), a_parts.get(part_id, {}), part_fields)
+            if delta:
+                item_changes.setdefault(item_id, {})[part_id] = delta
+
+    # Compute exact affected parts & items with reasons
+    affected_part_reasons: dict[tuple[str, str], list[str]] = {}
+    changed_materials = set(material_changes.keys())
+    changed_tracks = sorted(track_changes.keys())
+
+    for item_id in sorted(a_items.keys()):
+        parts = a_items[item_id].get("parts", {})
+        b_parts = b_items.get(item_id, {}).get("parts", {})
+        for part_id in sorted(parts.keys()):
+            reasons: list[str] = []
+            for sid in changed_tracks:
+                reasons.append(f"track:{sid}")
+            new_mat = parts[part_id].get("material_id")
+            old_mat = b_parts.get(part_id, {}).get("material_id")
+            if new_mat in changed_materials:
+                reasons.append(f"material:{new_mat}")
+            if old_mat in changed_materials and old_mat != new_mat:
+                reasons.append(f"material:{old_mat}")
+            if item_id in item_changes and part_id in item_changes[item_id]:
+                reasons.append(f"part:{part_id}")
+            if reasons:
+                affected_part_reasons[(item_id, part_id)] = reasons
+
+    affected_parts = [
+        {"item_id": item_id, "part_id": part_id, "reasons": reasons}
+        for (item_id, part_id), reasons in sorted(affected_part_reasons.items())
+    ]
+    affected_items = sorted({entry["item_id"] for entry in affected_parts})
+
+    return {
+        "has_changes": bool(track_changes or material_changes or item_changes),
+        "track_surfaces": track_changes,
+        "materials": material_changes,
+        "items": item_changes,
+        "affected_items": affected_items,
+        "affected_parts": affected_parts,
+    }
+
+
+def _read_json(path: Path) -> dict[str, Any]:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise SolidifyError(f"无法读取 JSON 文件 {path}：{error}") from error
+    if not isinstance(data, dict):
+        raise SolidifyError(f"JSON 根节点必须是对象：{path}")
+    return data
+
+
+def _write_json_atomic(path: Path, payload: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
+    fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    tmp_path = Path(tmp_name)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        os.replace(tmp_path, path)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
+
+
+def _extract_draft_catalog(draft_payload: dict[str, Any]) -> tuple[dict[str, Any], str]:
+    if "catalog" in draft_payload and isinstance(draft_payload["catalog"], dict):
+        return draft_payload["catalog"], str(draft_payload.get("note", ""))
+    if "schema_version" in draft_payload and "materials" in draft_payload and "items" in draft_payload:
+        return draft_payload, ""
+    raise SolidifyError("草稿文件缺少有效的 catalog 字段")
+
+
+def run_calibration_report(
+    root: Path,
+    *,
+    items: list[str] | None,
+    catalog_path: Path | None,
+    out_path: Path,
+    mode: str = "all",
+) -> dict[str, Any]:
+    cmd = [
+        "bash",
+        "scripts/run-godot.sh",
+        "--path",
+        "game",
+        "--headless",
+        "--fixed-fps",
+        "60",
+        "-s",
+        "res://tools/physics_calibration_report.gd",
+        "--",
+        "--out",
+        str(out_path.resolve()),
+        "--mode",
+        mode,
+    ]
+    if items:
+        cmd.extend(["--items", ",".join(items)])
+    if catalog_path is not None:
+        cmd.extend(["--catalog", str(catalog_path.resolve())])
+    result = subprocess.run(cmd, cwd=root, check=False, capture_output=True, text=True)
+    if result.returncode != 0:
+        raise SolidifyError(
+            f"无头校准脚本执行失败（退出码 {result.returncode}）：\n{result.stdout}\n{result.stderr}".strip()
+        )
+    return _read_json(out_path)
+
+
+def compute_metrics_delta(before_report: dict[str, Any], after_report: dict[str, Any]) -> dict[str, Any]:
+    deltas: dict[str, Any] = {}
+    b_items = before_report.get("items", {})
+    a_items = after_report.get("items", {})
+    for item_id in sorted(a_items.keys()):
+        after = a_items[item_id]
+        before = b_items.get(item_id, {})
+        if after.get("sample_only"):
+            a_sum = after.get("summary", {})
+            b_sum = before.get("summary", {})
+            deltas[item_id] = {
+                "display_name": after.get("display_name", item_id),
+                "sample_only": True,
+                "median_before": round(float(b_sum.get("median", 0.0)), 3),
+                "median_after": round(float(a_sum.get("median", 0.0)), 3),
+                "median_delta": round(float(a_sum.get("median", 0.0)) - float(b_sum.get("median", 0.0)), 3),
+                "settle_rate_after": round(float(a_sum.get("settle_rate", 0.0)), 3),
+                "anomalies_after": len(a_sum.get("anomalies", [])),
+            }
+            continue
+        b_base = before.get("baseline", {})
+        a_base = after.get("baseline", {})
+        b_gp = before.get("gameplay", {})
+        a_gp = after.get("gameplay", {})
+        deltas[item_id] = {
+            "display_name": after.get("display_name", item_id),
+            "sample_only": False,
+            "baseline_before": round(float(b_base.get("distance", 0.0)), 3),
+            "baseline_after": round(float(a_base.get("distance", 0.0)), 3),
+            "baseline_delta": round(float(a_base.get("distance", 0.0)) - float(b_base.get("distance", 0.0)), 3),
+            "median_before": round(float(b_gp.get("median", 0.0)), 3),
+            "median_after": round(float(a_gp.get("median", 0.0)), 3),
+            "median_delta": round(float(a_gp.get("median", 0.0)) - float(b_gp.get("median", 0.0)), 3),
+            "p10_after": round(float(a_gp.get("p10", 0.0)), 3),
+            "p90_after": round(float(a_gp.get("p90", 0.0)), 3),
+            "wall_hit_before": round(float(b_gp.get("wall_hit_rate", 0.0)), 3),
+            "wall_hit_after": round(float(a_gp.get("wall_hit_rate", 0.0)), 3),
+            "settle_rate_after": round(float(a_gp.get("settle_rate", 0.0)), 3),
+            "curve_speed_ratio_after": round(float(a_gp.get("curve_speed_ratio", 0.0)), 3),
+            "anomalies_after": len(a_gp.get("anomalies", [])),
+        }
+    return deltas
+
+
+def format_report_markdown(report: dict[str, Any]) -> str:
+    lines = [
+        f"环境指纹：`{report.get('env_fingerprint', '')[:12]}` · 目录指纹：`{report.get('catalog_fingerprint', '')[:12]}`",
+        "",
+        "| 物品 | 类型 | 裸放距离 | 实战中位 | P10–P90 | 姿态分差 | 碰板率 | 收尾率 | 弯道速度比 | 异常 |",
+        "| --- | --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for item_id, entry in report.get("items", {}).items():
+        name = f"{entry.get('display_name', item_id)} (`{item_id}`)"
+        if entry.get("sample_only"):
+            summary = entry.get("summary", {})
+            lines.append(
+                f"| {name} | 样例 | — | {summary.get('median', 0.0):.2f} | "
+                f"{summary.get('p10', 0.0):.2f}–{summary.get('p90', 0.0):.2f} | "
+                f"{summary.get('pose_spread', 0.0):.2f} | {summary.get('wall_hit_rate', 0.0) * 100:.0f}% | "
+                f"{summary.get('settle_rate', 0.0) * 100:.0f}% | {summary.get('curve_speed_ratio', 0.0):.2f} | "
+                f"{len(summary.get('anomalies', []))} |"
+            )
+            continue
+        base = entry.get("baseline", {})
+        gp = entry.get("gameplay", {})
+        lines.append(
+            f"| {name} | 正式 | {base.get('distance', 0.0):.2f} | {gp.get('median', 0.0):.2f} | "
+            f"{gp.get('p10', 0.0):.2f}–{gp.get('p90', 0.0):.2f} | "
+            f"{gp.get('pose_spread', 0.0):.2f} | {gp.get('wall_hit_rate', 0.0) * 100:.0f}% | "
+            f"{gp.get('settle_rate', 0.0) * 100:.0f}% | {gp.get('curve_speed_ratio', 0.0):.2f} | "
+            f"{len(gp.get('anomalies', []))} |"
+        )
+    return "\n".join(lines)
+
+
+def solidify(
+    root: Path,
+    *,
+    draft_path: Path | None = None,
+    run_report: bool = True,
+    port: int = 8088,
+    keep_draft: bool = False,
+) -> dict[str, Any]:
+    catalog_path = root / CATALOG_REL
+    tuning_dir = root / TUNING_DIR_REL
+    draft_file = draft_path if draft_path is not None else (tuning_dir / DRAFT_NAME)
+    if not draft_file.is_file():
+        raise SolidifyError(f"未找到调参草稿：{draft_file}。请先在实验室点击「保存草稿」。")
+
+    before = _read_json(catalog_path)
+    draft_payload = _read_json(draft_file)
+    after, note = _extract_draft_catalog(draft_payload)
+    errors = validate_catalog(after)
+    if errors:
+        raise SolidifyError("草稿校验未通过：\n- " + "\n- ".join(errors))
+
+    diff = compute_diff(before, after)
+    if not diff["has_changes"]:
+        return {
+            "status": "no_changes",
+            "affected_items": [],
+            "affected_parts": [],
+            "review_url": f"http://127.0.0.1:{port}/?case=physics_lab",
+        }
+
+    metrics_delta: dict[str, Any] = {}
+    if run_report and diff["affected_items"]:
+        tuning_dir.mkdir(parents=True, exist_ok=True)
+        fd, candidate_name = tempfile.mkstemp(dir=tuning_dir, prefix=".candidate_", suffix=".json")
+        os.close(fd)
+        candidate_path = Path(candidate_name)
+        try:
+            _write_json_atomic(candidate_path, after)
+            before_report = run_calibration_report(
+                root,
+                items=diff["affected_items"],
+                catalog_path=catalog_path,
+                out_path=tuning_dir / "review_before_report.json",
+            )
+            after_report = run_calibration_report(
+                root,
+                items=diff["affected_items"],
+                catalog_path=candidate_path,
+                out_path=tuning_dir / "review_after_report.json",
+            )
+            metrics_delta = compute_metrics_delta(before_report, after_report)
+        finally:
+            candidate_path.unlink(missing_ok=True)
+
+    # 全部校验与无头对比通过后，再原子提交正式目录并更新基线与草稿状态。
+    baseline_path = tuning_dir / BASELINE_NAME
+    _write_json_atomic(baseline_path, before)
+    _write_json_atomic(catalog_path, after)
+    _write_json_atomic(tuning_dir / LAST_DRAFT_NAME, draft_payload)
+    if not keep_draft and draft_file.resolve() == (tuning_dir / DRAFT_NAME).resolve():
+        draft_file.unlink(missing_ok=True)
+
+    review_csv = ",".join(diff["affected_items"])
+    review_url = f"http://127.0.0.1:{port}/?case=physics_lab&review={review_csv}&compare=baseline"
+    summary = {
+        "status": "solidified",
+        "solidified_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "note": note,
+        "changes": {
+            "track_surfaces": diff["track_surfaces"],
+            "materials": diff["materials"],
+            "items": diff["items"],
+        },
+        "affected_items": diff["affected_items"],
+        "affected_parts": diff["affected_parts"],
+        "metrics_delta": metrics_delta,
+        "review_url": review_url,
+    }
+    _write_json_atomic(tuning_dir / SUMMARY_NAME, summary)
+    return summary
+
+
+def evaluate_signoff_status(
+    signoff_data: dict[str, Any],
+    live_fingerprints: dict[str, Any],
+) -> dict[str, Any]:
+    live_env = str(live_fingerprints.get("env_fingerprint", ""))
+    live_items = live_fingerprints.get("items", {})
+    records = signoff_data.get("items", {})
+    rows: list[dict[str, Any]] = []
+    confirmed_formal: list[str] = []
+    stale_items: list[str] = []
+
+    for item_id in sorted(live_items.keys()):
+        live = live_items[item_id]
+        live_fp = str(live.get("item_fingerprint", ""))
+        sample_only = bool(live.get("sample_only", False))
+        rec = records.get(item_id)
+        if not isinstance(rec, dict):
+            rows.append(
+                {
+                    "item_id": item_id,
+                    "display_name": live.get("display_name", item_id),
+                    "sample_only": sample_only,
+                    "materials": live.get("materials", {}),
+                    "status": "pending",
+                    "stale_reason": "",
+                    "item_fingerprint": live_fp,
+                    "note": "",
+                    "evidence": "",
+                    "signed_at": "",
+                    "metrics": None,
+                }
+            )
+            continue
+
+        decision = str(rec.get("decision", "pending"))
+        stale_reasons: list[str] = []
+        if decision == "confirmed":
+            if live_env and str(rec.get("env_fingerprint", "")) != live_env:
+                stale_reasons.append("env_changed")
+            if live_fp and str(rec.get("item_fingerprint", "")) != live_fp:
+                stale_reasons.append("item_or_material_changed")
+        effective = "stale" if stale_reasons else decision
+        if effective == "confirmed" and not sample_only:
+            confirmed_formal.append(item_id)
+        if effective == "stale":
+            stale_items.append(item_id)
+        rows.append(
+            {
+                "item_id": item_id,
+                "display_name": live.get("display_name", item_id),
+                "sample_only": sample_only,
+                "materials": live.get("materials", {}),
+                "status": effective,
+                "stale_reason": ", ".join(stale_reasons),
+                "item_fingerprint": live_fp,
+                "note": str(rec.get("note", "")),
+                "evidence": str(rec.get("evidence", "")),
+                "signed_at": str(rec.get("signed_at", "")),
+                "metrics": rec.get("metrics"),
+            }
+        )
+
+    return {
+        "env_fingerprint": live_env,
+        "catalog_fingerprint": str(live_fingerprints.get("catalog_fingerprint", "")),
+        "confirmed_formal_ids": confirmed_formal,
+        "stale_items": stale_items,
+        "rows": rows,
+    }
+
+
+def render_signoff_markdown(status: dict[str, Any], signoff_data: dict[str, Any]) -> str:
+    status_labels = {
+        "confirmed": "通过",
+        "pending": "待验",
+        "rejected": "退回",
+        "stale": "已失效",
+    }
+    confirmed_ids = status["confirmed_formal_ids"]
+    confirmed_text = "、".join(f"`{i}`" for i in confirmed_ids) if confirmed_ids else "暂无"
+    lines = [
+        "# 物理校准签核记录",
+        "",
+        "本文件由 `scripts/physics_solidify.py` 根据 `docs/physics-signoff.json` 与当前物理分层指纹自动生成。",
+        "",
+        f"- 环境指纹：`{status['env_fingerprint'][:12]}`",
+        f"- 正式目录指纹：`{status['catalog_fingerprint'][:12]}`",
+        f"- 当前已签核通过的正式物品（{len(confirmed_ids)}/13，后续更新 `PHYSICS_CONFIRMED_IDS` 依据）：{confirmed_text}",
+        "",
+        "## 逐件签核状态",
+        "",
+        "| 物品 | 类型 | 材质 | 状态 | 裸放 / 实战中位 | 物品指纹 | 备注 |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for row in status["rows"]:
+        kind = "样例" if row["sample_only"] else "正式"
+        mats = ", ".join(
+            f"`{part}:{mat}`" if len(row["materials"]) > 1 else f"`{mat}`"
+            for part, mat in row["materials"].items()
+        )
+        label = status_labels.get(row["status"], row["status"])
+        if row["stale_reason"]:
+            label = f"{label}（{row['stale_reason']}）"
+        metrics_text = "—"
+        metrics = row.get("metrics")
+        if isinstance(metrics, dict):
+            if row["sample_only"] and isinstance(metrics.get("summary"), dict):
+                metrics_text = f"样例中位 {float(metrics['summary'].get('median', 0.0)):.2f} m"
+            elif isinstance(metrics.get("baseline"), dict) and isinstance(metrics.get("gameplay"), dict):
+                b = float(metrics["baseline"].get("distance", 0.0))
+                m = float(metrics["gameplay"].get("median", 0.0))
+                metrics_text = f"{b:.2f} / {m:.2f} m"
+        note = row["note"].replace("|", "/") if row["note"] else "—"
+        lines.append(
+            f"| {row['display_name']} (`{row['item_id']}`) | {kind} | {mats} | {label} | "
+            f"{metrics_text} | `{row['item_fingerprint'][:10]}` | {note} |"
+        )
+
+    expectations = signoff_data.get("pairing_expectations", [])
+    lines.extend(["", "## 统计前配对预期", ""])
+    if expectations:
+        for entry in expectations:
+            lines.append(f"- {entry}")
+    else:
+        lines.append("- 待十三件正式物品全部确认后补充。")
+    lines.append("")
+    return "\n".join(lines)
+
+
+def _load_or_init_signoff(root: Path) -> dict[str, Any]:
+    path = root / SIGNOFF_JSON_REL
+    if path.is_file():
+        return _read_json(path)
+    return {"schema_version": 1, "items": {}, "pairing_expectations": []}
+
+
+def record_signoff(
+    root: Path,
+    *,
+    item_id: str,
+    decision: str,
+    note: str = "",
+    evidence: str = "",
+) -> dict[str, Any]:
+    tuning_dir = root / TUNING_DIR_REL
+    item_report = run_calibration_report(
+        root,
+        items=[item_id],
+        catalog_path=None,
+        out_path=tuning_dir / f"signoff_{item_id}.json",
+        mode="all",
+    )
+    entry = item_report.get("items", {}).get(item_id)
+    if not isinstance(entry, dict):
+        raise SolidifyError(f"无法获取物品 {item_id} 的校准数据")
+
+    signoff_data = _load_or_init_signoff(root)
+    signoff_data.setdefault("items", {})[item_id] = {
+        "decision": decision,
+        "signed_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "env_fingerprint": item_report.get("env_fingerprint", ""),
+        "item_fingerprint": entry.get("item_fingerprint", ""),
+        "materials": entry.get("materials", {}),
+        "note": note,
+        "evidence": evidence,
+        "metrics": {
+            key: entry[key]
+            for key in ("baseline", "gameplay", "summary", "samples")
+            if key in entry
+        },
+    }
+    _write_json_atomic(root / SIGNOFF_JSON_REL, signoff_data)
+    return refresh_signoff_status(root)
+
+
+def refresh_signoff_status(root: Path) -> dict[str, Any]:
+    tuning_dir = root / TUNING_DIR_REL
+    live_fp = run_calibration_report(
+        root,
+        items=None,
+        catalog_path=None,
+        out_path=tuning_dir / "live_fingerprints.json",
+        mode="fingerprints",
+    )
+    signoff_data = _load_or_init_signoff(root)
+    status = evaluate_signoff_status(signoff_data, live_fp)
+    md = render_signoff_markdown(status, signoff_data)
+    md_path = root / SIGNOFF_MD_REL
+    md_path.parent.mkdir(parents=True, exist_ok=True)
+    md_path.write_text(md, encoding="utf-8")
+    return status
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="物理调参固化与影响面分析工具")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_impact = sub.add_parser("impact", help="只读分析当前草稿的影响范围")
+    p_impact.add_argument("--draft", type=Path, default=None, help="草稿 JSON 路径")
+
+    p_solid = sub.add_parser("solidify", help="固化草稿到 physics_catalog.json 并准备审阅队列")
+    p_solid.add_argument("--draft", type=Path, default=None, help="草稿 JSON 路径")
+    p_solid.add_argument("--no-report", action="store_true", help="跳过无头 §9 指标对比")
+    p_solid.add_argument("--port", type=int, default=8088, help="Web 预览服务端口")
+    p_solid.add_argument("--keep-draft", action="store_true", help="固化后保留 draft.json")
+
+    p_report = sub.add_parser("report", help="运行无头 §9 指标采集并打印汇总表")
+    p_report.add_argument("--items", default="", help="逗号分隔的物品 ID，默认全部 13+2")
+    p_report.add_argument("--mode", default="all", choices=("all", "baseline", "gameplay", "fingerprints"))
+    p_report.add_argument("--out", type=Path, default=None, help="输出 JSON 路径")
+
+    p_signoff = sub.add_parser("signoff", help="记录单件物品的人工校准决定并同步签核文档")
+    p_signoff.add_argument("item_id", help="物品 ID（如 balloon、mug、hotdog）")
+    p_signoff.add_argument("--decision", required=True, choices=("confirmed", "pending", "rejected"))
+    p_signoff.add_argument("--note", default="", help="人工体验结论说明")
+    p_signoff.add_argument("--evidence", default="", help="录屏或截图路径")
+
+    sub.add_parser("status", help="按当前分层指纹刷新并打印全部物品签核与失效状态")
+
+    args = parser.parse_args(argv)
+    root = repo_root()
+    try:
+        if args.command == "impact":
+            draft_file = args.draft if args.draft is not None else (root / TUNING_DIR_REL / DRAFT_NAME)
+            before = _read_json(root / CATALOG_REL)
+            after, note = _extract_draft_catalog(_read_json(draft_file))
+            errors = validate_catalog(after)
+            if errors:
+                raise SolidifyError("草稿校验未通过：\n- " + "\n- ".join(errors))
+            diff = compute_diff(before, after)
+            print(json.dumps({"note": note, **diff}, ensure_ascii=False, indent=2))
+            return 0
+        if args.command == "solidify":
+            summary = solidify(
+                root,
+                draft_path=args.draft,
+                run_report=not args.no_report,
+                port=args.port,
+                keep_draft=args.keep_draft,
+            )
+            print(json.dumps(summary, ensure_ascii=False, indent=2))
+            return 0
+        if args.command == "report":
+            items = [x.strip() for x in args.items.split(",") if x.strip()] or None
+            out = args.out if args.out is not None else (root / TUNING_DIR_REL / "calibration_report.json")
+            report = run_calibration_report(root, items=items, catalog_path=None, out_path=out, mode=args.mode)
+            print(format_report_markdown(report))
+            return 0
+        if args.command == "signoff":
+            status = record_signoff(
+                root,
+                item_id=args.item_id,
+                decision=args.decision,
+                note=args.note,
+                evidence=args.evidence,
+            )
+            print(render_signoff_markdown(status, _load_or_init_signoff(root)))
+            return 0
+        if args.command == "status":
+            status = refresh_signoff_status(root)
+            print(render_signoff_markdown(status, _load_or_init_signoff(root)))
+            return 0
+    except SolidifyError as error:
+        print(str(error), file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

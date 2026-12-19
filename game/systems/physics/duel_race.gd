@@ -29,6 +29,7 @@ const NO_JOINTS: Array[JointState] = []
 var state := State.EMPTY
 var steps := 0
 var prepare_error := ""
+var lane_catalogs: Array[Dictionary] = [{ }, { }]
 var _run_id := 0
 var _sample_world: World3D
 var _sample_track: DuelTrack
@@ -48,80 +49,14 @@ var _first_anomaly: Dictionary = { }
 @onready var track := DuelTrack.new(false)
 
 
-static func fingerprint() -> String:
-	var config := [
-		Engine.get_version_info().string,
-		Engine.get_version_info().hash,
-		Engine.physics_ticks_per_second,
-		ProjectSettings.get_setting("physics/3d/physics_engine"),
-		ProjectSettings.get_setting("physics/3d/default_gravity"),
-		ProjectSettings.get_setting("physics/3d/default_gravity_vector"),
-		HZ,
-		QUIET_STEPS,
-		QUIET_LINEAR,
-		QUIET_ANGULAR,
-		WRAP_STEP,
-		DuelBody.CONTACT_LIMIT,
-		DuelBody.SLOW_PLANAR,
-		DuelBody.SLOW_VERTICAL,
-		DuelBody.SLOW_DRAG,
-		DuelBody.WRAP_SECONDS,
-		DuelTrack.UNIT,
-		DuelTrack.WIDTH,
-		DuelTrack.CENTERS,
-		DuelTrack.END,
-		DuelTrack.RADIUS,
-		DuelTrack.ANGLE,
-		DuelTrack.SEGMENTS,
-		DuelTrack.THICKNESS,
-		DuelTrack.WALL,
-		DuelTrack.WALL_HEIGHT,
-		DuelTrack.DECK_SURFACE,
-		DuelTrack.WALL_SURFACE,
-		DuelTrack.STOP_SURFACE,
-		DuelTrack.RECESS,
-		DuelTrack.OVERLAP,
-		DuelTrack.FLAT_OVERLAP,
-		DuelTrack.CLEARANCE,
-		DuelTrack.STOP_SIZE,
-		DuelTrack.STOP_CENTER,
-		DuelTrack.BOX_MIN,
-		DuelTrack.BOX_MAX,
-		DuelAssembly.SURFACES,
-		DuelMembrane.MATERIALS,
-		DuelMembrane.AIR_GAP,
-		DuelMembrane.CONTACT_GAP,
-		DuelMembrane.IMPULSE_THRESHOLD,
-		DuelMembrane.MIN_SPEED,
-		DuelMembrane.COOLDOWN,
-		DuelMembrane.LIFT_BIAS,
-		DuelMembrane.RETAINED_SPEED,
-	]
+static func fingerprint(snapshot: Dictionary = { }) -> String:
+	var config: Array = [DuelPhysicsCatalog.env_fingerprint(snapshot)]
 	for id: String in DuelItems.IDS:
-		var item := DuelItems.get_item(id)
-		var spec := DuelAssembly.spec_for(item)
-		config.append([id, item.dimensions, item.ccd, spec.parts.size(), spec.joints.size()])
-		for part: DuelAssembly.PartSpec in spec.parts:
-			config.append(
-				[
-					part.id,
-					part.local_transform,
-					part.material_id,
-					part.explicit_mass,
-					part.center_of_mass,
-					part.scoring_anchor,
-				]
-			)
-			for shape: DuelItems.Collider in part.colliders:
-				config.append(
-					[
-						shape.shape,
-						shape.half_extents,
-						shape.local_transform(),
-						shape.border_radius,
-						shape.mass_weight,
-					]
-				)
+		config.append(DuelPhysicsCatalog.item_fingerprint(id, snapshot))
+	var mat_ids := DuelPhysicsCatalog.material_ids(false, snapshot)
+	mat_ids.sort()
+	for mat_id: String in mat_ids:
+		config.append(DuelPhysicsCatalog.material_fingerprint(mat_id, snapshot))
 	var digest := HashingContext.new()
 	digest.start(HashingContext.HASH_SHA256)
 	digest.update(var_to_bytes(config))
@@ -132,6 +67,7 @@ static func fingerprint() -> String:
 static func sample_fingerprint(
 	initial: Array,
 	specs: Array[DuelAssembly.AssemblySpec] = [],
+	snapshot: Dictionary = { },
 ) -> String:
 	var config := []
 	for lane: int in initial.size():
@@ -139,7 +75,7 @@ static func sample_fingerprint(
 		if id not in DuelItems.SAMPLE_IDS:
 			continue
 		var spec := (
-			DuelAssembly.spec_for(DuelItems.get_item(id))
+			DuelAssembly.spec_for(DuelItems.get_item(id), snapshot)
 			if specs.is_empty()
 			else specs[lane]
 		)
@@ -151,10 +87,13 @@ static func sample_fingerprint(
 					part.local_transform,
 					part.material_id,
 					part.explicit_mass,
+					part.gravity_scale,
+					part.air_drag,
+					part.membrane,
 					part.center_of_mass,
 					part.scoring_anchor,
 					part.ccd,
-					DuelAssembly.SAMPLE_SURFACES.get(part.material_id),
+					DuelPhysicsCatalog.material(part.material_id, snapshot),
 				]
 			)
 			for shape: DuelItems.Collider in part.colliders:
@@ -358,6 +297,9 @@ func clear() -> void:
 	_stops.clear()
 	_record = { }
 	_first_anomaly = { }
+	lane_catalogs = [{ }, { }]
+	if is_instance_valid(track):
+		track.apply_surfaces(DuelPhysicsCatalog.active_snapshot())
 	steps = 0
 	state = State.EMPTY
 
@@ -415,6 +357,13 @@ func prepare_single(id: String, pose: DuelItems.Fixture) -> bool:
 	return true
 
 
+func set_lane_catalogs(left: Dictionary, right: Dictionary) -> void:
+	lane_catalogs = [
+		left.duplicate(true) if not left.is_empty() else { },
+		right.duplicate(true) if not right.is_empty() else { },
+	]
+
+
 func prepare_assemblies(
 	specs: Array[DuelAssembly.AssemblySpec],
 	launches: Array[Dictionary],
@@ -445,6 +394,9 @@ func prepare_assemblies(
 		"pose_source": pose_source,
 	}
 	_prepare_sample_space(initial, specs)
+	track.apply_surfaces(DuelPhysicsCatalog.active_snapshot(), lane_catalogs)
+	if _sample_track != null:
+		_sample_track.apply_surfaces(DuelPhysicsCatalog.active_snapshot(), lane_catalogs)
 	for lane: int in specs.size():
 		_record.wall_hit_steps.append(0)
 		_mount_assembly(lane, specs[lane], initial[lane])
@@ -564,7 +516,7 @@ func _create_body(lane: int) -> DuelBody:
 	var course := _sample_track if _sample_world != null else track
 	var body := DuelBody.new()
 	body.freeze = true
-	body.backstop = course.backstop
+	body.backstop = course.backstop_for_lane(lane)
 	body.deck = course.decks[lane]
 	add_child(body)
 	if _sample_world != null:
@@ -749,6 +701,8 @@ func _valid_assembly_launch(spec: DuelAssembly.AssemblySpec, launch: Dictionary)
 
 
 func _mount_assembly(lane: int, spec: DuelAssembly.AssemblySpec, launch: Dictionary) -> void:
+	var snap := _lane_snapshot(lane)
+	var course := _sample_track if _sample_world != null else track
 	var part_transforms: Dictionary = launch.get("part_transforms", { })
 	var lane_list: Array[DuelBody] = []
 	var body_by_id: Dictionary[String, DuelBody] = { }
@@ -760,7 +714,8 @@ func _mount_assembly(lane: int, spec: DuelAssembly.AssemblySpec, launch: Diction
 		else:
 			body = _create_body(lane)
 			_extra_bodies[lane].append(body)
-		body.assemble_part(part, part.ccd)
+		body.backstop = course.backstop_for_lane(lane)
+		body.assemble_part(part, part.ccd, false, snap)
 		if part_transforms.has(part.id) and part_transforms[part.id] is Transform3D:
 			body.transform = part_transforms[part.id]
 			if body.is_inside_tree():
@@ -903,6 +858,12 @@ func _launch(id: String, lane: int, pose: DuelItems.Fixture) -> Dictionary:
 	}
 
 
+func _lane_snapshot(lane: int) -> Dictionary:
+	if lane >= 0 and lane < lane_catalogs.size() and not lane_catalogs[lane].is_empty():
+		return lane_catalogs[lane]
+	return DuelPhysicsCatalog.active_snapshot()
+
+
 func _load(match_seed: int, attempt: int, initial: Array) -> void:
 	prepare_error = ""
 	_record = {
@@ -915,13 +876,22 @@ func _load(match_seed: int, attempt: int, initial: Array) -> void:
 		"wall_hit_steps": [],
 	}
 	_prepare_sample_space(initial)
+	track.apply_surfaces(DuelPhysicsCatalog.active_snapshot(), lane_catalogs)
+	if _sample_track != null:
+		_sample_track.apply_surfaces(DuelPhysicsCatalog.active_snapshot(), lane_catalogs)
 	for lane: int in initial.size():
 		_record.wall_hit_steps.append(0)
 		var launch: Dictionary = initial[lane]
 		var item := DuelItems.get_item(launch.item)
-		_mount_assembly(lane, DuelAssembly.spec_for(item), { "transform": launch.transform })
+		_mount_assembly(
+			lane,
+			DuelAssembly.spec_for(item, _lane_snapshot(lane)),
+			{ "transform": launch.transform },
+		)
+		var course := _sample_track if _sample_world != null else track
 		for body: DuelBody in _lane_bodies[lane]:
 			body.item = item
+			body.backstop = course.backstop_for_lane(lane)
 		_stops.append(Stop.new())
 		_latched.append({ })
 	state = State.READY
