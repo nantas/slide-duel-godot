@@ -143,8 +143,11 @@ class WebPreviewTest(unittest.TestCase):
             second = web_preview.start_daemon(repo, "127.0.0.1", port)
             self.assertTrue(second["reused"])
             self.assertEqual(second["pid"], first["pid"])
-            # Changing server_hash forces restart instead of reusing stale server code
-            with mock.patch.object(web_preview, "server_hash", return_value="differenthash123"):
+            # Verify /healthz reports startup BOOT_SERVER_HASH even if disk script hash changes
+            with mock.patch.object(web_preview, "server_hash", return_value="diskchanged99999"):
+                live_health = web_preview.fetch_health(port)
+                self.assertEqual(live_health["server_hash"], web_preview.BOOT_SERVER_HASH)
+                self.assertNotEqual(live_health["server_hash"], "diskchanged99999")
                 restarted = web_preview.start_daemon(repo, "127.0.0.1", port)
             self.assertFalse(restarted["reused"])
             self.assertNotEqual(restarted["pid"], first["pid"])

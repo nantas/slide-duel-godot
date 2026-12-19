@@ -274,7 +274,7 @@ func _world() -> SubViewport:
 
 
 func _settle(race: DuelRace) -> void:
-	for tick: int in 1200:
+	for tick: int in 1500:
 		await get_tree().physics_frame
 		if race.state not in [DuelRace.State.RUNNING, DuelRace.State.QUEUED]:
 			break

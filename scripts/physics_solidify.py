@@ -541,7 +541,7 @@ def render_signoff_markdown(status: dict[str, Any], signoff_data: dict[str, Any]
         "",
         f"- 环境指纹：`{status['env_fingerprint'][:12]}`",
         f"- 正式目录指纹：`{status['catalog_fingerprint'][:12]}`",
-        f"- 可进入 `#14` 统计的已确认正式物品（{len(confirmed_ids)}/13）：{confirmed_text}",
+        f"- 当前已签核通过的正式物品（{len(confirmed_ids)}/13，后续更新 `PHYSICS_CONFIRMED_IDS` 依据）：{confirmed_text}",
         "",
         "## 逐件签核状态",
         "",

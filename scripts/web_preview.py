@@ -373,6 +373,7 @@ class PreviewHandler(SimpleHTTPRequestHandler):
     extensions_map = {**SimpleHTTPRequestHandler.extensions_map, **MIME}
     repo_id = ""
     repo_root: Path | None = None
+    boot_server_hash = ""
 
     def end_headers(self):
         self.send_header("Cache-Control", CACHE_CONTROL)
@@ -543,7 +544,7 @@ class PreviewHandler(SimpleHTTPRequestHandler):
             "pid": os.getpid(),
             "port": self.server.server_address[1],
             "repo_id": self.repo_id,
-            "server_hash": server_hash(),
+            "server_hash": self.boot_server_hash or BOOT_SERVER_HASH,
             "meta": meta,
         }
         self._send_json(200, payload)
@@ -553,7 +554,11 @@ def make_server(host: str, port: int, directory: Path, root: Path) -> ThreadingH
     handler = type(
         "BoundPreviewHandler",
         (PreviewHandler,),
-        {"repo_id": repo_id(root), "repo_root": root.resolve()},
+        {
+            "repo_id": repo_id(root),
+            "repo_root": root.resolve(),
+            "boot_server_hash": BOOT_SERVER_HASH,
+        },
     )
     handler_init = handler.__init__
 
@@ -584,6 +589,9 @@ def repo_id(repo: Path) -> str:
 
 def server_hash() -> str:
     return hashlib.sha256(Path(__file__).resolve().read_bytes()).hexdigest()[:16]
+
+
+BOOT_SERVER_HASH = server_hash()
 
 
 def state_dir(repo: Path) -> Path:

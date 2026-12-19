@@ -4,7 +4,7 @@
 
 - 环境指纹：`325a2b38bf4b`
 - 正式目录指纹：`d64cf4acfcb6`
-- 可进入 `#14` 统计的已确认正式物品（3/13）：`balloon`、`poop_plush`、`sponge`
+- 当前已签核通过的正式物品（3/13，后续更新 `PHYSICS_CONFIRMED_IDS` 依据）：`balloon`、`poop_plush`、`sponge`
 
 ## 逐件签核状态
 
