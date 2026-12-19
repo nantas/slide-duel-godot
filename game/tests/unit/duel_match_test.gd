@@ -28,40 +28,8 @@ func test_malformed_sample_overrides_fail_before_drawing_the_pool() -> void:
 
 
 func test_mixed_draw_reveal_consumption_and_formal_rematch() -> void:
-	var game := DuelMatch.new(_fixtures(), 10)
-	var poses := ["hotdog_inverted"]
-	var override := { "hotdog": { "tier": DuelPool.Tier.MEDIUM, "poses": poses } }
-	assert_bool(game.start_match(override)).is_true()
-	poses[0] = "hotdog_cradled"
-	var opening := game.snapshot()
-	assert_array(opening.player_remaining).is_equal(opening.ai_remaining)
-	assert_int(opening.initial_pool.count("hotdog")).is_equal(1)
-	assert_int(opening.initial_pool.size()).is_equal(6)
-	assert_bool(game.advance()).is_true()
-	assert_bool(_offer(game, "hotdog")).is_true()
-	assert_bool(game.cancel_confirmation()).is_true()
-	assert_bool(game.placement().is_empty()).is_true()
-	assert_bool(_race(game, "hotdog")).is_true()
-	assert_str(game.placement().ai_item).is_equal("hotdog")
-	assert_str(game.placement().ai_fixture_id).is_equal("hotdog_inverted")
-	assert_str(game.snapshot().revealed.player).is_equal("hotdog")
-	assert_bool(game.settle(2, 1)).is_true()
-	for side: String in ["player_remaining", "ai_remaining"]:
-		assert_bool("hotdog" in game.snapshot()[side]).is_false()
-		assert_int(game.snapshot()[side].size()).is_equal(5)
-	for round_index: int in 2:
-		assert_bool(game.advance()).is_true()
-		assert_bool(game.snapshot().revealed.is_empty()).is_true()
-		assert_bool(_race(game, game.snapshot().player_remaining[0])).is_true()
-		assert_bool(game.settle(2, 1)).is_true()
-	assert_bool(game.rematch()).is_true()
-	var view := game.snapshot()
-	assert_array(view.player_remaining).is_equal(view.ai_remaining)
-	assert_bool(view.history.is_empty()).is_true()
-	assert_int(view.initial_pool.size()).is_equal(6)
-	for i: int in 6:
-		assert_bool(view.initial_pool[i] in DuelItems.PLAYABLE_IDS).is_true()
-		assert_int(DuelPool.TIERS[view.initial_pool[i]]).is_equal(1 + i / 2)
+	_check_mixed_round("hotdog", "hotdog_inverted", "hotdog_cradled")
+	_check_mixed_round("nunchaku", "nunchaku_flat", "nunchaku_tilted")
 
 
 func test_menu_to_early_victory_and_back() -> void:
@@ -640,6 +608,43 @@ func test_settle_persists_leading_part_and_anchor_and_rejects_g4_anomalies() -> 
 	assert_vector(view.round_result.ai.anchor_world).is_equal(anchor_b)
 	assert_str(view.history[0].player.leading_part_id).is_equal("far_ball")
 	assert_vector(view.history[0].player.anchor_world).is_equal(anchor_a)
+
+
+func _check_mixed_round(id: String, fixture: String, other: String) -> void:
+	var game := DuelMatch.new(_fixtures(), 10)
+	var poses := [fixture]
+	var override := { id: { "tier": DuelPool.Tier.MEDIUM, "poses": poses } }
+	assert_bool(game.start_match(override)).is_true()
+	poses[0] = other
+	var opening := game.snapshot()
+	assert_array(opening.player_remaining).is_equal(opening.ai_remaining)
+	assert_int(opening.initial_pool.count(id)).is_equal(1)
+	assert_int(opening.initial_pool.size()).is_equal(6)
+	assert_bool(game.advance()).is_true()
+	assert_bool(_offer(game, id)).is_true()
+	assert_bool(game.cancel_confirmation()).is_true()
+	assert_bool(game.placement().is_empty()).is_true()
+	assert_bool(_race(game, id)).is_true()
+	assert_str(game.placement().ai_item).is_equal(id)
+	assert_str(game.placement().ai_fixture_id).is_equal(fixture)
+	assert_str(game.snapshot().revealed.player).is_equal(id)
+	assert_bool(game.settle(2, 1)).is_true()
+	for side: String in ["player_remaining", "ai_remaining"]:
+		assert_bool(id in game.snapshot()[side]).is_false()
+		assert_int(game.snapshot()[side].size()).is_equal(5)
+	for round_index: int in 2:
+		assert_bool(game.advance()).is_true()
+		assert_bool(game.snapshot().revealed.is_empty()).is_true()
+		assert_bool(_race(game, game.snapshot().player_remaining[0])).is_true()
+		assert_bool(game.settle(2, 1)).is_true()
+	assert_bool(game.rematch()).is_true()
+	var view := game.snapshot()
+	assert_array(view.player_remaining).is_equal(view.ai_remaining)
+	assert_bool(view.history.is_empty()).is_true()
+	assert_int(view.initial_pool.size()).is_equal(6)
+	for i: int in 6:
+		assert_bool(view.initial_pool[i] in DuelItems.PLAYABLE_IDS).is_true()
+		assert_int(DuelPool.TIERS[view.initial_pool[i]]).is_equal(1 + i / 2)
 
 
 func _start(match_seed: int, presentation_seed: int = 111) -> DuelMatch:

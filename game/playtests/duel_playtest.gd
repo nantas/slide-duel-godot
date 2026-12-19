@@ -16,12 +16,27 @@ var _items: Dictionary[String, String] = { }
 var _sounds: Array[String] = []
 var _decision := RandomNumberGenerator.new()
 var _opponent: DuelAi
+var _mixed_item := ""
 
 
 func _ready() -> void:
 	_target = _argument("--capture-dir")
 	_game.match_seed = int(_argument("--seed"))
-	if "--mixed-hotdog" in _args:
+	if "--mixed-nunchaku" in _args:
+		_mixed_item = "nunchaku"
+		_game.match_samples = {
+			"nunchaku": {
+				"tier": DuelPool.Tier.MEDIUM,
+				"poses": [
+					"nunchaku_flat",
+					"nunchaku_upright",
+					"nunchaku_tilted",
+					"nunchaku_rotated",
+				],
+			},
+		}
+	elif "--mixed-hotdog" in _args:
+		_mixed_item = "hotdog"
 		_game.match_samples = {
 			"hotdog": {
 				"tier": DuelPool.Tier.MEDIUM,
@@ -30,7 +45,7 @@ func _ready() -> void:
 		}
 	add_child(_game)
 	_game.hud.action.connect(_log_action)
-	if "--mixed-hotdog" in _args and "--quit-on-settle" in _args:
+	if not _mixed_item.is_empty() and "--quit-on-settle" in _args:
 		_mixed_round.call_deferred()
 	elif "--matches" in _args or "--acceptance" in _args:
 		_check_matches.call_deferred()
@@ -53,7 +68,7 @@ func _notification(what: int) -> void:
 func _mixed_round() -> void:
 	_game.act("start")
 	_game.act("advance")
-	_game.act("hotdog")
+	_game.act(_mixed_item)
 	_game.act("confirm")
 	if not await _wait_for(PHASE.PREPARE, 540):
 		get_tree().quit(1)
@@ -62,10 +77,18 @@ func _mixed_round() -> void:
 	for tick: int in 1200:
 		await get_tree().physics_frame
 		if not _game.records.is_empty():
-			print("混合对局 ", _game.snapshot().round_result)
+			var result: Dictionary = _game.snapshot().round_result
+			print("混合对局 ", result)
+			if not _target.is_empty():
+				if (
+					DirAccess.make_dir_recursive_absolute(_target) != OK
+					or not _save_attempt(_game.records[0], result, [])
+				):
+					get_tree().quit(1)
+					return
 			get_tree().quit(0)
 			return
-	push_error("hotdog 未能结算 %s" % _game.last_anomaly)
+	push_error("%s 未能结算 %s" % [_mixed_item, _game.last_anomaly])
 	get_tree().quit(1)
 
 
@@ -521,8 +544,8 @@ func _play_round() -> bool:
 		return false
 	var pool: PackedStringArray = _game.snapshot().player_remaining
 	var choice := "rubber_ball" if "rubber_ball" in pool else pool[0]
-	if "hotdog" in pool:
-		choice = "hotdog"
+	if _mixed_item in pool:
+		choice = _mixed_item
 	var body := _game.table.body_for(choice)
 	var collider := body.get_child(0) as CollisionShape3D
 	_swipe(_screen(collider.global_position), Vector2(160, 570))

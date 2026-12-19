@@ -17,7 +17,10 @@ const IDS: Array[String] = [
 	"piggy_bank",
 	"poop_plush",
 ]
-const SAMPLE_IDS: Array[String] = ["hotdog"]
+const SAMPLE_IDS: Array[String] = ["hotdog", "nunchaku"]
+const NUNCHAKU_POSES := ["nunchaku_flat", "nunchaku_upright", "nunchaku_tilted", "nunchaku_rotated"]
+const STICK_ORIGINS := [Vector3(-0.078, -0.016, 0), Vector3(0.078, -0.016, 0)]
+const STICK_ANCHOR := Vector3(0, 0.150, 0)
 const DISPLAY_IDS := IDS
 const SIMULATION_IDS := IDS
 const PLAYABLE_IDS: Array[String] = [
@@ -54,6 +57,25 @@ const SPINS := [
 
 static func get_item(id: String) -> Item:
 	match id:
+		"nunchaku":
+			var sticks: Array[Collider] = []
+			for origin: Vector3 in STICK_ORIGINS:
+				sticks.append_array(stick_colliders(origin))
+			return Item.new(
+				id,
+				"双截棍",
+				Vector3(0.218, 0.300, 0.062),
+				Vector3.ZERO,
+				"wood",
+				1.0,
+				sticks,
+				[
+					Vector3(PI / 2, 0, 0),
+					Vector3.ZERO,
+					Vector3(PI / 6, -PI / 4, PI / 3),
+					Vector3(PI / 2, PI / 4, 0),
+				],
+			)
 		"hotdog":
 			# 整件外包盒用于桌面抓取和投放限位。释放后按 DuelAssembly 的部件规格模拟。
 			return Item.new(
@@ -358,6 +380,13 @@ static func get_item(id: String) -> Item:
 	return null
 
 
+static func stick_colliders(origin := Vector3.ZERO) -> Array[Collider]:
+	return [
+		Collider.new("cuboid", Vector3(0.031, 0.134, 0.031), origin, 0.024, Vector3.ZERO, 24.0),
+		_ball(0.016, origin + STICK_ANCHOR, 1.0),
+	]
+
+
 static func can_display(id: String) -> bool:
 	return id in DISPLAY_IDS or id in SAMPLE_IDS
 
@@ -373,9 +402,12 @@ static func race_fixture(id: String, fixture_id: String) -> Fixture:
 
 
 static func sample_fixture(id: String, fixture_id: String) -> Fixture:
-	if id not in SAMPLE_IDS:
-		return null
-	var index := ["hotdog_cradled", "hotdog_inverted"].find(fixture_id)
+	var index := -1
+	match id:
+		"hotdog":
+			index = ["hotdog_cradled", "hotdog_inverted"].find(fixture_id)
+		"nunchaku":
+			index = NUNCHAKU_POSES.find(fixture_id)
 	if index < 0:
 		return null
 	var fixture := Fixture.new(fixture_id)
@@ -390,6 +422,8 @@ static func baseline_fixture(id: String) -> Fixture:
 	if not can_simulate(id):
 		return null
 	var fixture := Fixture.new(id + "_baseline")
+	if id == "nunchaku":
+		fixture.quaternion = sample_fixture(id, "nunchaku_flat").quaternion
 	fixture.validated = true
 	return fixture
 

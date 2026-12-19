@@ -6,6 +6,9 @@ const PRESET_WALL_REBOUND := 2
 const PRESET_JOINTED := 3
 const PRESET_SAME_CELL := 4
 const PRESET_HOTDOG := 5
+const PRESET_JOINT_DOF := 6
+const PRESET_ROPE_LIMIT := 7
+const PRESET_NUNCHAKU := 8
 
 const CAMERA_OVERVIEW := 0
 const CAMERA_RIG := 1
@@ -108,6 +111,12 @@ func _apply_launch_args(args: PackedStringArray) -> void:
 				_preset.select(PRESET_SAME_CELL)
 			"hotdog":
 				_preset.select(PRESET_HOTDOG)
+			"joint_dof":
+				_preset.select(PRESET_JOINT_DOF)
+			"rope_limit":
+				_preset.select(PRESET_ROPE_LIMIT)
+			"nunchaku":
+				_preset.select(PRESET_NUNCHAKU)
 	if "--quit-on-settle" in args:
 		_quit_on_settle = true
 	var hold_idx := args.find("--settle-hold")
@@ -158,6 +167,9 @@ func _build_view() -> void:
 	_preset.add_item("合成双体 · 带关节双体连续重挂")
 	_preset.add_item("合成双体 · 同格双机位与标尺")
 	_preset.add_item("热狗 · 蓝轨合滑与橙轨分离")
+	_preset.add_item("关节自由度 · 蓝轨球铰与橙轨铰链")
+	_preset.add_item("绳长上限 · 蓝轨纵向与橙轨斜向拉紧")
+	_preset.add_item("双截棍 · 平放与斜放")
 	_preset.item_selected.connect(_on_preset_selected)
 	preset_row.add_child(_preset)
 	_controls.append(_preset)
@@ -302,6 +314,62 @@ func _preset_setup(preset_id: int) -> Dictionary:
 				as Array[Dictionary],
 				"source": "synthetic_wall_rebound",
 			}
+		PRESET_JOINT_DOF:
+			var blue := DuelAssembly.synthetic_jointed()
+			var orange := DuelAssembly.synthetic_jointed()
+			orange.joints[0].kind = "hinge"
+			orange.joints[0].axis = Vector3.RIGHT
+			var spins := { "link_front": Vector3(3, 6, 3), "link_rear": Vector3(-3, -6, -3) }
+			var origin := Vector3(0, 0.36, 0.34)
+			return {
+				"specs": [blue, orange] as Array[DuelAssembly.AssemblySpec],
+				"launches": [
+					DuelAssembly.synthetic_launch(
+						blue,
+						0,
+						origin,
+						Vector3.ZERO,
+						Vector3.ZERO,
+						{ },
+						spins,
+					),
+					DuelAssembly.synthetic_launch(
+						orange,
+						1,
+						origin,
+						Vector3.ZERO,
+						Vector3.ZERO,
+						{ },
+						spins,
+					),
+				]
+				as Array[Dictionary],
+				"source": "synthetic_joint_dof",
+			}
+		PRESET_ROPE_LIMIT:
+			var specs: Array[DuelAssembly.AssemblySpec] = []
+			var launches: Array[Dictionary] = []
+			for lane: int in 2:
+				var spec := DuelAssembly.synthetic_jointed()
+				var rope := spec.joints[0]
+				rope.kind = "rope"
+				rope.length = 0.156
+				rope.anchor_a = Vector3.FORWARD * 0.08
+				rope.anchor_b = Vector3.BACK * 0.08
+				rope.exclude_nodes_from_collision = false
+				var direction := Vector3.BACK if lane == 0 else Vector3(1, 0.5, 0.4).normalized()
+				specs.append(spec)
+				launches.append(
+					DuelAssembly.synthetic_launch(
+						spec,
+						lane,
+						Vector3(0, 0.36, 0.34),
+						Vector3.ZERO,
+						Vector3.ZERO,
+						{ "link_front": direction * 0.65, "link_rear": -direction * 0.65 },
+					)
+				)
+			return { "specs": specs, "launches": launches, "source": "synthetic_rope_limit" }
 		PRESET_JOINTED:
 			var blue := DuelAssembly.synthetic_jointed()
 			var orange := DuelAssembly.synthetic_jointed()
@@ -370,6 +438,11 @@ func _start() -> void:
 		var spec := DuelAssembly.spec_for(DuelItems.get_item("hotdog"))
 		if not race.prepare_assemblies([spec, spec], hotdog_launches(), "lab"):
 			_status.text = "hotdog 投放姿态无效"
+			return
+	elif _preset.selected == PRESET_NUNCHAKU:
+		var flat := DuelItems.sample_fixture("nunchaku", "nunchaku_flat")
+		if not race.prepare_pair(0, 1, "nunchaku", flat, "nunchaku", "nunchaku_tilted"):
+			_status.text = "双截棍投放姿态无效"
 			return
 	elif _preset.selected != PRESET_CATALOG:
 		var setup := _preset_setup(_preset.selected)
@@ -628,6 +701,14 @@ func _update_readouts(lanes: Array, latched: bool) -> void:
 			"是" if data.get("anomaly", false) else "否",
 			anomaly_list.size(),
 		]
+		var joints := _arena.race.lane_joint_states(lane)
+		if not joints.is_empty():
+			var joint := joints[0]
+			label.text += "\n%s  锚点间距 %.1f mm  峰值超长 %.2f mm" % [
+				joint.kind,
+				joint.distance * 1000,
+				_arena.race.max_joint_stretch(lane) * 1000,
+			]
 
 
 func _vector(value: Vector3) -> String:
@@ -659,6 +740,8 @@ func _finished(record: Dictionary) -> void:
 				record.final[lane],
 				" steps=",
 				record.stop_steps[lane],
+				" max_joint_stretch=",
+				_arena.race.max_joint_stretch(lane),
 			)
 	_settle_reached = true
 
@@ -685,6 +768,9 @@ func _probe(args: PackedStringArray) -> void:
 		["jointed", PRESET_JOINTED, CAMERA_OVERVIEW],
 		["same_cell", PRESET_SAME_CELL, CAMERA_RIG],
 		["hotdog", PRESET_HOTDOG, CAMERA_RIG],
+		["joint_dof", PRESET_JOINT_DOF, CAMERA_RIG],
+		["rope_limit", PRESET_ROPE_LIMIT, CAMERA_RIG],
+		["nunchaku", PRESET_NUNCHAKU, CAMERA_RIG],
 	]:
 		var key: String = entry[0]
 		var preset_id: int = entry[1]
@@ -727,6 +813,10 @@ func _probe(args: PackedStringArray) -> void:
 			"stop_steps": rec.get("stop_steps", []),
 			"wall_hit_steps": rec.get("wall_hit_steps", []),
 			"leader_transitions": history_leaders,
+			"max_joint_stretch": [
+				_arena.race.max_joint_stretch(0),
+				_arena.race.max_joint_stretch(1),
+			],
 			"lane0_s": final0.get("s", NAN),
 			"lane1_s": final1.get("s", NAN),
 			"same_cell": res.get("same_cell", false),

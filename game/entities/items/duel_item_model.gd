@@ -43,7 +43,17 @@ static func assembly_error(item: DuelItems.Item, root: Node3D) -> String:
 			return "%s 缺少部件 %s" % [item.id, part.id]
 		if not node.transform.is_equal_approx(part.local_transform):
 			return "%s 部件 %s 局部变换错位" % [item.id, part.id]
-	if root.get_child_count() != spec.parts.size():
+	var expected := spec.parts.size()
+	if item.id == "nunchaku":
+		var template := root.get_node_or_null("chain_link") as MeshInstance3D
+		if template == null or template.mesh == null:
+			return "%s 缺少链节模板 chain_link" % item.id
+		var pivot := spec.parts[0].local_transform * spec.joints[0].anchor_a
+		pivot.x = 0
+		if not template.transform.is_equal_approx(Transform3D(Basis.IDENTITY, pivot)):
+			return "%s 链节模板 chain_link 局部变换错位" % item.id
+		expected += 1
+	if root.get_child_count() != expected:
 		return "%s 部件数量不符" % item.id
 	# 以整件视觉尺寸校验。装饰物可超出部件碰撞体。
 	return alignment_error(item, bounds(root))

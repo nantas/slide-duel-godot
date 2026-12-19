@@ -77,13 +77,18 @@ def positions(doc, binary, index):
 def mesh_bounds(doc, binary, spec):
     nodes = doc['nodes']
     roots = doc['scenes'][doc['scene']]['nodes']
-    parts = spec['parts']
+    visuals = spec.get('visual_parts', {})
+    require(isinstance(visuals, dict) and not visuals.keys() & spec['parts'].keys()
+            and all('mass' not in v and 'colliders' not in v for v in visuals.values()), '视觉模板不能作为物理部件')
+    parts = {**spec['parts'], **visuals}
     names = [nodes[i]['name'] for i in roots]
     require(len(names) == len(parts) and set(names) == set(parts), f'顶层部件不符：{names}，需要 {list(parts)}')
     visited, bounds = set(), {}
     for root in roots:
         name = nodes[root]['name']
         part = parts[name]
+        if name in visuals:
+            require('mesh' in nodes[root] and not nodes[root].get('children'), f'{name} 模板需要单个网格')
         stack, vertices, materials = [root], [], set()
         while stack:
             index = stack.pop()
@@ -106,6 +111,8 @@ def mesh_bounds(doc, binary, spec):
         axes = list(zip(*vertices))
         low, high = (add(part['position'], [fn(axis) for axis in axes]) for fn in (min, max))
         aligned([b - a for a, b in zip(low, high)], part['dimensions'], SIZE_TOLERANCE, f'{name} 尺寸')
+        if name in visuals:
+            aligned(midpoint((low, high)), part['position'], EPSILON, f'{name} 模板中心')
         bounds[name] = low, high
     require(len(visited) == len(nodes), '存在场景外的节点')
     return bounds
@@ -125,8 +132,11 @@ def collider_bounds(part, shape):
     if shape['shape'] == 'box':
         extent = [size / 2 for size in vector(shape['size'])]
         require(min(extent) > 0, '碰撞子盒尺寸无效')
+    elif shape['shape'] == 'ball':
+        require(0 < shape['radius'] < math.inf, '球形碰撞尺寸无效')
+        extent = [shape['radius']] * 3
     else:
-        require(shape['shape'] == 'capsule' and shape['axis'] == 'x', '只支持碰撞盒和 X 轴胶囊')
+        require(shape['shape'] == 'capsule' and shape['axis'] == 'x', '只支持碰撞盒、球和 X 轴胶囊')
         radius, height = shape['radius'], shape['height']
         require(0 < 2 * radius <= height < math.inf, '胶囊碰撞尺寸无效')
         extent = [height / 2, radius, radius]
@@ -167,10 +177,11 @@ def validate(path, spec):
     require(extras.get('blender_version') == spec['version'], 'GLB 导出版本不符')
     aligned(extras.get('anchor', []), spec['anchor'], EPSILON, 'GLB 锚点')
     bounds = mesh_bounds(doc, binary, spec)
-    low, high = envelope(bounds.values())
+    physical = {name: bounds[name] for name in spec['parts']}
+    low, high = envelope(physical.values())
     aligned([b - a for a, b in zip(low, high)], spec['dimensions'], SIZE_TOLERANCE, '组合尺寸')
     aligned(midpoint((low, high)), spec['center'], CENTER_TOLERANCE, '组合中心')
-    gaps = check_clearance(spec, bounds)
+    gaps = check_clearance(spec, physical)
     require(spec.get('sha256') == digest, f'GLB SHA-256 不符，实测 {digest}')
     return {'bounds': bounds, 'clearance': gaps, 'sha256': digest}
 
@@ -191,6 +202,11 @@ def process(item, spec, build):
         require(set(parts) == {'bun', 'sausage'}, '清单部件必须为 bun 和 sausage')
         require([c['shape'] for c in parts['bun']['colliders']] == ['box'] * 3
                 and [c['shape'] for c in parts['sausage']['colliders']] == ['capsule'], '热狗需要三个子盒和一个胶囊')
+    if item == 'nunchaku':
+        require(set(parts) == {'stick_a', 'stick_b'}, '清单部件必须为 stick_a 和 stick_b')
+        require(set(spec.get('visual_parts', {})) == {'chain_link'}, '双截棍需要 chain_link 视觉模板')
+        require(all([c['shape'] for c in p['colliders']] == ['box', 'ball'] for p in parts.values()),
+                '每根棍需要一个子盒和一个球')
     aligned(spec['anchor'], ORIGIN, EPSILON, '计分锚点')
     if not build:
         return validate(target, spec)

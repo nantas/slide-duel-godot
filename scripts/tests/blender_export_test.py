@@ -23,13 +23,18 @@ class BlenderExportTest(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
         for name in ('scripts/blender_export.py', 'scripts/blender/_export_lib.py', 'scripts/blender/hotdog.py',
-                     'game/assets/duel_assets.json', 'game/assets/duel_local/models/hotdog.glb'):
+                     'game/assets/duel_assets.json', 'game/assets/duel_local/models/hotdog.glb',
+                     'scripts/blender/nunchaku.py', 'game/assets/duel_local/models/nunchaku.glb'):
             target = self.root / name
             target.parent.mkdir(exist_ok=True, parents=True)
             shutil.copyfile(ROOT / name, target)
         self.manifest = self.root / 'game/assets/duel_assets.json'
         self.data = json.loads(self.manifest.read_bytes())
-        self.spec = self.data['blender_models']['hotdog']
+        self.load_model('hotdog')
+
+    def load_model(self, item):
+        self.item = item
+        self.spec = self.data['blender_models'][item]
         self.glb = self.manifest.parent / self.spec['target']
         raw = self.glb.read_bytes()
         end = 20 + struct.unpack_from('<I', raw, 12)[0]
@@ -52,7 +57,7 @@ class BlenderExportTest(unittest.TestCase):
     def reject(self, reason):
         result = self.run_cli('check')
         self.assertEqual(result.returncode, 1, result)
-        self.assertIn('hotdog', result.stderr)
+        self.assertIn(self.item, result.stderr)
         self.assertIn(reason, result.stderr)
         self.assertNotIn('Traceback', result.stderr)
 
@@ -68,6 +73,42 @@ class BlenderExportTest(unittest.TestCase):
             self.assertAlmostEqual(high - low, size)
         for low, high, size in zip(sausage[0], sausage[1], (0.18, 0.0515, 0.044)):
             self.assertAlmostEqual(high - low, size)
+
+    def test_nunchaku_visual_template_is_not_a_collider(self):
+        self.load_model('nunchaku')
+        result = self.run_cli('check', self.item)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout.split('：', 1)[1])
+        self.assertEqual(set(report['bounds']), {'stick_a', 'stick_b', 'chain_link'})
+        self.assertEqual(report['clearance'], [0.094, 0.109, 0.109, 0.124])
+        self.assertEqual(report['sha256'], hashlib.sha256(self.glb.read_bytes()).hexdigest())
+        template = self.spec['visual_parts']['chain_link']
+        template['mass'] = 0.01
+        self.reject('视觉模板')
+        del template['mass']
+        template['position'][1] += 0.001
+        self.reject('层级变换')
+        del self.spec['visual_parts']
+        self.reject('chain_link')
+
+    def test_nunchaku_requires_both_sticks_and_link(self):
+        self.load_model('nunchaku')
+        roots = self.doc['scenes'][0]['nodes']
+        for i in list(roots):
+            with self.subTest(node=self.doc['nodes'][i]['name']):
+                roots.remove(i)
+                self.save_glb()
+                self.reject('顶层部件')
+                roots.append(i)
+
+    def test_nunchaku_checks_both_stick_shapes(self):
+        self.load_model('nunchaku')
+        for part in self.spec['parts'].values():
+            for shape in part['colliders']:
+                with self.subTest(part=part['position'], shape=shape['shape']):
+                    shape['offset'][0] = -2 * part['position'][0]
+                    self.reject('初始重叠')
+                    shape['offset'][0] = 0
 
     def test_missing_source_and_unknown_id(self):
         (self.root / self.spec['source']).unlink()
@@ -153,4 +194,4 @@ class BlenderExportTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn('hotdog', result.stderr)
         self.assertEqual(self.glb.read_bytes(), original)
-        self.assertEqual(list(self.glb.parent.iterdir()), [self.glb])
+        self.assertEqual(set(self.glb.parent.iterdir()), {self.glb, self.glb.with_name('nunchaku.glb')})
