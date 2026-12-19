@@ -30,7 +30,7 @@ just preview
 | 四张贴图和两张艺术字 | `public/textures/` 下的 `sponge-pores.png`、`mic-grille.png`、`plunger-wood.png`、`poop-plush.png`，以及 `src/assets/ui/` 的 `title-zh.webp` 和 `goal-title-zh.webp` | 原型未附公开分发许可，仅本地使用 |
 | 字体 | `public/fonts/` 的 Fredoka 和 Rubik，各有 Latin 与 Latin Extended 两份 WOFF2。Copyright 2016 The Fredoka Project Authors 和 Copyright 2015 The Rubik Project Authors | SIL OFL 1.1，原文随 `fonts/ofl.txt` 恢复。四份 WOFF2 和许可保留在本地 |
 | 头像表情 | [Lisa Wischofsky 的 Adventurer Neutral](https://www.figma.com/community/file/1184595184137881796)，取自公开的 [DiceBear Styles 11.2.0](https://www.npmjs.com/package/@dicebear/styles/v/11.2.0)。选取两组眉眼和八种口型，缩放、分层、加色环和汗滴或星芒 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，[改编图集](../game/assets/ui/adventurer_neutral.svg)保留署名。无需运行 DiceBear |
-| 控件和音色 | [图标](../game/assets/ui/duel_controls.svg)由路径绘制。[试听器](../game/shared/duel_sounds.gd)在 Godot 合成十三件物品的撞击和滑行音色，试听页另提供七个流程提示音 | 随工程提供。Kenney 的 CC0 素材仅作风格参考 |
+| 控件和音色 | [图标](../game/assets/ui/duel_controls.svg)由路径绘制。[试听器](../game/shared/duel_sounds.gd)在 Godot 合成十五件物品的撞击和滑行音色，试听页另提供七个流程提示音 | 随工程提供。Kenney 的 CC0 素材仅作风格参考 |
 | 三段音乐 | `public/audio/` 的 `champion-now.mp3`、`victory-lap.mp3` 和 `game-over.mp3` | 缺曲目作者和分发许可记录。仅供有权使用者本地试听 |
 
 模型、音频、贴图、字体和艺术字的 `.import` 设置随工程提交。WOFF2 使用 Godot 的 Keep File，在主线程通过 `FontFile.data` 读取并检查字形。这样能避开 Godot 并行导入字体时观察到的崩溃。界面中文使用随工程提供的 Noto Sans SC 子集，缺文件时才回退到苹方、思源黑体或微软雅黑。受限原件、派生物及包含它们的截图或录音留在本地，公开记录可引用命令、退出码和检查摘要。
@@ -65,7 +65,8 @@ just preview
 | --- | --- | --- |
 | `DISPLAY_IDS` | 逐件展示和比例对照 | 十三件 |
 | `SIMULATION_IDS` | 通过 `simulation_fixture_ids()` 枚举模拟用姿态 | 十三件 |
-| `PLAYABLE_IDS` | 通过 `validated_fixture_ids()` 提供给 `DuelPool.accepts_fixtures()` | 十三件 |
+| `PLAYABLE_IDS` | `validated_fixture_ids()` 提供基础单体姿态 | 十三件 |
+| `match_fixture_ids()` | 正式对局另按多体签核及实时物理指纹扩展中档 | 基础十三件，加符合条件的热狗和双截棍 |
 | `PHYSICS_CONFIRMED_IDS` | 已在 Godot 完成物理人验 | 空 |
 
 两种姿态目录都返回独立的 `Dictionary[String, PackedStringArray]`。每件含 `<id>_gp_1` 至 `<id>_gp_16`。`gameplay_fixture(id, fixture_id)` 还原纵向、横向和抬升比例、XYZ 旋转对应的四元数和初始角速度（rad/s）。未知、跨物品或裸放 ID 返回 `null`。仅 `baseline_fixture(id)` 提供校准用裸放。`validated` 只表示姿态输入通过范围检查。Godot 赛道上的安全投放、无穿模及动态碰撞仍需实机验证。

@@ -69,6 +69,35 @@ func test_mouse_and_two_fingers_use_independent_ids_until_loss_or_new_attempt() 
 	assert_int(input.feed(_drag(4, CENTER + Vector2.DOWN))).is_equal(ACTION.MOVE)
 
 
+func test_waiting_trackball_rejects_rotation_and_clears_an_existing_gesture() -> void:
+	var ball := _ball()
+	var starts: Array[String] = []
+	var ended: Array[bool] = []
+	ball.spin_started.connect(starts.append)
+	ball.gesture_ended.connect(ended.append)
+	ball.set_available(false)
+	assert_bool(ball.visible).is_true()
+	assert_int(ball.focus_mode).is_equal(Control.FOCUS_NONE)
+	assert_bool(ball.handle_input(_touch(3, CENTER))).is_true()
+	assert_int(ball.pointer_id).is_equal(DuelPointerDedup.NONE)
+	ball.set_available(true)
+	assert_bool(ball.handle_input(_drag(3, CENTER + Vector2(25, 0)))).is_false()
+	assert_array(starts).is_empty()
+	assert_bool(ball.handle_input(_touch(4, CENTER))).is_true()
+	assert_bool(ball.handle_input(_drag(4, CENTER + Vector2(20, 0)))).is_true()
+	ball.set_available(true)
+	assert_int(ball.pointer_id).is_equal(4)
+	ball.set_available(false)
+	assert_array(starts).is_equal(["inner"])
+	assert_array(ended).is_equal([true])
+	assert_bool(ball.has_focus()).is_false()
+	assert_bool(ball.handle_input(_touch(4, CENTER, false))).is_false()
+	ball.set_available(true)
+	assert_bool(ball.handle_input(_touch(3, CENTER))).is_true()
+	assert_bool(ball.handle_input(_touch(3, CENTER, false))).is_true()
+	assert_array(ended).is_equal([true, false])
+
+
 func test_inner_axis_follows_camera_and_crosses_six_pixel_deadzone_once() -> void:
 	var ball := _ball()
 	ball.camera_basis = Basis.from_euler(Vector3(0.4, 0.6, 0.3))
@@ -201,8 +230,36 @@ func test_simultaneous_placement_and_trackball_do_not_steal_each_others_touch() 
 	assert_bool(prep.handle_input(_drag(3, start), camera)).is_false()
 
 
+func test_prep_hit_box_accepts_the_empty_margin_and_top_face_but_excludes_outside() -> void:
+	var prep := auto_free(DuelPrepController.new()) as DuelPrepController
+	add_child(prep)
+	var camera := auto_free(Camera3D.new()) as Camera3D
+	add_child(camera)
+	camera.position = Vector3(-0.75, 2, 0.34)
+	camera.rotation.x = -PI / 2
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = 2.0
+	assert_bool(prep.begin(1, 1, "sponge", Quaternion.IDENTITY)).is_true()
+	var initial := prep.origin
+	var outside := camera.unproject_position(initial + Vector3.RIGHT * 0.75)
+	assert_bool(prep.handle_input(_touch(3, outside), camera)).is_false()
+	var margin := camera.unproject_position(initial + Vector3.RIGHT * 0.70)
+	assert_bool(prep.handle_input(_touch(3, margin), camera)).is_true()
+	assert_vector(prep.origin).is_equal(initial)
+	var next := camera.unproject_position(initial + Vector3.RIGHT * 0.60)
+	assert_bool(prep.handle_input(_drag(3, next), camera)).is_true()
+	assert_float(prep.origin.x).is_equal_approx(initial.x - 0.10, 0.0001)
+	assert_bool(prep.handle_input(_touch(3, next, false), camera)).is_true()
+	camera.position = Vector3(-0.75, 2, 2.34)
+	camera.rotation.x = -PI / 4
+	var top := camera.unproject_position(Vector3(-0.75, 0.57, 0.05))
+	assert_bool(prep.handle_input(_touch(4, top), camera)).is_true()
+	assert_bool(prep.handle_input(_touch(4, top, false), camera)).is_true()
+
+
 func test_drop_zone_passes_input_through_and_uses_smoothstep() -> void:
 	var zone := auto_free(DuelDropZone.new()) as DuelDropZone
+	assert_bool(zone.visible).is_true()
 	assert_int(zone.mouse_filter).is_equal(Control.MOUSE_FILTER_IGNORE)
 	zone.set_ratio(0.60)
 	assert_float(zone.activation).is_zero()

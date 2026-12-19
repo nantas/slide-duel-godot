@@ -23,6 +23,7 @@ ALLOWED_MEMBRANE_FIELDS = {"terminal", "lift"}
 CATALOG_REL = Path("game/entities/items/physics_catalog.json")
 SIGNOFF_JSON_REL = Path("docs/physics-signoff.json")
 SIGNOFF_MD_REL = Path("docs/physics-signoff.md")
+SAMPLE_SIGNOFFS_REL = Path("game/entities/items/sample_signoffs.json")
 TUNING_DIR_REL = Path("game/reports/physics_tuning")
 DRAFT_NAME = "draft.json"
 LAST_DRAFT_NAME = "last_solidified_draft.json"
@@ -640,6 +641,18 @@ def refresh_signoff_status(root: Path) -> dict[str, Any]:
     )
     signoff_data = _load_or_init_signoff(root)
     status = evaluate_signoff_status(signoff_data, live_fp)
+    # 游戏包只携带判断多体准入的字段。签核备注、证据和本机路径留在工程文档中。
+    samples = {}
+    for row in status["rows"]:
+        item_id = row["item_id"]
+        record = signoff_data["items"].get(item_id)
+        if row["sample_only"] and isinstance(record, dict):
+            samples[item_id] = {
+                key: record[key]
+                for key in ("decision", "env_fingerprint", "item_fingerprint", "metrics")
+                if key in record
+            }
+    _write_json_atomic(root / SAMPLE_SIGNOFFS_REL, samples)
     md = render_signoff_markdown(status, signoff_data)
     md_path = root / SIGNOFF_MD_REL
     md_path.parent.mkdir(parents=True, exist_ok=True)

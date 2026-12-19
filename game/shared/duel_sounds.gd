@@ -34,6 +34,8 @@ const TIMBRES := {
 	"penguin_tumbler": ["knock", 530, 0.11, 1650, 1.0, 1070, 2.5, 1.0, 0.35, 5],
 	"microphone": ["click", 2400, 0.045, 8400, 1.0, 2200, 1.7, 0.65, 0.08, 0],
 	"piggy_bank": ["knock", 1320, 0.19, 4600, 1.0, 1970, 3.2, 1.0, 0.35, 15],
+	"hotdog": ["thud", 105, 0.11, 310, 0.7, 460, 0.9, 0.38, 0.06, 0],
+	"nunchaku": ["knock", 380, 0.13, 1550, 1.0, 1250, 1.6, 1.0, 0.2, 0],
 }
 # 每段相对起点、起频、终频（0 保持）、衰减、波形、增益、低通（0 旁路）、噪声比。
 const SFX := {
@@ -139,8 +141,13 @@ static func impact(id: String, sliding: bool = false, intensity: float = 1.0) ->
 		"knock":
 			notes.append([0, hz, 0, decay, Wave.TRIANGLE, 0.7 * gain, cutoff, 0])
 			notes.append([0, 2.4 * hz, 0, decay * 0.5, Wave.SINE, 0.4 * gain, cutoff * 1.5, 0])
-	if id == "plunger":
-		notes.append([0, 680, 0, 0.07, Wave.TRIANGLE, 0.28 * gain, 1500, 0.25])
+	match id:
+		"plunger":
+			notes.append([0, 680, 0, 0.07, Wave.TRIANGLE, 0.28 * gain, 1500, 0.25])
+		"hotdog":
+			notes.append([0, 290, 0, 0.08, Wave.TRIANGLE, 0.28 * gain, 740, 0.25])
+		"nunchaku":
+			notes.append([0, 3100, 0, 0.055, Wave.TRIANGLE, 0.28 * gain, 7200, 0.25])
 	return _mix(notes)
 
 

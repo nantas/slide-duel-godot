@@ -1,0 +1,327 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-10T08:02:42.000Z",
+  "title": "Design System: Slide Duel (重力对决)",
+  "extensions": {
+    "colorMeta": {
+      "action-yellow": {
+        "role": "primary",
+        "displayName": "action-yellow",
+        "tonalRamp": [
+          "#facc15"
+        ]
+      },
+      "action-yellow-lip": {
+        "role": "primary",
+        "displayName": "action-yellow-lip",
+        "tonalRamp": [
+          "#ca8a04"
+        ]
+      },
+      "arena-cobalt": {
+        "role": "primary",
+        "displayName": "arena-cobalt",
+        "tonalRamp": [
+          "#2563eb"
+        ]
+      },
+      "arena-cobalt-lip": {
+        "role": "primary",
+        "displayName": "arena-cobalt-lip",
+        "tonalRamp": [
+          "#1d4ed8"
+        ]
+      },
+      "player-sky": {
+        "role": "secondary",
+        "displayName": "player-sky",
+        "tonalRamp": [
+          "#38bdf8"
+        ]
+      },
+      "opponent-orange": {
+        "role": "secondary",
+        "displayName": "opponent-orange",
+        "tonalRamp": [
+          "#fb923c"
+        ]
+      },
+      "semantic-win": {
+        "role": "secondary",
+        "displayName": "semantic-win",
+        "tonalRamp": [
+          "#22c55e"
+        ]
+      },
+      "semantic-upset": {
+        "role": "secondary",
+        "displayName": "semantic-upset",
+        "tonalRamp": [
+          "#f43f5e"
+        ]
+      },
+      "semantic-wall": {
+        "role": "secondary",
+        "displayName": "semantic-wall",
+        "tonalRamp": [
+          "#a855f7"
+        ]
+      },
+      "semantic-tie": {
+        "role": "secondary",
+        "displayName": "semantic-tie",
+        "tonalRamp": [
+          "#f59e0b"
+        ]
+      },
+      "studio-indigo": {
+        "role": "neutral",
+        "displayName": "studio-indigo",
+        "tonalRamp": [
+          "#131d3b"
+        ]
+      },
+      "studio-indigo-deep": {
+        "role": "neutral",
+        "displayName": "studio-indigo-deep",
+        "tonalRamp": [
+          "#0b1124"
+        ]
+      },
+      "studio-indigo-line": {
+        "role": "neutral",
+        "displayName": "studio-indigo-line",
+        "tonalRamp": [
+          "#334d85"
+        ]
+      },
+      "control-navy": {
+        "role": "neutral",
+        "displayName": "control-navy",
+        "tonalRamp": [
+          "#1e2e5c"
+        ]
+      },
+      "surface-ivory": {
+        "role": "neutral",
+        "displayName": "surface-ivory",
+        "tonalRamp": [
+          "#f8fafc"
+        ]
+      },
+      "surface-ivory-lip": {
+        "role": "neutral",
+        "displayName": "surface-ivory-lip",
+        "tonalRamp": [
+          "#94a3b8"
+        ]
+      },
+      "bubble-white": {
+        "role": "neutral",
+        "displayName": "bubble-white",
+        "tonalRamp": [
+          "#ffffff"
+        ]
+      },
+      "text-secondary": {
+        "role": "neutral",
+        "displayName": "text-secondary",
+        "tonalRamp": [
+          "#cbd5e1"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "display",
+        "purpose": "大型比分与 VS"
+      },
+      "headline": {
+        "displayName": "headline",
+        "purpose": "阶段标题"
+      },
+      "title": {
+        "displayName": "title",
+        "purpose": "主按钮与卡片标题"
+      },
+      "body": {
+        "displayName": "body",
+        "purpose": "正文与次按钮"
+      },
+      "label": {
+        "displayName": "label",
+        "purpose": "标签与徽章"
+      },
+      "caption": {
+        "displayName": "caption",
+        "purpose": "辅助说明"
+      }
+    },
+    "shadows": [
+      {
+        "name": "btn-depth-primary",
+        "value": "0 4px 0 #ca8a04",
+        "purpose": "btn-depth-primary"
+      },
+      {
+        "name": "btn-depth-secondary",
+        "value": "0 4px 0 #94a3b8",
+        "purpose": "btn-depth-secondary"
+      },
+      {
+        "name": "btn-depth-control",
+        "value": "0 4px 0 #0b1124",
+        "purpose": "btn-depth-control"
+      },
+      {
+        "name": "btn-depth-control-active",
+        "value": "0 4px 0 #1d4ed8",
+        "purpose": "btn-depth-control-active"
+      },
+      {
+        "name": "modal-depth",
+        "value": "0 6px 0 #0b1124",
+        "purpose": "modal-depth"
+      },
+      {
+        "name": "text-readout-hard",
+        "value": "0 2px 0 #0b1124",
+        "purpose": "text-readout-hard"
+      },
+      {
+        "name": "bubble-float",
+        "value": "0 2px 0 #0b1124",
+        "purpose": "bubble-float"
+      }
+    ],
+    "motion": [
+      {
+        "name": "press-tactile",
+        "value": "120ms ease-out",
+        "purpose": "press-tactile"
+      },
+      {
+        "name": "bubble-pop",
+        "value": "180ms ease-out",
+        "purpose": "bubble-pop"
+      },
+      {
+        "name": "winrate-fill",
+        "value": "500ms ease-out",
+        "purpose": "winrate-fill"
+      },
+      {
+        "name": "panel-enter",
+        "value": "220ms ease-out",
+        "purpose": "panel-enter"
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "portrait-narrow",
+        "value": "360px"
+      },
+      {
+        "name": "portrait-standard",
+        "value": "390px"
+      },
+      {
+        "name": "desktop-preview",
+        "value": "768px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Action Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "带实体底边的触控按钮。",
+      "html": "<button type=\"button\">开始对决</button>",
+      "css": "button{box-sizing:border-box;min-width:44px;height:48px;padding:12px 24px;border:2px solid #0b1124;border-radius:14px;background:#facc15;color:#0b1124;font:700 14px Rubik,sans-serif;box-shadow:0 4px 0 #ca8a04;cursor:pointer;transition:transform 120ms,box-shadow 120ms}button:hover{filter:brightness(1.08)}button:focus-visible{outline:3px solid #38bdf8;outline-offset:3px}button:active{transform:translateY(4px);box-shadow:0 0 0 #ca8a04}button:disabled{opacity:.45;box-shadow:none;transform:none}"
+    },
+    {
+      "name": "Secondary Action Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "带实体底边的触控按钮。",
+      "html": "<button type=\"button\">再想想</button>",
+      "css": "button{box-sizing:border-box;min-width:44px;height:44px;padding:10px 18px;border:2px solid #0b1124;border-radius:14px;background:#f8fafc;color:#0b1124;font:700 14px Rubik,sans-serif;box-shadow:0 4px 0 #94a3b8;cursor:pointer;transition:transform 120ms,box-shadow 120ms}button:hover{filter:brightness(1.08)}button:focus-visible{outline:3px solid #38bdf8;outline-offset:3px}button:active{transform:translateY(4px);box-shadow:0 0 0 #94a3b8}button:disabled{opacity:.45;box-shadow:none;transform:none}"
+    },
+    {
+      "name": "Arena Control Toggle",
+      "kind": "button",
+      "refersTo": "button-control-active",
+      "description": "带实体底边的触控按钮。",
+      "html": "<button type=\"button\">旋转</button>",
+      "css": "button{box-sizing:border-box;min-width:44px;height:44px;padding:10px 14px;border:2px solid #0b1124;border-radius:14px;background:#2563eb;color:#ffffff;font:700 14px Rubik,sans-serif;box-shadow:0 4px 0 #1d4ed8;cursor:pointer;transition:transform 120ms,box-shadow 120ms}button:hover{filter:brightness(1.08)}button:focus-visible{outline:3px solid #38bdf8;outline-offset:3px}button:active{transform:translateY(4px);box-shadow:0 0 0 #1d4ed8}button:disabled{opacity:.45;box-shadow:none;transform:none}"
+    },
+    {
+      "name": "Flat Info HUD Bar",
+      "kind": "custom",
+      "refersTo": "hud-info-bar",
+      "description": "扁平常驻信息栏：92% 不透明深靛底；中性胶囊使用不透明 #131d3b。",
+      "html": "<div class=\"hud\">第 1 局　玩家 0 : 0 对手</div>",
+      "css": ".hud{display:inline-block;background:rgba(19,29,59,.92);color:#fff;border:1.5px solid #334d85;border-radius:14px;padding:8px 12px;font:700 12px Rubik,sans-serif;font-variant-numeric:tabular-nums}"
+    },
+    {
+      "name": "Event Badge Pill",
+      "kind": "chip",
+      "refersTo": "badge-event",
+      "description": "扁平撞板事件标签。",
+      "html": "<span class=\"pill\">撞板</span>",
+      "css": ".pill{display:inline-block;background:#a855f7;color:#0b1124;border-radius:9999px;padding:4px 10px;font:700 12px Rubik,sans-serif;white-space:nowrap}"
+    },
+    {
+      "name": "Interactive Confirm Modal",
+      "kind": "card",
+      "refersTo": "modal-card",
+      "description": "带主按钮的决策弹窗。",
+      "html": "<section class=\"modal\"><strong>确认选择？</strong><p>准备好后开始对决。</p><button type=\"button\">确认</button></section>",
+      "css": ".modal{box-sizing:border-box;background:#131d3b;color:#fff;border:2px solid #0b1124;border-radius:20px;padding:20px;box-shadow:0 6px 0 #0b1124;font:600 14px Rubik,sans-serif}.modal button{min-height:48px;min-width:44px;padding:12px 24px;border:2px solid #0b1124;border-radius:14px;background:#facc15;color:#0b1124;font:800 16px Rubik,sans-serif;box-shadow:0 4px 0 #ca8a04;cursor:pointer}.modal button:hover{filter:brightness(1.08)}.modal button:focus-visible{outline:3px solid #38bdf8;outline-offset:3px}.modal button:active{transform:translateY(4px);box-shadow:none}.modal button:disabled{opacity:.45;box-shadow:none}"
+    },
+    {
+      "name": "Popup Emote Bubble",
+      "kind": "custom",
+      "refersTo": "popup-bubble",
+      "description": "指向对手头像的不可交互气泡。",
+      "html": "<div class=\"bubble\">对手拿起了物品<svg class=\"tail\" viewBox=\"0 0 20 10\" aria-hidden=\"true\"><path d=\"M1 0 L10 9 L19 0\" fill=\"#fff\" stroke=\"#0b1124\" stroke-width=\"2\"/><path d=\"M2 0 H18\" stroke=\"#fff\" stroke-width=\"3\"/></svg></div>",
+      "css": ".bubble{position:relative;display:inline-block;background:#fff;color:#0b1124;border:2px solid #0b1124;border-radius:14px;padding:6px 10px;box-shadow:0 2px 0 #0b1124;font:700 12px Rubik,sans-serif;pointer-events:none}.tail{position:absolute;bottom:-8px;left:18px;width:20px;height:10px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Toy Arena Tactile",
+    "overview": "明快玩具综艺赛场，以实体底边区分行动与扁平信息，参考 Kenney UI Pack。",
+    "keyCharacteristics": [
+      "实体交互",
+      "扁平信息",
+      "双语弹性",
+      "纯白漫画气泡"
+    ],
+    "rules": [
+      {
+        "name": "The Depth Means Action Rule",
+        "body": "交互控件与决策弹窗有实体底边，纯信息保持扁平。",
+        "section": "elevation"
+      },
+      {
+        "name": "The Player-Event Decoupling Rule",
+        "body": "撞板亮紫与玩家天蓝分离。",
+        "section": "colors"
+      },
+      {
+        "name": "The 11px Floor Rule",
+        "body": "可见文字不得小于 11px。",
+        "section": "typography"
+      }
+    ],
+    "dos": [
+      "使用 44×44px 命中区",
+      "胶囊保持单行并处理溢出"
+    ],
+    "donts": [
+      "不使用 emoji 或玻璃模糊",
+      "不让确认按钮样式漂移"
+    ]
+  }
+}

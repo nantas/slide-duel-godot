@@ -3,14 +3,29 @@ extends Node3D
 
 const TABLE := DuelCameraRig.TABLE
 const RENDER_SEGMENTS := 84
+const FRAME := DuelVisuals.BLUE_LIP
+const GLASS := Color("d9f2ff38")
+const ACRYLIC_EDGE := Color("eef8ffb8")
+const DOOR_SECONDS := 0.18
+const STAGE_X := DuelCameraRig.STAGE_HALF_WIDTH
+const FLOOR_Y := DuelCameraRig.STAGE_FLOOR
 
 var environment := Environment.new()
-var _pads: Dictionary[String, ShaderMaterial] = { }
+var _shadows: Dictionary[DuelBody, MeshInstance3D] = { }
+var _selected := ""
+var _door_time := -1.0
+var _hinges: Array[Node3D] = []
+var _selection: MeshInstance3D
+var _winner: MeshInstance3D
+var _landing: MeshInstance3D
+var _line: MeshInstance3D
 
 @onready var race := DuelRace.new()
 @onready var table := DuelTabletopController.new()
 @onready var _rack := Node3D.new()
 @onready var _doors := Node3D.new()
+@onready var _bench := Node3D.new()
+@onready var _reticle := Node3D.new()
 
 
 # 编辑器检出可以只有 .import 文件。导出包则允许通过资源重映射读取已导入的内容。
@@ -24,31 +39,78 @@ func _ready() -> void:
 	add_child(race)
 	add_child(_rack)
 	add_child(_doors)
+	add_child(_bench)
 	add_child(table)
 	environment.background_mode = Environment.BG_COLOR
-	environment.background_color = DuelVisuals.INDIGO
+	environment.background_color = Color("0f1a3d")
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color("e0eaff")
 	environment.ambient_light_energy = 0.8
-	_build_table()
+	_build_stage()
+	_build_table(_bench, TABLE.x)
+	_build_table(self, -TABLE.x)
+	_selection = _ring(table, 0.145, 0.162, DuelVisuals.SKY)
+	_winner = _ring(self, 0.14, 0.17, DuelVisuals.YELLOW)
 	_build_track()
+	_build_guide()
 	show_menu()
 
 
+func _process(delta: float) -> void:
+	if _door_time >= 0:
+		_door_time += delta
+		if _door_time - delta < DOOR_SECONDS:
+			_open_doors(smoothstep(0, DOOR_SECONDS, _door_time))
+		# 跟拍到位后让出赛道，避免盒子在俯拍画面上遮住仍处于弧段的物品。
+		if _door_time >= DuelCameraRig.FOLLOW_SECONDS:
+			_doors.hide()
+			_door_time = -1.0
+	if _reticle.visible:
+		_move_guide()
+	if not table.visible and race.state == DuelRace.State.EMPTY and not _shadows.is_empty():
+		_clear_shadows()
+	for body: DuelBody in _shadows:
+		var shadow := _shadows[body]
+		var point := body.position
+		if body.get_parent() == table:
+			shadow.position = Vector3(
+				point.x + 0.046,
+				DuelTabletopController.TOP + 0.002,
+				point.z + 0.044,
+			)
+			var size := body.item.dimensions
+			var axes := body.basis.transposed()
+			shadow.scale = Vector3(
+				maxf(0.07, axes.x.abs().dot(size)),
+				1,
+				maxf(0.07, axes.z.abs().dot(size)),
+			)
+			shadow.visible = absf(point.x) < 0.94 and absf(point.z) < 0.72
+			if body.item.id == _selected:
+				_selection.position = Vector3(point.x, DuelTabletopController.TOP + 0.009, point.z)
+		else:
+			shadow.transform = _on_track(point, 0.009)
+			shadow.visible = point.y - shadow.position.y < 0.65
+
+
 func show_menu() -> void:
+	_clear_marks()
 	race.clear()
 	race.hide()
 	_rack.show()
-	_doors.hide()
+	_doors.show()
+	_open_doors(0)
 	table.hide()
 
 
 func show_table(view: Dictionary, center := TABLE) -> void:
+	_clear_marks()
 	race.clear()
 	race.hide()
 	_rack.hide()
 	_doors.hide()
 	table.position = Vector3(center.x, 0, center.z)
+	_bench.position = table.position - Vector3(TABLE.x, 0, TABLE.z)
 	table.show()
 	table.setup(
 		view.attempt,
@@ -57,16 +119,11 @@ func show_table(view: Dictionary, center := TABLE) -> void:
 		view.history,
 		create_item_model,
 	)
-	_pads.clear()
-	for index: int in view.initial_pool.size():
-		var id: String = view.initial_pool[index]
-		var pad := table.get_node("Pad%d" % index) as MeshInstance3D
-		var surface := pad.material_override as ShaderMaterial
+	for id: String in view.initial_pool:
 		var used := table.used_display(id)
 		if used == null:
-			_pads[id] = surface
+			_shadow(table, table.body_for(id))
 		else:
-			surface.set_shader_parameter("tint", DuelVisuals.INK)
 			for mesh: MeshInstance3D in DuelItemModel.meshes(used):
 				mesh.transparency = 0.65
 			var marker := _box(used, Vector3(0.32, 0.012, 0.034), Vector3.ZERO, DuelVisuals.MUTED)
@@ -76,27 +133,24 @@ func show_table(view: Dictionary, center := TABLE) -> void:
 
 
 func select(chosen: String) -> void:
-	for id: String in _pads:
-		_pads[id].set_shader_parameter(
-			"tint",
-			DuelVisuals.BLUE if chosen == id else DuelVisuals.LINE,
-		)
+	_selected = chosen
+	_selection.visible = not chosen.is_empty() and table.body_for(chosen) != null
 
 
 func show_launch(placement: Dictionary) -> AABB:
-	_rack.show()
-	_doors.show()
-	race.show()
+	_prepare_launch()
 	var visual := _mount_item(0, placement.player_item)
+	var spec := DuelItems.get_item(placement.player_item)
+	var radius := clampf(spec.dimensions.length() * 0.475, 0.055, 0.14)
+	_reticle.scale = Vector3.ONE * (radius / 0.14)
+	_show_guide(true)
 	if placement.has("ai_item"):
 		_mount_item(1, placement.ai_item)
 	return visual
 
 
 func show_assemblies(specs: Array[DuelAssembly.AssemblySpec]) -> void:
-	_rack.show()
-	_doors.show()
-	race.show()
+	_prepare_launch()
 	for lane: int in specs.size():
 		var spec := specs[lane]
 		for part_index: int in spec.parts.size():
@@ -110,6 +164,7 @@ func show_assemblies(specs: Array[DuelAssembly.AssemblySpec]) -> void:
 func replay(record: Dictionary) -> bool:
 	if not race.replay(record):
 		return false
+	hide_table()
 	var placement := { "player_item": record.initial[0].item }
 	if record.initial.size() == 2:
 		placement["ai_item"] = record.initial[1].item
@@ -119,12 +174,26 @@ func replay(record: Dictionary) -> bool:
 
 
 func hide_table() -> void:
+	_clear_shadows()
 	table.clear()
 	table.hide()
 
 
 func start_race() -> void:
-	_doors.hide()
+	_clear_shadows()
+	_show_guide(false)
+	_door_time = 0.0
+	for lane: int in 2:
+		for body: DuelBody in race.lane_bodies(lane):
+			if body.assembly != null:
+				_layer(_shadow(self, body), lane)
+
+
+func highlight_winner(side: int, lanes: Array) -> void:
+	_winner.visible = side != DuelMatch.Side.NONE and lanes.size() == 2
+	if _winner.visible:
+		var lane := 0 if side == DuelMatch.Side.PLAYER else 1
+		_winner.transform = _on_track(lanes[lane].anchor_world, 0.014)
 
 
 func create_item_model(spec: DuelItems.Item, preview := true) -> Node3D:
@@ -158,6 +227,30 @@ func create_item_model(spec: DuelItems.Item, preview := true) -> Node3D:
 			rope.length,
 		)
 	return model
+
+
+func _prepare_launch() -> void:
+	_rack.show()
+	_doors.show()
+	race.show()
+	_winner.hide()
+	_show_guide(false)
+	_door_time = -1.0
+	_open_doors(0)
+
+
+func _clear_marks() -> void:
+	_clear_shadows()
+	_winner.hide()
+	_selection.hide()
+	_show_guide(false)
+	_door_time = -1.0
+
+
+func _clear_shadows() -> void:
+	for shadow: MeshInstance3D in _shadows.values():
+		shadow.free()
+	_shadows.clear()
 
 
 func _mount_item(lane: int, id: String) -> AABB:
@@ -207,27 +300,66 @@ func _layer(root: Node3D, lane: int) -> void:
 		visual.layers = mask
 
 
-func _build_table() -> void:
-	var top := Vector3.UP * DuelTabletopController.TOP
-	_box(table, Vector3(1.98, 0.15, 1.54), top - Vector3.UP * 0.08, DuelVisuals.BLUE)
-	_box(table, Vector3(1.88, 0.08, 1.44), top - Vector3.UP * 0.04, Color("203761"))
+func _build_stage() -> void:
+	_box(self, Vector3(2 * STAGE_X, 0.14, 3.2), Vector3(0, -0.058, -1.9), Color("334155"))
+	_box(self, Vector3(2 * STAGE_X, 0.04, 0.06), Vector3(0, 0.012, -0.33), FRAME)
+	_box(self, Vector3(0.08, 0.42, 2.4), Vector3(0, 0.222, -1.85), FRAME)
+	_box(self, Vector3(0.08, 0.075, 2.4), Vector3(0, 0.432, -1.85), DuelVisuals.YELLOW)
+	for y: float in [0.44, 0.86]:
+		_box(self, Vector3(2 * STAGE_X, 0.036, 0.036), Vector3(0, y, -3.47), DuelVisuals.YELLOW)
+	for index: int in range(-3, 4):
+		var post := Vector3((STAGE_X - 0.03) * index / 3.0, 0.44, -3.47)
+		_box(self, Vector3(0.058, 0.88, 0.058), post, FRAME)
 	for side: float in [-1.0, 1.0]:
-		_box(
-			table,
-			Vector3(0.05, 0.07, 1.54),
-			top + Vector3(side * 0.965, 0.035, 0),
-			DuelVisuals.SKY,
-		)
-		_box(
-			table,
-			Vector3(1.88, 0.07, 0.05),
-			top + Vector3(0, 0.035, side * 0.745),
-			DuelVisuals.SKY,
-		)
-	for index: int in 6:
-		var point := DuelTabletopController.slot(index)
-		var pad := _box(table, Vector3(0.53, 0.002, 0.49), point, DuelVisuals.LINE)
-		pad.name = "Pad%d" % index
+		var x := side * (STAGE_X - 0.03)
+		_box(self, Vector3(0.11, 1.54, 0.09), Vector3(x, 0.78, -3.47), FRAME)
+		_box(self, Vector3(0.042, 1.42, 0.01), Vector3(x, 0.81, -3.42), Color("fff7c2"))
+		for y: float in [0.44, 0.86]:
+			_box(self, Vector3(0.036, 0.036, 3.14), Vector3(x, y, -1.9), DuelVisuals.YELLOW)
+		for z: float in [-3.47, -1.9, -0.33]:
+			_box(self, Vector3(0.058, 0.88, 0.058), Vector3(x, 0.44, z), FRAME)
+			_box(self, Vector3(0.07, -FLOOR_Y, 0.07), Vector3(x, FLOOR_Y / 2, z), FRAME)
+		for y: float in [FLOOR_Y, FLOOR_Y / 2]:
+			_box(self, Vector3(0.06, 0.06, 3.2), Vector3(x, y, -1.9), FRAME)
+			for z: float in [-2.685, -1.115]:
+				var brace := _box(
+					self,
+					Vector3(0.04, 0.04, 2.30),
+					Vector3(x, y - FLOOR_Y / 4, z),
+					FRAME,
+				)
+				brace.rotation.x = atan2(-FLOOR_Y / 2, 1.57) * signf(z + 1.9)
+		for z: float in [-3.47, -0.33]:
+			_box(self, Vector3(STAGE_X, 0.06, 0.06), Vector3(x / 2, FLOOR_Y, z), FRAME)
+			var diagonal := _box(
+				self,
+				Vector3(0.04, 4.16, 0.04),
+				Vector3(x / 2, FLOOR_Y / 2, z),
+				FRAME,
+			)
+			diagonal.rotation.z = atan2(x, -FLOOR_Y)
+
+
+func _build_table(parent: Node3D, x: float) -> void:
+	var top := Vector3(x, DuelTabletopController.TOP, TABLE.z)
+	var bench := Node3D.new()
+	parent.add_child(bench)
+	_box(bench, Vector3(1.98, 0.09, 1.54), top - Vector3.UP * 0.05, FRAME)
+	_box(bench, Vector3(1.88, 0.08, 1.44), top - Vector3.UP * 0.04, Color("283a63"))
+	_box(bench, Vector3(1.96, 0.026, 1.52), top - Vector3.UP * 0.105, DuelVisuals.YELLOW)
+	for side: float in [-1.0, 1.0]:
+		_box(bench, Vector3(0.05, 0.07, 1.54), top + Vector3(side * 0.965, 0.035, 0), FRAME)
+		_box(bench, Vector3(1.88, 0.07, 0.05), top + Vector3(0, 0.035, side * 0.745), FRAME)
+		for depth: float in [-0.65, 0.65]:
+			var foot := Vector3(x + side * 0.88, 0.35, TABLE.z + depth)
+			_box(bench, Vector3(0.078, 0.70, 0.078), foot, FRAME)
+	_box(
+		bench,
+		Vector3(1.99, 0.002, 1.56),
+		Vector3(x + 0.08, 0.014, TABLE.z + 0.11),
+		Color("202b40"),
+	)
+	_layer(bench, 0 if x < 0 else 1)
 
 
 func _build_track() -> void:
@@ -237,27 +369,12 @@ func _build_track() -> void:
 		var gate := Node3D.new()
 		_rack.add_child(rail)
 		_doors.add_child(gate)
-		var color := DuelVisuals.SKY if lane == 0 else DuelVisuals.ORANGE
 		_strip(rail, center, DuelTrack.WIDTH, -DuelTrack.THICKNESS, 0.0, DuelVisuals.BLUE)
+		_box(rail, Vector3(1.43, 0.14, 0.31), Vector3(center, -0.07, -0.15), FRAME)
 		for side: float in [-1.0, 1.0]:
 			var x := center + side * (DuelTrack.WIDTH + DuelTrack.WALL) * 0.5
-			_strip(rail, x, DuelTrack.WALL, -DuelTrack.THICKNESS, 0.075, color)
-			_box(gate, Vector3(0.026, 0.25, 0.7), Vector3(x, 0.139, 0.33), Color(color, 0.42))
-			_box(gate, Vector3(0.024, 0.016, 0.7), Vector3(x, 0.264, 0.33), color)
-		_box(
-			gate,
-			Vector3(DuelTrack.WIDTH, 0.018, 0.7),
-			Vector3(center, 0.005, 0.33),
-			Color(color, 0.48),
-		)
-		for z: float in [-0.02, 0.68]:
-			_box(
-				gate,
-				Vector3(DuelTrack.WIDTH, 0.25, 0.014),
-				Vector3(center, 0.139, z),
-				Color("d9f2ff38"),
-			)
-			_box(gate, Vector3(DuelTrack.WIDTH, 0.017, 0.017), Vector3(center, 0.264, z), color)
+			_strip(rail, x, DuelTrack.WALL, -DuelTrack.THICKNESS, 0.075, FRAME)
+		_build_gate(gate, center)
 		for index: int in range(1, int(DuelMatch.FINISH) + 1):
 			_mark(rail, center, index)
 		var pad := 1.8 * DuelTrack.UNIT
@@ -269,14 +386,115 @@ func _build_track() -> void:
 		)
 		_layer(rail, lane)
 		_layer(gate, lane)
-	_box(_rack, DuelTrack.STOP_SIZE, DuelTrack.STOP_CENTER, DuelVisuals.YELLOW)
-	for index: int in 11:
-		var point := DuelTrack.STOP_CENTER + Vector3(
-			(index - 5) * DuelTrack.UNIT,
-			DuelTrack.STOP_SIZE.y * 0.5,
-			0,
-		)
-		_box(_rack, Vector3(0.12, 0.018, DuelTrack.STOP_SIZE.z), point, DuelVisuals.INK)
+	var stop := DuelTrack.STOP_SIZE
+	stop.z = 0.42 * DuelTrack.UNIT
+	var end := DuelTrack.STOP_CENTER
+	end.z = DuelTrack.END + stop.z / 2
+	_box(_rack, stop, end, DuelVisuals.YELLOW)
+
+
+func _build_gate(gate: Node3D, center: float) -> void:
+	gate.position = Vector3(center, 0.014, 0.32)
+	for side: float in [-1.0, 1.0]:
+		var x := side * DuelTrack.WIDTH / 2
+		var z := side * 0.36
+		_box(gate, Vector3(0.008, 0.25, 0.72), Vector3(x, 0.125, 0), GLASS)
+		_box(gate, Vector3(DuelTrack.WIDTH, 0.25, 0.008), Vector3(0, 0.125, z), GLASS)
+		for y: float in [0.0, 0.25]:
+			_box(gate, Vector3(0.016, 0.016, 0.72), Vector3(x, y, 0), ACRYLIC_EDGE)
+			_box(gate, Vector3(DuelTrack.WIDTH, 0.016, 0.016), Vector3(0, y, z), ACRYLIC_EDGE)
+		for corner: float in [-0.36, 0.36]:
+			_box(gate, Vector3(0.016, 0.25, 0.016), Vector3(x, 0.125, corner), ACRYLIC_EDGE)
+		var hinge := Node3D.new()
+		gate.add_child(hinge)
+		_hinges.append(hinge)
+		hinge.position.z = z
+		_box(hinge, Vector3(DuelTrack.WIDTH, 0.009, 0.36), Vector3(0, 0, -z / 2), GLASS)
+		_box(hinge, Vector3(DuelTrack.WIDTH, 0.016, 0.016), Vector3(0, 0, -z), ACRYLIC_EDGE)
+
+
+func _open_doors(progress: float) -> void:
+	for hinge: Node3D in _hinges:
+		hinge.rotation.x = deg_to_rad(76 if hinge.position.z < 0 else -82) * progress
+
+
+func _build_guide() -> void:
+	add_child(_reticle)
+	_ring(_reticle, 0.129, 0.165, DuelVisuals.SKY)
+	_disc(_reticle, 0.14, Color("02061757"))
+	_disc(_reticle, 0.012, DuelVisuals.YELLOW).position.y = 0.004
+	_line = _box(self, Vector3(0.008, 1.0, 0.008), Vector3.ZERO, Color(DuelVisuals.SKY, 0.65))
+	_landing = _ring(self, 0.032, 0.048, DuelVisuals.SKY)
+	for node: Node3D in [_reticle, _line, _landing]:
+		_layer(node, 0)
+
+
+func _show_guide(enabled: bool) -> void:
+	for node: Node3D in [_reticle, _line, _landing]:
+		node.visible = enabled
+	if enabled:
+		_move_guide()
+
+
+func _move_guide() -> void:
+	var bodies := race.lane_bodies(0)
+	if bodies.is_empty() or bodies[0].assembly == null:
+		_show_guide(false)
+		return
+	var body := bodies[0]
+	var origin := body.transform * body.assembly.part.local_transform.affine_inverse()
+	var point := origin.origin
+	_reticle.position = Vector3(point.x, 0.019, point.z)
+	_landing.transform = _on_track(point, 0.008)
+	var length := 0.014 - _landing.position.y
+	_line.visible = length > 0.01
+	if _line.visible:
+		_line.position = Vector3(point.x, 0.014 - length * 0.5, point.z)
+		_line.scale.y = length
+
+
+func _on_track(point: Vector3, offset: float) -> Transform3D:
+	var frame := DuelTrack.frame(DuelTrack.distance_at(point.z))
+	frame.origin.x = point.x
+	return frame.translated_local(Vector3.UP * offset)
+
+
+func _shadow(parent: Node3D, body: DuelBody) -> MeshInstance3D:
+	var radius := 0.09
+	if parent == table:
+		radius = 0.52
+	elif body.item != null:
+		var size := body.item.dimensions
+		radius = clampf(maxf(size.x, size.z) * 0.52, 0.05, 0.15)
+	var shadow := _disc(parent, radius, Color("02061766"))
+	_shadows[body] = shadow
+	return shadow
+
+
+func _disc(parent: Node3D, radius: float, color: Color) -> MeshInstance3D:
+	var disk := CylinderMesh.new()
+	disk.top_radius = radius
+	disk.bottom_radius = radius
+	disk.height = 0.001
+	disk.radial_segments = 24
+	var node := MeshInstance3D.new()
+	node.mesh = disk
+	node.material_override = _paint(color)
+	parent.add_child(node)
+	return node
+
+
+func _ring(parent: Node3D, inner: float, outer: float, color: Color) -> MeshInstance3D:
+	var ring := TorusMesh.new()
+	ring.inner_radius = inner
+	ring.outer_radius = outer
+	ring.rings = 32
+	ring.ring_segments = 6
+	var node := MeshInstance3D.new()
+	node.mesh = ring
+	node.material_override = _paint(color)
+	parent.add_child(node)
+	return node
 
 
 func _mark(rail: Node3D, center: float, index: int) -> void:
@@ -361,6 +579,7 @@ func _paint(color: Color) -> Material:
 		return DuelVisuals.toon_material(color)
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.roughness = 1.0
 	material.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

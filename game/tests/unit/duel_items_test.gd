@@ -32,7 +32,7 @@ func test_hotdog_is_a_separate_sample_with_named_poses_only() -> void:
 	]:
 		assert_bool("hotdog" in ids).is_false()
 	assert_bool(DuelPool.TIERS.has("hotdog")).is_false()
-	assert_bool(DuelSounds.TIMBRES.has("hotdog")).is_false()
+	assert_bool(DuelSounds.TIMBRES.has("hotdog")).is_true()
 	assert_object(DuelItems.baseline_fixture("hotdog")).is_not_null()
 	assert_object(DuelItems.gameplay_fixture("hotdog", "hotdog_gp_1")).is_null()
 	assert_object(DuelItems.sample_fixture("hotdog", "hotdog_cradled")).is_not_null()

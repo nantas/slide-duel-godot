@@ -25,7 +25,7 @@ func _ready() -> void:
 			DuelVisuals.shade_model(model)
 			model.tree_exiting.connect(_detach.bind(model), CONNECT_ONE_SHOT)
 		var i := _models.size()
-		var x: float = DuelTrack.CENTERS[i % 2]
+		var x: float = DuelTrack.CENTERS[0]
 		var y := -DuelTrack.DROP - spec.collision_bounds().position.y
 		var z := DuelTrack.UNIT * (14.0 + 16.0 * i / (DuelItems.DISPLAY_IDS.size() - 1))
 		_lineup[id] = Transform3D(Basis.IDENTITY, Vector3(x, y, z))
@@ -41,7 +41,7 @@ func _physics_process(_delta: float) -> void:
 	for viewport: SubViewport in _recorders.duplicate():
 		var race := viewport.get_child(0) as DuelRace
 		var ids: Array = viewport.get_meta("items")
-		var limit := 6.8 if ids[0] == "book" else 1.0
+		var limit := 6.8 if ids[0] == "book" else 1.30
 		var done := (
 			race.state == DuelRace.State.FINISHED or race.steps >= roundi(limit * DuelRace.HZ)
 		)

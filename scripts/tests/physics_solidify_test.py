@@ -151,6 +151,30 @@ class PhysicsSolidifyTest(unittest.TestCase):
             self.assertTrue(draft_path.is_file())
             self.assertFalse((root / physics_solidify.TUNING_DIR_REL / physics_solidify.SUMMARY_NAME).exists())
 
+    def test_refresh_packs_only_sample_metrics_and_drops_revoked_decisions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = physics_solidify.SIGNOFF_JSON_REL
+            records = json.loads((self.repo_root / source).read_text(encoding="utf-8"))
+            target = root / "game/entities/items/sample_signoffs.json"
+            samples = {
+                key for key, item in self.real_catalog["items"].items() if item.get("sample_only")
+            }
+            # 从实际目录读取样品标记。指纹与姿态直接取自签核记录。
+            with mock.patch.object(physics_solidify, "run_calibration_report", return_value=self.real_catalog):
+                physics_solidify._write_json_atomic(root / source, records)
+                physics_solidify.refresh_signoff_status(root)
+                packaged = json.loads(target.read_text(encoding="utf-8"))
+                self.assertEqual(set(packaged), samples.intersection(records["items"]))
+                for key, record in packaged.items():
+                    self.assertNotIn("note", record)
+                    self.assertNotIn("evidence", record)
+                    self.assertEqual(record["metrics"], records["items"][key]["metrics"])
+                records["items"].clear()
+                physics_solidify._write_json_atomic(root / source, records)
+                physics_solidify.refresh_signoff_status(root)
+                self.assertEqual(json.loads(target.read_text(encoding="utf-8")), {})
+
     def test_signoff_status_marks_only_affected_items_stale(self):
         signoff_data = {
             "schema_version": 1,

@@ -26,7 +26,7 @@ func test_mixed_round_keeps_whole_pose_until_release_and_clears_both_lanes() -> 
 	_touch(game, 0, end, false)
 	assert_str(game.table.pending).is_equal("hotdog")
 	assert_bool(game.duel.player_selection().orientation.is_equal_approx(orientation)).is_true()
-	assert_array(sounds).is_empty()
+	assert_array(sounds).is_equal(["itemGrab", "itemSelect"])
 	game.duel.advance_tabletop(8.0)
 	game.act("confirm")
 	assert_str(game.duel.placement().ai_fixture_id).is_equal("hotdog_inverted")
@@ -60,8 +60,12 @@ func test_mixed_round_keeps_whole_pose_until_release_and_clears_both_lanes() -> 
 	if not result.exact_tie:
 		assert_object(game.table.used_display("hotdog")).is_not_null()
 	assert_bool(game.arena.replay(game.records[0])).is_true()
+	assert_bool(game.table.visible).is_false()
 	assert_int(game.race.lane_bodies(0).size()).is_equal(2)
 	game.race.clear()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_int(game.race.state).is_equal(DuelRace.State.EMPTY)
 
 
 func test_main_scene_loads() -> void:
@@ -109,6 +113,7 @@ func test_live_round_settles_once_and_scores_the_frozen_anchor() -> void:
 	game.act("depth")
 	game.act("roll")
 	var start: Transform3D = race.telemetry(0).transform
+	assert_bool(game.arena._doors.is_visible_in_tree()).is_true()
 	game.act("release")
 	game.act("release")
 	game.act("yaw")
@@ -119,6 +124,7 @@ func test_live_round_settles_once_and_scores_the_frozen_anchor() -> void:
 	assert_int(game.records.size()).is_equal(1)
 	if game.records.is_empty():
 		return
+	assert_bool(game.arena._doors.is_visible_in_tree()).is_false()
 	var record := game.records[0]
 	assert_array(stops).is_equal(record.stop_steps)
 	assert_array(record.wall_hit_steps).is_equal(wall_steps)
@@ -251,7 +257,7 @@ func test_menu_rematch_and_return_keep_all_attempts_with_real_races() -> void:
 	assert_int(game.snapshot().phase).is_equal(PHASE.MENU)
 	assert_bool(game.montage.visible).is_true()
 	assert_bool(game.table.visible or game.race.visible).is_false()
-	assert_bool(game.hud.winrate_table.is_empty()).is_true()
+	assert_int(game.hud.winrate_table.size()).is_equal(15 * 15)
 	assert_bool(game.pixels.views[0].find_world_3d() == game.arena.get_world_3d()).is_true()
 	assert_bool(game.pixels.views[0].size == Vector2i(180, 320)).is_true()
 	var mute := game.hud.find_child("Mute", true, false) as Button
@@ -301,7 +307,11 @@ func test_menu_rematch_and_return_keep_all_attempts_with_real_races() -> void:
 		var end := game.snapshot()
 		assert_int(maxi(end.player_score, end.ai_score)).is_equal(3)
 		assert_bool(game.pixels.split).is_false()
-		assert_object(game.hud.find_child("Upset", true, false)).is_null()
+		var upsets := 0
+		for result: Dictionary in end.history:
+			if _is_upset(game, result):
+				upsets += 1
+		assert_int(game.hud.find_children("Upset", "Label", true, false).size()).is_equal(upsets)
 		var same_count := 0
 		var rounds := 0
 		for result: Dictionary in end.history:
@@ -319,7 +329,7 @@ func test_menu_rematch_and_return_keep_all_attempts_with_real_races() -> void:
 				break
 			await get_tree().process_frame
 		assert_int(audio.count(track) + audio.count(fallback)).is_equal(1)
-		assert_int(audio.count("upsetComeback")).is_zero()
+		assert_int(audio.count("upsetComeback")).is_equal(upsets)
 		audio.clear()
 		game.act("rematch" if match_id == 1 else "menu")
 		assert_array(game.records).is_empty()
@@ -343,7 +353,8 @@ func test_two_fingers_keep_table_orientation_and_release_both_lanes_on_countdown
 	var tutorial := game.hud.find_child("Next", true, false) as Button
 	tutorial.pressed.emit()
 	assert_int(audio.count("uiTap")).is_equal(1)
-	assert_bool(game.trackball.is_visible_in_tree()).is_false()
+	assert_bool(game.trackball.is_visible_in_tree()).is_true()
+	assert_bool(game.hud.drop_zone.is_visible_in_tree()).is_true()
 	game.trackball.spin_started.emit("inner")
 	assert_int(audio.count("trackballSpin")).is_zero()
 	await get_tree().physics_frame
@@ -366,7 +377,7 @@ func test_two_fingers_keep_table_orientation_and_release_both_lanes_on_countdown
 	_drag(game, 0, start, end)
 	assert_bool(game.hud.drop_zone.active).is_true()
 	_touch(game, 0, end, false)
-	assert_bool(game.hud.drop_zone.visible).is_false()
+	assert_bool(game.hud.drop_zone.is_visible_in_tree()).is_false()
 	assert_int(game.snapshot().phase).is_equal(PHASE.CONFIRM)
 	assert_bool(game.duel.player_selection().orientation.is_equal_approx(confirmed)).is_true()
 	game.act("confirm")
@@ -408,6 +419,40 @@ func test_two_fingers_keep_table_orientation_and_release_both_lanes_on_countdown
 	assert_float(game.race.telemetry(0).spin.length()).is_greater(0.0)
 	for lane: int in 2:
 		assert_vector(game.race.telemetry(lane).velocity).is_equal(Vector3.ZERO)
+
+
+func test_fast_drag_keeps_pending_prop_clear_of_confirmation_card_and_home_indicator() -> void:
+	for screen: Vector2i in [Vector2i(360, 640), Vector2i(390, 844)]:
+		var game := _main(723)
+		game.get_viewport().size = screen
+		game.hud.safe_insets = Vector4(0, 59, 0, 34)
+		game.act("start")
+		game.act("advance")
+		for i: int in 45:
+			await get_tree().physics_frame
+		assert_float(game.hud.drop_zone.bottom_inset).is_equal(34.0)
+		for id: String in game.snapshot().initial_pool.slice(0, 3):
+			var prop := game.table.body_for(id)
+			var start := _screen(game, prop.global_position)
+			var end := Vector2(screen) * Vector2(0.5, 0.85)
+			_touch(game, 0, start, true)
+			for step: int in 20:
+				var next := start.lerp(end, float(step + 1) / 20)
+				_drag(game, 0, next - (end - start) / 20, next)
+				await get_tree().physics_frame
+			_touch(game, 0, end, false)
+			await get_tree().process_frame
+			assert_int(game.snapshot().phase).is_equal(PHASE.CONFIRM)
+			var card := game.hud.find_child("ConfirmCard", true, false) as Control
+			var outer := card.get_global_rect().grow_individual(0, 0, 0, 6)
+			assert_float(outer.end.y).is_less_equal(screen.y - 34.0)
+			assert_float(outer.position.y).is_greater_equal(59.0 + 116.0)
+			for mesh: MeshInstance3D in DuelItemModel.meshes(prop):
+				for corner: int in 8:
+					var pixel := _screen(game, mesh.to_global(mesh.get_aabb().get_endpoint(corner)))
+					assert_bool(outer.has_point(pixel)).is_false()
+			game.act("cancel")
+			await get_tree().physics_frame
 
 
 func test_mouse_drag_across_trackball_stays_with_the_picked_item() -> void:
@@ -506,6 +551,7 @@ func test_main_rejects_inflight_transient_breach_and_recovers_on_next_round() ->
 	assert_bool(motion_started).is_true()
 	# 运行期短暂越过上部侧封片，1 步后再移回合法内腔：首次异常不得丢失，且持续滑行音立即停止。
 	var player_body := game.race.lane_bodies(0)[0]
+	var racing_camera := game.pixels.cameras[0].transform
 	player_body.position = Vector3(-0.105, 0.6, 4.375)
 	await get_tree().physics_frame
 	player_body.position = Vector3(DuelTrack.CENTERS[0], -DuelTrack.DROP + 0.15, 4.0)
@@ -525,15 +571,32 @@ func test_main_rejects_inflight_transient_breach_and_recovers_on_next_round() ->
 	var lead := game.hud.find_child("Lead", true, false) as Label
 	if lead != null:
 		assert_bool("nan" in lead.text.to_lower()).is_false()
-	# 清理异常态后，同一对局实例可重新准备，持续滑行音再次正常起声并完成该轮结算。
-	game.race.clear()
-	assert_int(game.race.state).is_equal(DuelRace.State.EMPTY)
-	assert_dict(game.race.first_anomaly()).is_empty()
+	# 异常后停在赛道画面，不向缺少遥测的镜头传空轨道并切回桌面。
+	assert_bool(game.pixels.cameras[0].transform.is_equal_approx(racing_camera)).is_true()
+	# 玩家重投仍使用同一对阵，连点不得跳过准备或重复计分。
+	var before := game.snapshot()
 	var placement := game.duel.placement()
-	assert_bool(game.race.prepare(game.match_seed, 1, placement)).is_true()
-	game.arena.show_launch(placement)
-	game.arena.start_race()
-	assert_bool(game.race.release()).is_true()
+	var retry := game.hud.find_child("Retry", true, false) as Button
+	assert_object(retry).is_not_null()
+	if retry == null:
+		return
+	retry.pressed.emit()
+	retry.pressed.emit()
+	await get_tree().process_frame
+	var next := game.snapshot()
+	assert_int(next.phase).is_equal(PHASE.PREPARE)
+	assert_int(next.attempt).is_equal(before.attempt + 1)
+	assert_int(next.round_number).is_equal(before.round_number)
+	assert_array(next.player_remaining).is_equal(before.player_remaining)
+	assert_array(next.ai_remaining).is_equal(before.ai_remaining)
+	assert_dict(game.duel.placement()).is_equal(placement)
+	assert_dict(game.race.first_anomaly()).is_empty()
+	assert_int(game.race.state).is_equal(DuelRace.State.READY)
+	assert_object(game.hud.find_child("Retry", true, false)).is_null()
+	game.act("release")
+	assert_int(game.race.state).is_equal(DuelRace.State.QUEUED)
+	await get_tree().create_timer(0.0, true, true).timeout
+	assert_int(game.race.state).is_equal(DuelRace.State.RUNNING)
 	var motion_resumed := false
 	for i: int in 960:
 		await get_tree().physics_frame
@@ -608,9 +671,10 @@ func _play_round(game: DuelGame, id: String) -> void:
 	assert_int(game.race.state).is_equal(DuelRace.State.EMPTY)
 	game.act("confirm")
 	assert_int(game.snapshot().phase).is_equal(PHASE.REVEAL)
-	assert_object(game.hud.find_child("Rate", true, false)).is_null()
+	assert_object(game.hud.find_child("Rate", true, false)).is_not_null()
 	game.act("advance")
 	assert_int(game.snapshot().phase).is_equal(PHASE.PREPARE)
+	assert_object(game.hud.find_child("Rate", true, false)).is_not_null()
 	game.act("release")
 	assert_int(game.snapshot().phase).is_equal(PHASE.RACING)
 	for step: int in 1200:
@@ -618,7 +682,21 @@ func _play_round(game: DuelGame, id: String) -> void:
 		if game.race.state == DuelRace.State.FINISHED:
 			break
 	assert_int(game.race.state).is_equal(DuelRace.State.FINISHED)
-	assert_object(game.hud.find_child("Upset", true, false)).is_null()
+	game.audio.advance_clock(0.6)
+	var after := game.snapshot()
+	if after.phase != PHASE.MATCH_RESULT:
+		var visible := game.hud.find_child("Upset", true, false) != null
+		assert_bool(visible).is_equal(_is_upset(game, after.round_result))
+
+
+func _is_upset(game: DuelGame, result: Dictionary) -> bool:
+	if result.exact_tie:
+		return false
+	var player_won: bool = result.winner == DuelMatch.Side.PLAYER
+	var winner: String = result.player.item if player_won else result.ai.item
+	var loser: String = result.ai.item if player_won else result.player.item
+	var rate: float = game.hud.winrate_table[winner + "__" + loser]
+	return roundi(rate * 100.0) <= 30
 
 
 func _sounds(game: DuelGame) -> Array[String]:

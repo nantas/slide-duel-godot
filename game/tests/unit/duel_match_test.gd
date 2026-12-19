@@ -108,6 +108,30 @@ func test_five_rounds_consume_independent_items_and_show_deciding_cell_first() -
 	assert_array(game.snapshot().history).is_equal(closeup.history)
 
 
+func test_rejected_attempt_reuses_both_placements_and_preserves_previous_score() -> void:
+	var game := _start(742)
+	assert_bool(game.retry_placement()).is_false()
+	assert_bool(_race(game, game.snapshot().player_remaining[0])).is_true()
+	assert_bool(game.settle(31.0, 20.0)).is_true()
+	assert_bool(game.retry_placement()).is_false()
+	assert_bool(game.advance()).is_true()
+	assert_bool(_race(game, game.snapshot().player_remaining[0])).is_true()
+	var expected := game.snapshot()
+	var placement := game.placement()
+	expected.attempt += 1
+	expected.phase = PHASE.PREPARE
+	assert_bool(game.retry_placement()).is_true()
+	assert_bool(game.retry_placement()).is_false()
+	assert_dict(game.snapshot()).is_equal(expected)
+	assert_dict(game.placement()).is_equal(placement)
+	assert_bool(game.pick_up(expected.player_remaining[1])).is_false()
+	assert_bool(game.release()).is_true()
+	assert_bool(game.settle(15.0, 22.0)).is_true()
+	assert_int(game.snapshot().player_score).is_equal(1)
+	assert_int(game.snapshot().ai_score).is_equal(1)
+	assert_array(game.snapshot().history).has_size(2)
+
+
 func test_tie_retries_same_round_without_history_or_consumption() -> void:
 	var game := _start(742)
 	assert_bool(_race(game, game.snapshot().player_remaining[0])).is_true()

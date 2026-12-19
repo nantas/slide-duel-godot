@@ -36,7 +36,7 @@ func test_all_ten_stages_keep_touch_targets_separate_inside_safe_edges() -> void
 		game.advance()
 		_check_layout(hud, game, PHASE.PREPARE)
 		hud.set_countdown(2.7)
-		assert_str(_node(hud, "Countdown").text).is_equal("3 s")
+		assert_str(_node(hud, "Countdown").text).is_equal("3s")
 		assert_object(ball).is_same(hud.trackball_slot())
 		assert_object(drop).is_same(hud.drop_zone_slot())
 		game.release()
@@ -70,7 +70,7 @@ func test_all_ten_stages_keep_touch_targets_separate_inside_safe_edges() -> void
 		assert_bool(_text(hud).contains("爆冷")).is_false()
 
 
-func test_vs_roll_reveals_name_and_goal_together_then_sends_each_cue_once() -> void:
+func test_vs_shows_goal_during_matching_then_reveals_name_and_sends_each_cue_once() -> void:
 	var game := _game()
 	game.start_match()
 	for replay: bool in [false, true]:
@@ -89,8 +89,10 @@ func test_vs_roll_reveals_name_and_goal_together_then_sends_each_cue_once() -> v
 		assert_int(_node(hud, "Reel").get_child_count()).is_equal(3 if replay else 14)
 		hud.advance_time(1.19 if replay else 2.19)
 		assert_bool(_node(hud, "Opponent").visible).is_false()
-		assert_bool(_node(hud, "Goal").visible).is_false()
+		assert_bool(_node(hud, "Goal").visible).is_true()
+		assert_bool(_node(hud, "Matching").visible).is_true()
 		hud.advance_time(0.02)
+		assert_bool(_node(hud, "Matching").visible).is_false()
 		assert_bool(_node(hud, "Opponent").visible).is_true()
 		assert_bool(_node(hud, "Goal").visible).is_true()
 		assert_array(events).is_equal(["goal_line", "vs_roll"])
@@ -157,9 +159,11 @@ func test_exact_sixty_hz_cutoffs_and_button_signals() -> void:
 	_race(game)
 	game.settle(31, 27)
 	hud.present(game.snapshot())
-	_node(hud, "Advance").pressed.emit()
-	hud.advance_time(2.5)
-	assert_array(events).is_equal([[false, 0], "tap", "advance"])
+	assert_object(hud.find_child("Advance", true, false)).is_null()
+	hud.advance_time(2.49)
+	assert_array(events).is_equal([[false, 0]])
+	hud.advance_time(0.01)
+	assert_array(events).is_equal([[false, 0], "advance"])
 
 
 func test_auto_advance_routes_exact_tie_then_same_cell_including_decider() -> void:
@@ -344,6 +348,34 @@ func test_menu_hard_cuts_and_continuous_time_reset_on_exit() -> void:
 	assert_dict(DuelCameraRig.menu_shot(15)).is_equal(DuelCameraRig.menu_shot(0))
 
 
+func test_portrait_overview_frames_stage_and_stop_under_menu_and_vs() -> void:
+	for size: Vector2 in [Vector2(360, 640), Vector2(390, 844)]:
+		var pixels := _pixels(size)
+		var rig := auto_free(DuelCameraRig.new()) as DuelCameraRig
+		var game := _game()
+		for time: float in [0.0, 1.5, 1.49, 0.0]:
+			rig.update(pixels, game.snapshot(), time)
+			var camera := pixels.cameras[0]
+			var vertical := camera.basis.z.cross(Vector3.UP).normalized()
+			var roll := rad_to_deg(vertical.angle_to(-camera.basis.x))
+			assert_float(roll).is_equal_approx(67.0, 0.01)
+			var start := camera.unproject_position(Vector3.ZERO)
+			var end := camera.unproject_position(DuelTrack.STOP_CENTER)
+			assert_float(end.y - start.y).is_greater(pixels.views[0].size.y * 0.22)
+			for x: float in [-2.44, 2.44]:
+				for y: float in [-3.35, 1.55]:
+					var corner := Vector3(x, y, -3.5)
+					assert_bool(camera.is_position_in_frustum(corner)).is_true()
+			for i: int in 8:
+				var stop := AABB(
+					DuelTrack.STOP_CENTER - DuelTrack.STOP_SIZE / 2,
+					DuelTrack.STOP_SIZE,
+				)
+				assert_bool(camera.is_position_in_frustum(stop.get_endpoint(i))).is_true()
+			if time == 1.49:
+				assert_bool(game.start_match()).is_true()
+
+
 func test_camera_turnaround_near_corners_and_opponent_cull() -> void:
 	var start := DuelCameraRig.turnaround(0)
 	assert_vector(start.target).is_equal(Vector3(-1.18, 0.78, -2.38))
@@ -437,6 +469,7 @@ func test_race_and_split_project_real_lane_telemetry_with_right_stop_aligned() -
 			-DuelTrack.DROP,
 			[30.2, 30.5][i] * 0.25,
 		)
+		lane.anchor_world = lane.transform.origin
 	for size: Vector2 in SIZES:
 		pixels.size = size
 		rig.update(pixels, game.snapshot(), 0, lanes)
@@ -450,7 +483,9 @@ func test_race_and_split_project_real_lane_telemetry_with_right_stop_aligned() -
 		var stop_x := PackedFloat32Array()
 		for i: int in 2:
 			var split := pixels.cameras[i]
-			assert_int(split.projection).is_equal(Camera3D.PROJECTION_ORTHOGONAL)
+			assert_int(split.projection).is_equal(Camera3D.PROJECTION_PERSPECTIVE)
+			assert_float(rad_to_deg(split.basis.z.angle_to(Vector3.UP))).is_equal_approx(9, 0.01)
+			assert_float(split.fov).is_equal(38.0)
 			var point: Vector3 = lanes[i].transform.origin
 			assert_bool(split.is_position_in_frustum(point)).is_true()
 			var item := split.unproject_position(point)
@@ -518,7 +553,7 @@ func test_camera_smoothing_and_multipart_bounds_framing_never_alter_telemetry() 
 	_race(game)
 	var rig := auto_free(DuelCameraRig.new()) as DuelCameraRig
 	var pixels := _pixels(Vector2(360, 640))
-	var lane0_bounds := AABB(Vector3(-0.97, -2.68, 2.0), Vector3(0.44, 0.08, 4.0))
+	var lane0_bounds := AABB(Vector3(-0.85, -2.68, 5.74), Vector3(0.32, 0.08, 0.26))
 	var lane1_bounds := AABB(Vector3(0.75, -2.68, 3.2), Vector3.ZERO)
 	var lanes: Array[Dictionary] = [
 		{
@@ -561,10 +596,49 @@ func test_camera_smoothing_and_multipart_bounds_framing_never_alter_telemetry() 
 	var snapped_cam := snapped_pixels.cameras[0].transform.origin
 	assert_float(smooth_cam.z).is_greater(before_cam.z)
 	assert_float(smooth_cam.z).is_less(snapped_cam.z)
+	assert_bool(camera.is_position_in_frustum(lanes[0].anchor_world)).is_true()
+	assert_bool(camera.is_position_in_frustum(lanes[1].anchor_world)).is_true()
 	assert_array(lanes).is_equal(jumped_copy)
 	assert_float(lanes[0].s).is_equal(34.0)
 	assert_vector(lanes[0].anchor_world).is_equal(Vector3(-0.53, -2.65, 8.5))
 	assert_float(snapshot_before[0].s).is_equal(24.0)
+
+
+func test_portrait_chase_rolls_with_lead_and_caps_detached_parts() -> void:
+	var game := _tabletop()
+	_race(game)
+	var race := auto_free(DuelRace.new()) as DuelRace
+	add_child(race)
+	assert_bool(race.prepare(723, 1, game.placement())).is_true()
+	var lanes := [race.telemetry(0), race.telemetry(1)]
+	for size: Vector2 in [Vector2(360, 640), Vector2(390, 844)]:
+		var pixels := _pixels(size)
+		var rig := auto_free(DuelCameraRig.new()) as DuelCameraRig
+		for leader: int in 2:
+			for i: int in 2:
+				var lane: Dictionary = lanes[i]
+				var z := 8.5 if i == leader else 3.2
+				lane.anchor_world = Vector3(DuelTrack.CENTERS[i], -2.65, z)
+				lane.transform.origin = lane.anchor_world
+				lane.bounds_world = AABB(lane.anchor_world, Vector3.ZERO)
+				lane.s = z / DuelTrack.UNIT
+			var ahead: Dictionary = lanes[leader]
+			var end: Vector3 = ahead.anchor_world
+			ahead.bounds_world = AABB(end - Vector3.BACK * 0.48, Vector3.BACK * 0.48)
+			rig.update(pixels, game.snapshot(), 0.0, lanes)
+			rig.update(pixels, game.snapshot(), 0.6, lanes)
+			var cam := pixels.cameras[0]
+			var framed := cam.transform
+			var roll := rad_to_deg(Vector3.BACK.signed_angle_to(cam.basis.x, cam.basis.z))
+			assert_float(roll).is_equal_approx(47.9 if leader == 0 else -47.9, 0.1)
+			ahead.bounds_world = AABB(end - Vector3.BACK * 8.0, Vector3.BACK * 8.0)
+			rig.update(pixels, game.snapshot(), 0.0, lanes)
+			assert_bool(cam.transform.is_equal_approx(framed)).is_true()
+			assert_bool(cam.is_position_in_frustum(ahead.bounds_world.position)).is_false()
+			for lane: Dictionary in lanes:
+				assert_bool(cam.is_position_in_frustum(lane.anchor_world)).is_true()
+				var point := cam.unproject_position(lane.anchor_world) * pixels.pixel_scale
+				assert_float(point.y).is_between(144.0, size.y - 144.0)
 
 
 func test_same_cell_dual_cameras_and_rulers_align_to_latched_anchor_world() -> void:
@@ -620,6 +694,65 @@ func test_same_cell_dual_cameras_and_rulers_align_to_latched_anchor_world() -> v
 		assert_int(ruler.size()).is_equal(4)
 		assert_vector(ruler[0]).is_equal_approx(expected_start, Vector2(0.01, 0.01))
 		assert_vector(ruler[1]).is_equal_approx(expected_end, Vector2(0.01, 0.01))
+		assert_float(expected_end.x).is_between(295.0, 330.0)
+		assert_float(expected_start.y).is_between(195.0 if lane == 1 else 120.0, 255.0)
+		var projected := cam.unproject_position(anchor + Vector3.BACK * 0.2)
+		assert_float(projected.x * pixels.pixel_scale - expected_start.x).is_greater(40.0)
+	var stop0 := pixels.ruler_points(0)[1]
+	var stop1 := pixels.ruler_points(1)[1]
+	assert_float(stop0.x).is_equal_approx(stop1.x, 0.01)
+
+
+func test_same_cell_respects_notch_event_bar_and_seam_without_moving_right_stop() -> void:
+	for size: Vector2 in [Vector2(360, 640), Vector2(390, 844)]:
+		var pixels := _pixels(size)
+		var rig := auto_free(DuelCameraRig.new()) as DuelCameraRig
+		var window := Vector2(59 + 124 + 36, size.y * 0.5 - 26)
+		rig.split_window = window
+		for scores: Vector2 in [Vector2(30.72, 30.11), Vector2(34.45, 34.10)]:
+			var game := _tabletop()
+			_race(game)
+			assert_bool(game.settle(scores.x, scores.y, true)).is_true()
+			var lanes := _stationary_lanes(scores)
+			rig.update(pixels, game.snapshot(), 0, lanes)
+			var pin := pixels.pin_position(1)
+			assert_float(pin.y - 7).is_greater(window.x)
+			assert_float(pin.y + 7).is_less(window.y)
+			var bounds: AABB = lanes[1].bounds_world
+			for i: int in 8:
+				var p := pixels.cameras[1].unproject_position(bounds.get_endpoint(i))
+				assert_float(p.y * pixels.pixel_scale).is_between(window.x, window.y)
+			var player_stop := pixels.ruler_points(0)[1]
+			var opponent_stop := pixels.ruler_points(1)[1]
+			assert_float(opponent_stop.x).is_equal_approx(player_stop.x, 0.001)
+			assert_float(opponent_stop.y).is_equal_approx(pin.y, 0.001)
+
+
+func test_racing_to_result_preserves_first_frame_and_eases_into_hud_clearance() -> void:
+	for size: Vector2 in [Vector2(360, 640), Vector2(390, 844)]:
+		for delta: float in [0.0, DuelRace.STEP]:
+			var game := _tabletop()
+			_race(game)
+			var pixels := _pixels(size)
+			var rig := auto_free(DuelCameraRig.new()) as DuelCameraRig
+			var lanes := _stationary_lanes(Vector2(24.8, 20.4))
+			for i: int in 60:
+				rig.update(pixels, game.snapshot(), DuelRace.STEP, lanes)
+			var camera := pixels.cameras[0]
+			var racing := camera.transform
+			assert_bool(game.settle(24.8, 20.4, true)).is_true()
+			rig.update(pixels, game.snapshot(), delta, lanes)
+			assert_bool(camera.transform.is_equal_approx(racing)).is_true()
+			for i: int in 45:
+				var last := camera.position
+				rig.update(pixels, game.snapshot(), DuelRace.STEP, lanes)
+				assert_float(camera.position.distance_to(last)).is_less(0.20)
+				for lane: Dictionary in lanes:
+					assert_bool(camera.is_position_in_frustum(lane.anchor_world)).is_true()
+			assert_float(camera.position.distance_to(racing.origin)).is_greater(0.5)
+			for lane: Dictionary in lanes:
+				var pin := camera.unproject_position(lane.anchor_world) * pixels.pixel_scale
+				assert_float(pin.y).is_between(260.0, size.y - 100.0)
 
 
 func test_stage_hud_ignores_anomalous_or_nan_race_telemetry() -> void:
@@ -637,6 +770,24 @@ func test_stage_hud_ignores_anomalous_or_nan_race_telemetry() -> void:
 	)
 	assert_str(lead.text).is_equal(before_text)
 	assert_bool("nan" in lead.text.to_lower()).is_false()
+
+
+func _stationary_lanes(scores: Vector2) -> Array[Dictionary]:
+	var lanes: Array[Dictionary] = []
+	for i: int in 2:
+		var anchor := Vector3(DuelTrack.CENTERS[i], -DuelTrack.DROP, scores[i] * DuelTrack.UNIT)
+		var box := AABB(anchor - Vector3(0.1, 0.0, 0.1), Vector3(0.2, 0.15, 0.2))
+		lanes.append(
+			{
+				"anchor_world": anchor,
+				"transform": Transform3D(Basis.IDENTITY, anchor),
+				"bounds_world": box,
+				"leading_part_id": "base",
+				"velocity": Vector3.ZERO,
+				"s": scores[i],
+			}
+		)
+	return lanes
 
 
 func _different_items_at_reveal() -> DuelMatch:
@@ -705,6 +856,7 @@ func _check_layout(hud: DuelStageHud, game: DuelMatch, phase: int) -> void:
 			continue
 		var font := label.get_theme_font("font")
 		var px := label.get_theme_font_size("font_size")
+		assert_int(px).is_greater_equal(11)
 		var ink := font.get_multiline_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, px)
 		var info := "%s %s 阶段 %d，文字 %s 超出 %s" % [hud.size, label.text, phase, ink, label.size]
 		assert_bool(ink.x <= label.size.x).override_failure_message(info).is_true()

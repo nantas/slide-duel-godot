@@ -26,6 +26,11 @@ func bind_audio(audio: DuelAudioDirector) -> void:
 	)
 
 
+func _build() -> void:
+	super()
+	drop_zone.bottom_inset = maxf(16, safe_insets.w)
+
+
 # 手动教学同时发出点击和翻页信号，由翻页事件独占这次点击音。
 func _pressed(key: String) -> void:
 	_tutorial_tap = key == "tutorial"

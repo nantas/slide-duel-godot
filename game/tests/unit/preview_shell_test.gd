@@ -6,6 +6,14 @@ const SHELL := preload("res://scenes/preview_shell.tscn")
 func test_hub_mounts_preset_and_frees_previous_scene() -> void:
 	var shell := auto_free(SHELL.instantiate()) as PreviewShell
 	add_child(shell)
+	assert_str(shell.active_case_id).is_equal("duel_main")
+	assert_bool(shell.get_node("Navigation/Bar").visible).is_false()
+	var key := InputEventKey.new()
+	key.keycode = KEY_F1
+	key.pressed = true
+	get_window().push_input(key, true)
+	assert_bool(shell.get_node("Navigation/Bar").visible).is_true()
+	shell.open_query("?case=hub")
 	for entry: Dictionary in PreviewCatalog.all_cases():
 		var card := shell.find_child(entry.id, true, false) as Button
 		assert_bool(card.is_visible_in_tree()).is_true()
@@ -21,6 +29,31 @@ func test_hub_mounts_preset_and_frees_previous_scene() -> void:
 	assert_bool(shell.get_node("Hub").visible).is_true()
 	await get_tree().process_frame
 	assert_bool(is_instance_valid(lab)).is_false()
+
+
+func test_tall_window_uses_full_height_and_restores_preview_profile() -> void:
+	var window := get_window()
+	var previous := window.size
+	var shell := auto_free(SHELL.instantiate()) as PreviewShell
+	add_child(shell)
+	shell.launch("duel_main")
+	window.size = Vector2i(390, 844)
+	await get_tree().process_frame
+	var game := shell.active_case as DuelGame
+	assert_vector(window.content_scale_size).is_equal(Vector2i(390, 844))
+	assert_vector(game.hud.size).is_equal(Vector2(390, 844))
+	assert_vector(game.pixels.size).is_equal(game.hud.size)
+	window.size = Vector2i(780, 1688)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_int(game.pixels.pixel_scale).is_equal(2)
+	var center := game.hud.size * 0.5
+	assert_vector(game.pixels.camera_point(center)).is_equal(center / 2)
+	shell.launch("smoke")
+	await get_tree().process_frame
+	assert_vector(window.content_scale_size).is_equal(Vector2i(1280, 720))
+	window.size = previous
+	shell.launch("")
 
 
 func test_portrait_hud_and_camera_share_logical_pointer_coordinates() -> void:
