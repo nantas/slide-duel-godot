@@ -262,6 +262,30 @@ func test_model_import_and_missing_references_use_the_same_loader() -> void:
 	assert_object(DuelItemModel.create(item)).is_null()
 
 
+func test_geometry_cache_is_bounded_and_model_creation_errors_are_distinct() -> void:
+	DuelItems.Geometry.clear_cache()
+	for index: int in 70:
+		var colliders: Array[DuelItems.Collider] = [
+			DuelItems.Collider.new("cuboid", Vector3.ONE * 0.01, Vector3(index, 0, 0)),
+		]
+		DuelItems.Geometry.for_parts(colliders)
+	assert_int(DuelItems.Geometry._cache.size()).is_less_equal(DuelItems.Geometry.CACHE_LIMIT)
+	var null_result := DuelItemModel.try_create(null)
+	assert_int(null_result.error).is_equal(DuelItemModel.CreateError.NULL_ITEM)
+	var sample_result := DuelItemModel.try_create(DuelItems.get_item("hotdog"))
+	assert_int(sample_result.error).is_equal(DuelItemModel.CreateError.UNAPPROVED_SAMPLE)
+	var missing := DuelItems.get_item("sponge")
+	missing.model_path = "res://missing-model.glb"
+	var missing_result := DuelItemModel.try_create(missing)
+	assert_int(missing_result.error).is_equal(DuelItemModel.CreateError.ASSET_MISSING)
+
+
+func test_mesh_transform_rejects_non_descendant_without_returning_a_world_transform() -> void:
+	var root := auto_free(Node3D.new()) as Node3D
+	var foreign := auto_free(MeshInstance3D.new()) as MeshInstance3D
+	assert_bool(DuelItemModel.mesh_transform(root, foreign) == Transform3D.IDENTITY).is_true()
+
+
 func test_nested_transform_displacement_and_wrong_orientation_are_detected() -> void:
 	var item := DuelItems.get_item("stapler")
 	var root := auto_free(Node3D.new()) as Node3D

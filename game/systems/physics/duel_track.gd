@@ -1,10 +1,17 @@
 class_name DuelTrack
 extends Node3D
 
+enum Side {
+	NONE = 0,
+	PLAYER = 1,
+	AI = 2,
+}
+
 const UNIT := 0.25
+const FINISH_CELLS := 35.0
 const WIDTH := 5.0 * UNIT
 const CENTERS := [-3.0 * UNIT, 3.0 * UNIT]
-const END := DuelMatch.FINISH * UNIT
+const END := FINISH_CELLS * UNIT
 const RADIUS := 12.2 * UNIT
 const ANGLE := 84.0 * PI / 180.0
 const ARC := RADIUS * ANGLE
@@ -58,7 +65,49 @@ static func distance_at(z: float) -> float:
 
 
 static func score(anchor: Vector3) -> float:
-	return clampf(anchor.z / UNIT, 0.0, DuelMatch.FINISH)
+	return clampf(anchor.z / UNIT, 0.0, FINISH_CELLS)
+
+
+static func measure_round(
+	round_number: int,
+	player_item: String,
+	ai_item: String,
+	player_s: float,
+	ai_s: float,
+	player_hit_wall: bool,
+	ai_hit_wall: bool,
+	player_part_id: String = "",
+	ai_part_id: String = "",
+	player_anchor: Vector3 = Vector3.ZERO,
+	ai_anchor: Vector3 = Vector3.ZERO,
+) -> Dictionary:
+	var player := _measure_lane(
+		player_item,
+		player_s,
+		player_hit_wall,
+		player_item if player_part_id.is_empty() else player_part_id,
+		player_anchor,
+	)
+	var ai := _measure_lane(
+		ai_item,
+		ai_s,
+		ai_hit_wall,
+		ai_item if ai_part_id.is_empty() else ai_part_id,
+		ai_anchor,
+	)
+	var same_cell := floori(player_s) == floori(ai_s)
+	var winner := Side.NONE
+	if player.remaining != ai.remaining:
+		winner = Side.PLAYER if player.remaining < ai.remaining else Side.AI
+	return {
+		"round_number": round_number,
+		"player": player,
+		"ai": ai,
+		"winner": winner,
+		"exact_tie": winner == Side.NONE,
+		"same_cell": same_cell,
+		"display_precision": 2 if same_cell else 1,
+	}
 
 
 # 严格按轨道实际内腔局部几何判定：水平在侧墙与上部侧封片内（±WIDTH/2），
@@ -195,6 +244,23 @@ static func faces(width: float, bottom: float, top: float, samples: int) -> Pack
 		previous = section
 	_quad(result, previous[3], previous[2], previous[1], previous[0])
 	return result
+
+
+static func _measure_lane(
+	item: String,
+	distance: float,
+	hit_wall: bool,
+	leading_part_id: String,
+	anchor_world: Vector3,
+) -> Dictionary:
+	return {
+		"item": item,
+		"s": distance,
+		"remaining": FINISH_CELLS - distance,
+		"hit_end_wall": hit_wall,
+		"leading_part_id": leading_part_id,
+		"anchor_world": anchor_world,
+	}
 
 
 # 严格按与 faces(WALL, 0.0, WALL_HEIGHT, SEGMENTS) 同源的 37 个凸四边形断面做精确 2D 欧氏距离判定，

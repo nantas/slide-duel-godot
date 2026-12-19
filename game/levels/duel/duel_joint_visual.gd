@@ -1,10 +1,16 @@
 class_name DuelJointVisual
 extends MultiMeshInstance3D
 
+enum Mode {
+	MARKER,
+	ROPE_CHAIN,
+}
+
 const LINKS := 7
 const NOMINAL_LENGTH := 0.156
 
 var _joint: DuelRace.JointState
+var _mode := Mode.MARKER
 var _mesh_basis := Basis.IDENTITY
 var _last_bend := Vector3.ZERO
 
@@ -13,6 +19,7 @@ func _init(kind: String, template: MeshInstance3D = null) -> void:
 	multimesh = MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	if kind == "rope":
+		_mode = Mode.ROPE_CHAIN
 		if template != null:
 			multimesh.mesh = template.mesh
 			material_override = template.get_active_material(0)
@@ -55,8 +62,13 @@ func follow(joint: DuelRace.JointState) -> void:
 
 func place(a: Vector3, b: Vector3, length: float) -> void:
 	position = (a + b) * 0.5
-	if length <= 0.0:
+	if _mode == Mode.MARKER:
+		multimesh.set_instance_transform(0, Transform3D(Basis.IDENTITY, a - position))
 		return
+	if length <= 0.0:
+		visible = false
+		return
+	visible = true
 	var distance := a.distance_to(b)
 	var chord := (b - a) / distance if distance > 1e-6 else Vector3.RIGHT
 	# 以等弧长排布。弦长 / 弧长 = sin(半角) / 半角，两端重合时也不会堆成一点。

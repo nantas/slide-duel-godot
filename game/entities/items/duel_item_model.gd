@@ -1,6 +1,13 @@
 class_name DuelItemModel
 extends RefCounted
 
+enum CreateError {
+	OK,
+	NULL_ITEM,
+	UNAPPROVED_SAMPLE,
+	ASSET_MISSING,
+}
+
 const SIZE_TOLERANCE := 0.004
 const CENTER_TOLERANCE := 0.006
 
@@ -20,15 +27,33 @@ static func missing_reference(item: DuelItems.Item) -> String:
 
 
 static func create(item: DuelItems.Item) -> Node3D:
+	return try_create(item, true).node
+
+
+static func try_create(item: DuelItems.Item, allow_samples: bool = false) -> CreateResult:
+	var result := CreateResult.new()
+	if item == null:
+		result.error = CreateError.NULL_ITEM
+		return result
+	if item.id in DuelItems.SAMPLE_IDS and not allow_samples:
+		result.error = CreateError.UNAPPROVED_SAMPLE
+		return result
+	if not missing_reference(item).is_empty():
+		result.error = CreateError.ASSET_MISSING
+		return result
 	var root := _load_model(item)
-	if item != null and item.id in DuelItems.SAMPLE_IDS:
+	if root == null:
+		result.error = CreateError.ASSET_MISSING
+		return result
+	if item.id in DuelItems.SAMPLE_IDS:
 		var error := assembly_error(item, root)
 		if not error.is_empty():
 			push_error(error)
-			if root != null:
-				root.free()
-			return null
-	return root
+			root.free()
+			result.error = CreateError.ASSET_MISSING
+			return result
+	result.node = root
+	return result
 
 
 static func assembly_error(item: DuelItems.Item, root: Node3D) -> String:
@@ -68,6 +93,9 @@ static func meshes(root: Node3D) -> Array[MeshInstance3D]:
 
 
 static func mesh_transform(root: Node3D, part: MeshInstance3D) -> Transform3D:
+	if root == null or part == null or (part != root and not root.is_ancestor_of(part)):
+		push_warning("mesh_transform 的节点不属于根模型")
+		return Transform3D.IDENTITY
 	var frame := part.transform
 	var parent := part.get_parent()
 	while parent != root.get_parent():
@@ -164,3 +192,8 @@ static func _has_material(parts: Array[MeshInstance3D], name: String) -> bool:
 			if material != null and material.resource_name == name:
 				return true
 	return false
+
+
+class CreateResult extends RefCounted:
+	var node: Node3D
+	var error := CreateError.OK

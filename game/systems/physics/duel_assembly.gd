@@ -307,6 +307,37 @@ class PartSpec:
 		return part
 
 
+	func deck_support_extent(body_basis: Basis, deck_normal: Vector3) -> float:
+		if (
+			colliders.size() == 1 and colliders[0].shape == "ball"
+			and colliders[0].local_transform().origin == Vector3.ZERO
+		):
+			return colliders[0].half_extents.x
+		var down := -deck_normal.normalized()
+		var result := 0.0
+		for collider: DuelItems.Collider in colliders:
+			var local := collider.local_transform()
+			var center := body_basis * local.origin
+			var shape_basis := body_basis * local.basis
+			var radius := 0.0
+			match collider.shape:
+				"ball":
+					radius = collider.half_extents.x
+				"capsule":
+					var axial := absf(down.dot(shape_basis.y.normalized()))
+					radius = axial * maxf(collider.half_extents.y - collider.half_extents.x, 0.0)
+					radius += collider.half_extents.x
+				"cylinder":
+					var axial := absf(down.dot(shape_basis.y.normalized()))
+					var radial := sqrt(maxf(0.0, 1.0 - axial * axial))
+					radius = axial * collider.half_extents.y + radial * collider.half_extents.x
+				_:
+					for axis: int in 3:
+						radius += absf(down.dot(shape_basis[axis])) * collider.half_extents[axis]
+			result = maxf(result, down.dot(center) + radius)
+		return result
+
+
 	func _init(item: DuelItems.Item = null, snapshot: Dictionary = { }) -> void:
 		if item == null:
 			return

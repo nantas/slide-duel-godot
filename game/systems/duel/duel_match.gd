@@ -19,7 +19,7 @@ enum Side {
 	AI,
 }
 
-const FINISH := 35.0
+const FINISH := DuelTrack.FINISH_CELLS
 const WINS := 3
 
 var start_error := ""
@@ -67,33 +67,19 @@ static func measure(
 	player_anchor: Vector3 = Vector3.ZERO,
 	ai_anchor: Vector3 = Vector3.ZERO,
 ) -> Dictionary:
-	var player := _lane(
+	return DuelTrack.measure_round(
+		round_number,
 		player_item,
-		player_s,
-		player_hit_wall,
-		player_item if player_part_id.is_empty() else player_part_id,
-		player_anchor,
-	)
-	var ai := _lane(
 		ai_item,
+		player_s,
 		ai_s,
+		player_hit_wall,
 		ai_hit_wall,
-		ai_item if ai_part_id.is_empty() else ai_part_id,
+		player_part_id,
+		ai_part_id,
+		player_anchor,
 		ai_anchor,
 	)
-	var same_cell := floori(player_s) == floori(ai_s)
-	var winner := Side.NONE
-	if player.remaining != ai.remaining:
-		winner = Side.PLAYER if player.remaining < ai.remaining else Side.AI
-	return {
-		"round_number": round_number,
-		"player": player,
-		"ai": ai,
-		"winner": winner,
-		"exact_tie": winner == Side.NONE,
-		"same_cell": same_cell,
-		"display_precision": 2 if same_cell else 1,
-	}
 
 
 static func _lane(

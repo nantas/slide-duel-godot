@@ -28,7 +28,7 @@ const OBSERVATIONS := [
 
 static func load_binary(path: String) -> Dictionary:
 	var file := FileAccess.open(path, FileAccess.READ)
-	if file == null:
+	if file == null or file.get_length() < 4:
 		return { }
 	var value: Variant = file.get_var()
 	return value if value is Dictionary else { }
@@ -50,7 +50,7 @@ static func result(record: Dictionary) -> Dictionary:
 			"player_anomaly_parts": player.get("anomaly_parts", []),
 			"ai_anomaly_parts": ai.get("anomaly_parts", []),
 		}
-	return DuelMatch.measure(
+	return DuelTrack.measure_round(
 		record.get("round_number", 1),
 		record.initial[0].item,
 		record.initial[1].item,

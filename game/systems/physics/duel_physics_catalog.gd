@@ -2,10 +2,16 @@ class_name DuelPhysicsCatalog
 extends RefCounted
 
 const CATALOG_PATH := "res://entities/items/physics_catalog.json"
+const SCHEMA_PATH := "res://entities/items/physics_catalog.schema.json"
 const SCHEMA_VERSION := 1
 
-static var _saved: Dictionary = { }
-static var _draft: Dictionary = { }
+static var _store := CatalogStore.new()
+static var _schema: Dictionary = { }
+
+
+static func reset_for_tests() -> void:
+	_store = CatalogStore.new()
+	_schema = { }
 
 
 static func load_snapshot_from_file(path: String) -> Dictionary:
@@ -22,39 +28,27 @@ static func load_snapshot_from_file(path: String) -> Dictionary:
 
 
 static func reload_from_disk(path: String = CATALOG_PATH) -> bool:
-	var loaded := load_snapshot_from_file(path)
-	if loaded.is_empty():
-		return false
-	var err := validate_snapshot(loaded)
-	if not err.is_empty():
-		push_error("物理目录校验失败：%s" % err)
-		return false
-	_saved = loaded
-	return true
+	return _store.reload(path)
 
 
 static func saved_snapshot() -> Dictionary:
-	_ensure_loaded()
-	return _saved.duplicate(true)
+	return _store.saved()
 
 
 static func active_snapshot() -> Dictionary:
-	_ensure_loaded()
-	if has_active_draft():
-		return _draft.duplicate(true)
-	return _saved.duplicate(true)
+	return _store.active()
 
 
 static func set_draft(snapshot: Dictionary) -> void:
-	_draft = snapshot.duplicate(true)
+	_store.set_draft(snapshot)
 
 
 static func clear_draft() -> void:
-	_draft = { }
+	_store.clear_draft()
 
 
 static func has_active_draft() -> bool:
-	return not _draft.is_empty()
+	return _store.has_draft()
 
 
 static func has_track_surface(surface_id: String, snapshot: Dictionary = { }) -> bool:
@@ -188,19 +182,27 @@ static func items_using_material(
 static func validate_snapshot(snapshot: Dictionary) -> String:
 	if snapshot.is_empty():
 		return "物理目录为空"
+	var schema := _load_schema()
+	if schema.is_empty():
+		return "缺少 physics_catalog.schema.json"
 	var version: Variant = snapshot.get("schema_version")
+	var required_track_surfaces: Array = schema.get("required_track_surfaces", [])
+	var track_fields: Array = schema.get("track_fields", [])
+	var material_fields: Array = schema.get("material_fields", [])
+	var part_fields: Array = schema.get("part_fields", [])
+	var membrane_fields: Array = schema.get("membrane_fields", [])
 	if (not version is int and not version is float) or float(version) != float(SCHEMA_VERSION):
 		return "不支持的 schema_version：%s" % str(version)
 	var surfaces: Variant = snapshot.get("track_surfaces")
 	if not surfaces is Dictionary:
 		return "缺少 track_surfaces 字典"
 	var surfaces_dict := surfaces as Dictionary
-	for req: String in ["deck", "wall", "stop"]:
+	for req: String in required_track_surfaces:
 		if not surfaces_dict.has(req) or not surfaces_dict[req] is Dictionary:
 			return "track_surfaces 缺少 %s" % req
 		var s := surfaces_dict[req] as Dictionary
 		for key: Variant in s:
-			if str(key) not in ["label", "friction", "bounce"]:
+			if str(key) not in track_fields:
 				return "track_surfaces.%s 包含不允许的字段 %s" % [req, str(key)]
 		if not _is_non_negative_number(s.get("friction")):
 			return "track_surfaces.%s.friction 必须为非负有限数" % req
@@ -217,14 +219,7 @@ static func validate_snapshot(snapshot: Dictionary) -> String:
 			return "materials.%s 必须是字典" % mat_id
 		var mat := mat_entry as Dictionary
 		for key: Variant in mat:
-			if str(key) not in [
-				"label",
-				"friction",
-				"bounce",
-				"angular_damp",
-				"rolling_damp",
-				"sample_only",
-			]:
+			if str(key) not in material_fields:
 				return "materials.%s 包含不属于共享材质层的字段 %s" % [mat_id, str(key)]
 		for field: String in ["friction", "bounce", "angular_damp", "rolling_damp"]:
 			if not _is_non_negative_number(mat.get(field)):
@@ -249,15 +244,7 @@ static func validate_snapshot(snapshot: Dictionary) -> String:
 				return "items.%s.parts.%s 必须是字典" % [item_id, part_id]
 			var part := part_entry as Dictionary
 			for key: Variant in part:
-				if str(key) not in [
-					"label",
-					"material_id",
-					"mass",
-					"gravity_scale",
-					"air_drag_x",
-					"air_drag_y",
-					"membrane",
-				]:
+				if str(key) not in part_fields:
 					return "items.%s.parts.%s 包含不允许的字段 %s" % [item_id, part_id, str(key)]
 			var mat_id: Variant = part.get("material_id")
 			if not mat_id is String or not mats_dict.has(mat_id):
@@ -276,7 +263,7 @@ static func validate_snapshot(snapshot: Dictionary) -> String:
 					return "items.%s.parts.%s.membrane 必须是字典" % [item_id, part_id]
 				var mem_dict := mem as Dictionary
 				for key: Variant in mem_dict:
-					if str(key) not in ["terminal", "lift"]:
+					if str(key) not in membrane_fields:
 						return (
 							"items.%s.parts.%s.membrane 包含不允许的字段 %s" % [item_id, part_id, str(key)]
 						)
@@ -468,16 +455,22 @@ static func item_fingerprint(item_id: String, snapshot: Dictionary = { }) -> Str
 	return _sha256(config)
 
 
+static func _load_schema() -> Dictionary:
+	if _schema.is_empty() and FileAccess.file_exists(SCHEMA_PATH):
+		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(SCHEMA_PATH))
+		if parsed is Dictionary:
+			_schema = (parsed as Dictionary).duplicate(true)
+	return _schema
+
+
 static func _ensure_loaded() -> void:
-	if _saved.is_empty():
-		reload_from_disk(CATALOG_PATH)
+	_store.ensure_loaded()
 
 
 static func _resolve(snapshot: Dictionary) -> Dictionary:
 	if not snapshot.is_empty():
 		return snapshot
-	_ensure_loaded()
-	return _draft if not _draft.is_empty() else _saved
+	return _store.active()
 
 
 static func _is_non_negative_number(value: Variant) -> bool:
@@ -550,3 +543,54 @@ static func _sha256(data: Variant) -> String:
 	digest.start(HashingContext.HASH_SHA256)
 	digest.update(var_to_bytes(data))
 	return digest.finish().hex_encode()
+
+
+class CatalogStore extends RefCounted:
+	enum LoadState {
+		UNLOADED,
+		READY,
+		FAILED,
+	}
+
+	var state := LoadState.UNLOADED
+	var default_path := CATALOG_PATH
+	var _saved: Dictionary = { }
+	var _draft: Dictionary = { }
+
+
+	func reload(path: String) -> bool:
+		var target := default_path if path.is_empty() else path
+		var loaded := DuelPhysicsCatalog.load_snapshot_from_file(target)
+		if loaded.is_empty() or not DuelPhysicsCatalog.validate_snapshot(loaded).is_empty():
+			state = LoadState.FAILED
+			return false
+		_saved = loaded
+		state = LoadState.READY
+		return true
+
+
+	func ensure_loaded() -> void:
+		if state == LoadState.UNLOADED:
+			reload(default_path)
+
+
+	func saved() -> Dictionary:
+		ensure_loaded()
+		return _saved.duplicate(true)
+
+
+	func active() -> Dictionary:
+		ensure_loaded()
+		return (_draft if not _draft.is_empty() else _saved).duplicate(true)
+
+
+	func set_draft(snapshot: Dictionary) -> void:
+		_draft = snapshot.duplicate(true)
+
+
+	func clear_draft() -> void:
+		_draft = { }
+
+
+	func has_draft() -> bool:
+		return not _draft.is_empty()
