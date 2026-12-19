@@ -39,5 +39,6 @@ func test_quantiles_and_aggregate_keep_order_and_anomalies() -> void:
 	assert_float(summary.p10).is_less_equal(summary.median)
 	assert_float(summary.median).is_less_equal(summary.p90)
 	assert_int(summary.valid_count).is_equal(3)
+	assert_float(summary.median).is_equal(2.0)
 	assert_int(summary.anomalies.size()).is_equal(1)
 	assert_float(DuelToolSupport.quantile([], 0.5)).is_equal(0.0)

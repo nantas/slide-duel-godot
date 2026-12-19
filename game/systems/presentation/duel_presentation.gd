@@ -58,6 +58,7 @@ static func derive_bubble(
 	event_age: float = INF,
 	ai_winrate: float = -1.0,
 ) -> Dictionary:
+	# 不会读取玩家待定选择或 AI 暗选。
 	match view.phase:
 		PHASE.REVEAL, PHASE.PREPARE:
 			var item := DuelItems.get_item(view.revealed.ai)

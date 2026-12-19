@@ -269,7 +269,7 @@ func test_geometry_cache_is_bounded_and_model_creation_errors_are_distinct() -> 
 			DuelItems.Collider.new("cuboid", Vector3.ONE * 0.01, Vector3(index, 0, 0)),
 		]
 		DuelItems.Geometry.for_parts(colliders)
-	assert_int(DuelItems.Geometry._cache.size()).is_less_equal(DuelItems.Geometry.CACHE_LIMIT)
+	assert_int(DuelItems.Geometry.cached_count()).is_less_equal(DuelItems.Geometry.CACHE_LIMIT)
 	var null_result := DuelItemModel.try_create(null)
 	assert_int(null_result.error).is_equal(DuelItemModel.CreateError.NULL_ITEM)
 	var sample_result := DuelItemModel.try_create(DuelItems.get_item("hotdog"))
@@ -278,6 +278,12 @@ func test_geometry_cache_is_bounded_and_model_creation_errors_are_distinct() -> 
 	missing.model_path = "res://missing-model.glb"
 	var missing_result := DuelItemModel.try_create(missing)
 	assert_int(missing_result.error).is_equal(DuelItemModel.CreateError.ASSET_MISSING)
+	var invalid_sample := DuelItems.get_item("hotdog")
+	var original_model_path := invalid_sample.model_path
+	invalid_sample.model_path = "res://shared/models/prototype_block.glb"
+	var assembly_result := DuelItemModel.try_create(invalid_sample, true)
+	invalid_sample.model_path = original_model_path
+	assert_int(assembly_result.error).is_equal(DuelItemModel.CreateError.ASSEMBLY_INVALID)
 
 
 func test_mesh_transform_rejects_non_descendant_without_returning_a_world_transform() -> void:

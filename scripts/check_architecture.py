@@ -160,6 +160,23 @@ def check_layers(root: Path) -> list[str]:
         if layer == 0 and re.search(r"^\s*const\s+(TIMBRES|CUES|SFX)\b", cleaned, re.MULTILINE):
             violations.append(f"{rel_repo}: Layer 0 (game/shared/) 不得内嵌对局专属音色或音效表")
 
+    for scene_path in sorted(game_dir.rglob("*.tscn")):
+        rel_game = scene_path.relative_to(game_dir).as_posix()
+        scene_layer = classify_gd_layer(rel_game)
+        if scene_layer is None:
+            continue
+        rel_repo = scene_path.relative_to(root).as_posix()
+        for lineno, line in enumerate(scene_path.read_text(encoding="utf-8").splitlines(), start=1):
+            if not line.lstrip().startswith("[ext_resource"):
+                continue
+            for res_match in RES_PATH_RE.finditer(line):
+                target_rel = res_match.group(1)
+                target_layer = classify_gd_layer(target_rel)
+                if target_layer is not None and target_layer > scene_layer:
+                    violations.append(
+                        f"{rel_repo}:{lineno}: Layer {scene_layer} 反向引用 Layer {target_layer} 路径 res://{target_rel}"
+                    )
+
     levels_dir = game_dir / "levels"
     if levels_dir.is_dir():
         for sub in sorted(p for p in levels_dir.iterdir() if p.is_dir()):

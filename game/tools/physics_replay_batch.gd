@@ -80,33 +80,6 @@ func _parse(args: PackedStringArray, entry: String) -> bool:
 	_compare = options.compare
 	_out = options.out
 	return true
-	var index := 0
-	while index < args.size():
-		var arg := args[index]
-		index += 1
-		if arg == "--official" and entry == "official":
-			continue
-		if arg == "--replay" and entry == "physics_lab":
-			continue
-		if arg in ["--out", "--compare"]:
-			if index >= args.size() or args[index].is_empty() or args[index].begins_with("--"):
-				return false
-			if arg == "--out":
-				_out = _path(args[index])
-			else:
-				_compare = _path(args[index])
-			index += 1
-		elif _input.is_empty() and not arg.begins_with("--"):
-			_input = _path(arg)
-		else:
-			return false
-	if _out.is_empty():
-		_out = "res://reports/physics_replay/%s-%d-%d" % [
-			entry,
-			Time.get_unix_time_from_system(),
-			OS.get_process_id(),
-		]
-	return not _input.is_empty()
 
 
 func _path(path: String) -> String:
@@ -117,31 +90,6 @@ func _collect() -> bool:
 	_files = DuelToolSupport.collect_replay_files(_input)
 	if _files.is_empty():
 		return false
-	return true
-	if not FileAccess.file_exists(_input):
-		return false
-	if _input.get_extension() == "bin":
-		_files.append(_input)
-		return true
-	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(_input))
-	if not data is Dictionary or not data.get("attempts") is Array or data.attempts.is_empty():
-		return false
-	var total := 0
-	for summary: Dictionary in data.get("matches", []):
-		total += int(summary.get("attempts", 0))
-	if data.has("matches") and total != data.attempts.size():
-		return false
-	for row: Variant in data.attempts:
-		if not row is Dictionary or not row.get("file") is String:
-			return false
-		var name: String = row.file
-		if name != name.get_file() or name.get_extension() != "bin":
-			return false
-		var path := _input.get_base_dir().path_join(name)
-		if path in _files or not FileAccess.file_exists(path):
-			push_error("记录缺失或重复 " + path)
-			return false
-		_files.append(path)
 	return true
 
 

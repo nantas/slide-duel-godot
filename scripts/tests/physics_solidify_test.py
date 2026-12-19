@@ -1,6 +1,9 @@
 import copy
 import json
+import os
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -15,11 +18,24 @@ class PhysicsSolidifyTest(unittest.TestCase):
             (self.repo_root / physics_solidify.CATALOG_REL).read_text(encoding="utf-8")
         )
 
+    def test_bare_cli_help_works_without_pythonpath(self):
+        environment = os.environ.copy()
+        environment.pop("PYTHONPATH", None)
+        result = subprocess.run(
+            [sys.executable, "-B", "scripts/physics_solidify.py", "--help"],
+            cwd=self.repo_root,
+            env=environment,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_real_catalog_passes_validation(self):
         errors = physics_solidify.validate_catalog(self.real_catalog)
         self.assertEqual(errors, [])
 
-    def test_validation_rejects_bad_material_and_negative_mass(self):
+
         broken = copy.deepcopy(self.real_catalog)
         broken["items"]["mug"]["parts"]["mug"]["material_id"] = "nonexistent_mat"
         broken["items"]["soap"]["parts"]["soap"]["mass"] = -0.5

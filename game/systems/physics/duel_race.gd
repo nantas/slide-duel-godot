@@ -516,7 +516,6 @@ func _prepare_sample_space(initial: Array, specs: Array[DuelAssembly.AssemblySpe
 		var body := _create_body(lane)
 		_sample_bodies.append(body)
 		_lanes[lane].bodies = [body]
-		_lanes[lane].bodies = [body]
 
 
 func _create_body(lane: int) -> DuelBody:
@@ -733,7 +732,6 @@ func _mount_assembly(lane: int, spec: DuelAssembly.AssemblySpec, launch: Diction
 			body.place(launch.transform)
 		lane_list.append(body)
 		body_by_id[part.id] = body
-	_lanes[lane].bodies = lane_list
 	_lanes[lane].bodies = lane_list
 	var views: Array[JointState] = []
 	for joint_spec: DuelAssembly.JointSpec in spec.joints:

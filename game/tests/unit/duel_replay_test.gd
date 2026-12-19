@@ -182,6 +182,13 @@ func test_load_binary_round_trip_and_invalid_payloads_return_empty() -> void:
 	file.store_var([1, 2, 3])
 	file.close()
 	assert_dict(DuelReplay.load_binary("user://duel_replay_non_dict_test.bin")).is_empty()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	DirAccess.remove_absolute(
+		ProjectSettings.globalize_path("user://duel_replay_truncated_test.bin")
+	)
+	DirAccess.remove_absolute(
+		ProjectSettings.globalize_path("user://duel_replay_non_dict_test.bin")
+	)
 
 
 func test_sample_clear_then_formal_single_replay_remains_zero_tolerance() -> void:

@@ -14,6 +14,11 @@ import sys
 import tempfile
 from typing import Any
 
+
+ROOT_DIR = Path(__file__).resolve().parents[1]
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
 from scripts._lib.atomic_io import atomic_write_group
 from scripts._lib.proc import run_cmd
 
@@ -52,11 +57,6 @@ def _schema_fields() -> dict[str, set[str]]:
         key: set(schema[key])
         for key in ("track_fields", "material_fields", "part_fields", "membrane_fields")
     }
-
-
-def _schema_field_tuple(key: str) -> tuple[str, ...]:
-    schema = _read_json(repo_root() / SCHEMA_REL)
-    return tuple(schema[key])
 
 
 def validate_catalog(catalog: Any) -> list[str]:

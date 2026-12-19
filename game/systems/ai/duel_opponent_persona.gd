@@ -27,10 +27,12 @@ var _ready_at := 0.0
 var _elapsed := 0.0
 
 
+# 同名也必定同头像。
 static func avatar_for(public_name: String) -> int:
 	var value := public_name.to_lower().hash()
 	var face := posmod(value, FACE_COUNT)
 	var variant := posmod(floori(float(value) / float(FACE_COUNT)), 25)
+	# 每五次抽取约有一次戴镜。
 	return face if variant >= 5 else face + (variant + 1) * FACE_COUNT
 
 

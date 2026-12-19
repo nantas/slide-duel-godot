@@ -3,6 +3,10 @@ extends GdUnitTestSuite
 const SHELL := preload("res://scenes/preview_shell.tscn")
 
 
+func after_test() -> void:
+	DuelPhysicsCatalog.clear_draft()
+
+
 func test_hub_mounts_preset_and_frees_previous_scene() -> void:
 	var shell := auto_free(SHELL.instantiate()) as PreviewShell
 	add_child(shell)
@@ -87,13 +91,9 @@ func test_draft_hint_is_visible_and_clear_action_removes_catalog_draft() -> void
 	var shell := auto_free(SHELL.instantiate()) as PreviewShell
 	add_child(shell)
 	DuelPhysicsCatalog.set_draft(DuelPhysicsCatalog.saved_snapshot())
-	var menu := shell.get_node("Navigation/Bar").get_child(1) as PanelContainer
-	var column := menu.get_child(0) as VBoxContainer
-	var hint := column.get_child(2) as Label
-	var clear_button := column.get_child(3) as Button
-	shell.call("_show_draft_controls", true)
-	assert_bool(hint.visible).is_true()
+	shell.show_tuning_draft(true)
+	assert_bool(shell.is_draft_hint_visible()).is_true()
 	assert_bool(DuelPhysicsCatalog.has_active_draft()).is_true()
-	clear_button.emit_signal("pressed")
+	shell.clear_tuning_draft()
 	assert_bool(DuelPhysicsCatalog.has_active_draft()).is_false()
-	assert_bool(hint.visible).is_false()
+	assert_bool(shell.is_draft_hint_visible()).is_false()

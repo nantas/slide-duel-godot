@@ -22,4 +22,4 @@ func test_nan_measure_clears_ruler_and_hides_pin() -> void:
 	await get_tree().process_frame
 	viewport.measure(0, Vector3(NAN, 0, 0))
 	assert_array(viewport.ruler_points(0)).is_empty()
-	assert_bool(viewport._pins[0].visible).is_false()
+	assert_bool(viewport.is_pin_visible(0)).is_false()

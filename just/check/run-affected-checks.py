@@ -138,6 +138,19 @@ def select_checks(comparison, rules, pre_commit):
     return selected, unmatched
 
 
+def check_timeout(command):
+    override = os.environ.get("GODOT_CHECK_TIMEOUT_SEC")
+    if override is not None:
+        try:
+            timeout = float(override)
+        except ValueError as error:
+            raise ValueError("GODOT_CHECK_TIMEOUT_SEC 必须是正数。") from error
+        if not timeout > 0:
+            raise ValueError("GODOT_CHECK_TIMEOUT_SEC 必须是正数。")
+        return timeout
+    return 1800 if check_recipe(command) == "unit" else 600
+
+
 def main():
     parser = argparse.ArgumentParser(prog="just check affected", description="按 Git 变更运行受影响的检查。")
     parser.add_argument("--dry-run", action="store_true", help="显示所选检查和触发路径。")
@@ -160,7 +173,12 @@ def main():
                 env = clean_git_environment() if check_recipe(check) == "scripts" else None
                 if args.pre_commit and check_recipe(check) == "punctuation":
                     env = {**os.environ, "GODOT_PUNCTUATION_STAGED": "1"}
-                subprocess.run(check, check=True, env=env, timeout=900)
+                timeout = check_timeout(check)
+                try:
+                    subprocess.run(check, check=True, env=env, timeout=timeout)
+                except subprocess.TimeoutExpired as error:
+                    print(f"选查超时：{shlex.join(error.cmd)}（超过 {timeout:g} 秒）", file=sys.stderr)
+                    return 124
     except (OSError, ValueError) as error:
         print(f"选查失败：{error}", file=sys.stderr)
         return 1

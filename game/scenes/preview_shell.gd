@@ -104,6 +104,18 @@ func launch(id: String, params: Dictionary = { }) -> void:
 		)
 
 
+func is_draft_hint_visible() -> bool:
+	return _draft_hint.visible
+
+
+func show_tuning_draft(active: bool) -> void:
+	_show_draft_controls(active)
+
+
+func clear_tuning_draft() -> void:
+	_clear_active_draft()
+
+
 func _build_catalog() -> void:
 	var heading := Label.new()
 	heading.text = "重力对决  /  测试入口"

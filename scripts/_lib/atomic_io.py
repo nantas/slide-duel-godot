@@ -44,7 +44,8 @@ def atomic_write_group(targets: Mapping[Path, str | bytes]) -> None:
             os.replace(temp, target)
             replaced.append(target)
             _fsync_directory(target.parent)
-    except BaseException:
+    except BaseException as error:
+        rollback_failures: list[Path] = []
         for target in reversed(replaced):
             backup = backups[target]
             try:
@@ -63,7 +64,10 @@ def atomic_write_group(targets: Mapping[Path, str | bytes]) -> None:
                         rollback.unlink(missing_ok=True)
                 _fsync_directory(target.parent)
             except OSError:
-                pass
+                rollback_failures.append(target)
+        if rollback_failures:
+            paths = ", ".join(str(path) for path in rollback_failures)
+            raise RuntimeError(f"原子替换回滚失败：{paths}") from error
         raise
     finally:
         for _, temp in temporary:

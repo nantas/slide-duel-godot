@@ -625,6 +625,10 @@ class Geometry:
 	static var _cache: Dictionary[Array, Geometry] = { }
 
 
+	static func cached_count() -> int:
+		return _cache.size()
+
+
 	static func clear_cache() -> void:
 		_cache.clear()
 

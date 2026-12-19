@@ -6,6 +6,7 @@ enum CreateError {
 	NULL_ITEM,
 	UNAPPROVED_SAMPLE,
 	ASSET_MISSING,
+	ASSEMBLY_INVALID,
 }
 
 const SIZE_TOLERANCE := 0.004
@@ -50,7 +51,7 @@ static func try_create(item: DuelItems.Item, allow_samples: bool = false) -> Cre
 		if not error.is_empty():
 			push_error(error)
 			root.free()
-			result.error = CreateError.ASSET_MISSING
+			result.error = CreateError.ASSEMBLY_INVALID
 			return result
 	result.node = root
 	return result

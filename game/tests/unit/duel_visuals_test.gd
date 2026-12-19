@@ -45,3 +45,7 @@ func test_unknown_emotion_uses_calm_atlas_region() -> void:
 	auto_free(unknown)
 	assert_int(calm.get_child_count()).is_equal(2)
 	assert_int(unknown.get_child_count()).is_equal(2)
+	assert_bool(
+		((calm.get_child(1) as TextureRect).texture as AtlasTexture).region
+		== ((unknown.get_child(1) as TextureRect).texture as AtlasTexture).region
+	).is_true()

@@ -38,53 +38,18 @@ const PULSE_DOWN := 0.18
 const PULSE_PEAK := 1.25
 const TOUCH := 44
 
-static var _toon_shader: Shader
-
 
 static func pulse_scale(age: float, reduced_motion: bool = false) -> float:
 	return VisualPrimitives.pulse_scale(age, reduced_motion)
 
 
-## insets 依次为左、上、右、下，单位为 HUD 逻辑像素。
 static func layout(size: Vector2, insets: Vector4 = Vector4.ZERO) -> Dictionary:
-	var margin := 8.0 if size.x < 375 else 16.0
-	var start := Vector2(maxf(margin, insets.x), maxf(12, insets.y))
-	var end := size - Vector2(maxf(margin, insets.z), maxf(16, insets.w))
-	var safe := Rect2(start, end - start)
-	var width := minf(560, safe.size.x)
-	var left := floorf(safe.get_center().x - width * 0.5)
-	var right := left + width
-	var wide := size.x >= 1200
-	var bottom := minf(end.y - 20, roundf(size.y * (0.94 if size.y <= 700 else 0.88)) - 20)
-	var dock_right := minf(right, size.x - 22)
-	var inset := maxf(0, 16 - start.x)
-	var column := Rect2(
-		left + inset,
-		start.y,
-		width - inset - maxf(0, 16 - size.x + end.x),
-		safe.size.y,
-	)
-	var tutorial := Rect2(column.position.x, start.y + 124, column.size.x, 58)
-	var history := Rect2(column.position.x, start.y + 124, column.size.x, TOUCH)
-	if wide:
-		tutorial = Rect2(start.x, start.y + 132, left - start.x - 16, 62)
-		history = Rect2(right + 16, start.y + 80, end.x - right - 16, TOUCH)
-	return {
-		"safe": safe,
-		"column": column,
-		"header": Rect2(left, start.y, width, 64),
-		"mute": Rect2(start.x, start.y + 72, TOUCH, TOUCH),
-		"menu_mute": Rect2(end.x - TOUCH, start.y, TOUCH, TOUCH),
-		"trackball": Rect2(dock_right - 96, bottom - 96, 96, 96),
-		"tutorial": tutorial,
-		"history": history,
-	}
+	return VisualPrimitives.layout(size, insets)
 
 
 ## 分面直接按世界光照量化，避免受环境光和多光源叠加影响。保留模型的局部三平面纹理。
 static func clear_shader_cache() -> void:
 	VisualPrimitives.clear_shader_cache()
-	_toon_shader = null
 
 
 static func toon_material(
