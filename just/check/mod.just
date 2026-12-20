@@ -59,7 +59,9 @@ punctuation ARG="":
 # 运行 Python 开发工具的回归测试。
 scripts ARG="":
     @case "${1:-}" in -h|--help) exec just help check scripts ;; '') ;; *) echo 'Usage: just check scripts' >&2; exit 2 ;; esac; \
-      exec python3 -B -m unittest discover -s scripts/tests -p "*_test.py"
+      env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_OBJECT_DIRECTORY \
+        -u GIT_ALTERNATE_OBJECT_DIRECTORIES -u GIT_COMMON_DIR -u GIT_PREFIX \
+        python3 -B -m unittest discover -s scripts/tests -p "*_test.py"
 
 # 按暂存区选查格式、lint、标点和工具测试。完整验证使用 check affected。
 pre-commit ARG="":
@@ -68,7 +70,7 @@ pre-commit ARG="":
 
 # 校验已落地的锁定素材。
 assets ARG="":
-    @case "${1:-}" in -h|--help) exec just help check assets ;; '') ;; *) printf 'Unexpected argument: %s.\nSee `just help check assets`.\n' "$1" >&2; exit 2 ;; esac; \
+    @case "${1:-}" in -h|--help) exec just help check assets ;; '') ;; *) printf '未知参数：%s。\n请查看 `just help check assets`。\n' "$1" >&2; exit 2 ;; esac; \
       if [[ -e game/assets/assets.lock.json || -L game/assets/assets.lock.json ]]; then exec just assets verify; fi; \
       echo "No asset lock. Skipping asset verification."
 

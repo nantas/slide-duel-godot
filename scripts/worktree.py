@@ -1,5 +1,6 @@
 """解析、验证和移除受管 worktree。"""
 
+import argparse
 import os
 from pathlib import Path
 import subprocess
@@ -8,7 +9,8 @@ import sys
 
 def git(*args, cwd=None):
     return subprocess.run(
-        ["git", "--no-optional-locks", *args], cwd=cwd, stdout=subprocess.PIPE, check=True,
+        ["git", "--no-optional-locks", *args], cwd=cwd, stdout=subprocess.PIPE,
+        check=True, timeout=30,
     ).stdout
 
 
@@ -68,27 +70,39 @@ def remove(target, entry, main):
     head = entry["HEAD"]
     if not branch:
         git_dir = git("rev-parse", "--absolute-git-dir", cwd=target).removesuffix(b"\n")
-        # %(symref) 输出符号引用的最终目标，普通引用输出空行。
         symrefs = git("for-each-ref", "--format=%(symref)", "--contains=" + head, cwd=main)
         if all(points_into_worktree(symref, git_dir) for symref in symrefs.splitlines()):
             raise ValueError(f"detached HEAD 提交 {head} 无引用可达，无法移除。"
                              "请在该 worktree 运行 git branch <name> 或 git tag <name> 保存提交。")
 
     source = main if Path.cwd() == target else Path.cwd()
-    subprocess.run(["git", "worktree", "remove", "--", str(target)], cwd=source, check=True)
+    subprocess.run(["git", "worktree", "remove", "--", str(target)], cwd=source, check=True, timeout=30)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="action", required=True)
+    for action in ("path", "test", "remove"):
+        command = sub.add_parser(action)
+        command.add_argument("name")
+        if action == "test":
+            command.add_argument("args", nargs=argparse.REMAINDER)
+    args = parser.parse_args(argv)
+    try:
+        target = worktree_path(args.name)
+        if args.action == "path":
+            print(target)
+        else:
+            target, entry, main_repo = registered_worktree(target)
+            if args.action == "test":
+                os.chdir(target)
+                os.execvp("just", ["just", "--justfile", "./justfile", "check", "unit", *args.args])
+            remove(target, entry, main_repo)
+    except (OSError, ValueError, KeyError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+        print(str(error), file=sys.stderr)
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
-    action, name, *args = sys.argv[1:]
-    try:
-        target = worktree_path(name)
-        if action == "path":
-            print(target)
-        else:
-            target, entry, main = registered_worktree(target)
-            if action == "test":
-                os.chdir(target)
-                os.execvp("just", ["just", "--justfile", "./justfile", "check", "unit", *args])
-            remove(target, entry, main)
-    except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
-        sys.exit(str(error))
+    raise SystemExit(main())

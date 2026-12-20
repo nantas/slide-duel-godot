@@ -212,3 +212,19 @@ func test_clear_resets_lane_catalogs_and_track_supports_dual_lane_backstop_ab() 
 		1e-6,
 	)
 	race.clear()
+
+
+func test_catalog_store_remembers_failed_load_and_reset_isolates_state() -> void:
+	var store := DuelPhysicsCatalog.CatalogStore.new()
+	assert_bool(store.reload("res://missing-physics-catalog.json")).is_false()
+	assert_int(store.state).is_equal(DuelPhysicsCatalog.CatalogStore.LoadState.FAILED)
+	assert_bool(store.reload("res://entities/items/physics_catalog.json")).is_true()
+	DuelPhysicsCatalog.reset_for_tests()
+	assert_bool(DuelPhysicsCatalog.saved_snapshot().is_empty()).is_false()
+	assert_bool(DuelPhysicsCatalog.has_active_draft()).is_false()
+
+
+func test_schema_rejects_unknown_part_field() -> void:
+	var invalid := DuelPhysicsCatalog.saved_snapshot()
+	invalid.items.mug.parts.mug["unknown_field"] = 1
+	assert_str(DuelPhysicsCatalog.validate_snapshot(invalid)).is_not_empty()

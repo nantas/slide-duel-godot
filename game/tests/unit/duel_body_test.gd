@@ -141,6 +141,34 @@ func test_backstop_impulse_survives_simultaneous_lane_and_side_wall_contacts() -
 			remove_child(body)
 
 
+func test_membrane_uses_bottom_support_from_all_colliders() -> void:
+	var part := DuelAssembly.PartSpec.custom(
+		"stacked",
+		[
+			DuelItems.Collider.new("cuboid", Vector3(0.04, 0.04, 0.04), Vector3(0, 0.15, 0)),
+			DuelItems.Collider.new("cuboid", Vector3(0.04, 0.08, 0.04), Vector3(0, -0.08, 0)),
+		],
+		"foam_plush",
+		0.2,
+		Transform3D.IDENTITY,
+		Vector3.ZERO,
+		Vector3.ZERO,
+		false,
+		Color.WHITE,
+		1.0,
+		Vector2(0.4, 0.12),
+		Vector2(0.5, 0.2),
+	)
+	var body := auto_free(DuelBody.new()) as DuelBody
+	body.assemble_part(part)
+	add_child(body)
+	var extent := part.deck_support_extent(Basis.IDENTITY, Vector3.UP)
+	assert_float(extent).is_equal_approx(0.16, 0.000001)
+	body.position = Vector3(0, -DuelTrack.DROP + extent + 0.02, 2.0)
+	body.respond_to_deck(false)
+	assert_bool(body.linear_velocity.is_finite()).is_true()
+
+
 func test_only_physical_backstop_contacts_latch_even_after_rebound() -> void:
 	var track := auto_free(DuelTrack.new()) as DuelTrack
 	add_child(track)

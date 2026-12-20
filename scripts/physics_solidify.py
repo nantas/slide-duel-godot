@@ -14,13 +14,17 @@ import sys
 import tempfile
 from typing import Any
 
-ALLOWED_TRACK_FIELDS = {"label", "friction", "bounce"}
-ALLOWED_MATERIAL_FIELDS = {"label", "friction", "bounce", "angular_damp", "rolling_damp", "sample_only"}
-ALLOWED_PART_FIELDS = {"label", "material_id", "mass", "gravity_scale", "air_drag_x", "air_drag_y", "membrane"}
-ALLOWED_MEMBRANE_FIELDS = {"terminal", "lift"}
+
+ROOT_DIR = Path(__file__).resolve().parents[1]
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
+from scripts._lib.atomic_io import atomic_write_group
+from scripts._lib.proc import run_cmd
 
 
 CATALOG_REL = Path("game/entities/items/physics_catalog.json")
+SCHEMA_REL = Path("game/entities/items/physics_catalog.schema.json")
 SIGNOFF_JSON_REL = Path("docs/physics-signoff.json")
 SIGNOFF_MD_REL = Path("docs/physics-signoff.md")
 SAMPLE_SIGNOFFS_REL = Path("game/entities/items/sample_signoffs.json")
@@ -47,7 +51,16 @@ def _is_finite_number(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(float(value))
 
 
+def _schema_fields() -> dict[str, set[str]]:
+    schema = _read_json(repo_root() / SCHEMA_REL)
+    return {
+        key: set(schema[key])
+        for key in ("track_fields", "material_fields", "part_fields", "membrane_fields")
+    }
+
+
 def validate_catalog(catalog: Any) -> list[str]:
+    fields = _schema_fields()
     errors: list[str] = []
     if not isinstance(catalog, dict):
         return ["catalog 必须是 JSON 对象"]
@@ -63,7 +76,7 @@ def validate_catalog(catalog: Any) -> list[str]:
             if not isinstance(entry, dict):
                 errors.append(f"缺少赛道表面：{sid}")
                 continue
-            extra = set(entry.keys()) - ALLOWED_TRACK_FIELDS
+            extra = set(entry.keys()) - fields["track_fields"]
             if extra:
                 errors.append(f"track_surfaces.{sid} 包含不允许的字段：{sorted(extra)}")
             for field in ("friction", "bounce"):
@@ -79,7 +92,7 @@ def validate_catalog(catalog: Any) -> list[str]:
             if not isinstance(entry, dict):
                 errors.append(f"materials.{mid} 必须是对象")
                 continue
-            extra = set(entry.keys()) - ALLOWED_MATERIAL_FIELDS
+            extra = set(entry.keys()) - fields["material_fields"]
             if extra:
                 errors.append(f"materials.{mid} 包含不属于共享材质层的字段：{sorted(extra)}")
             for field in ("friction", "bounce", "angular_damp", "rolling_damp"):
@@ -104,7 +117,7 @@ def validate_catalog(catalog: Any) -> list[str]:
                 if not isinstance(part, dict):
                     errors.append(f"items.{item_id}.parts.{part_id} 必须是对象")
                     continue
-                extra = set(part.keys()) - ALLOWED_PART_FIELDS
+                extra = set(part.keys()) - fields["part_fields"]
                 if extra:
                     errors.append(f"items.{item_id}.parts.{part_id} 包含不允许的字段：{sorted(extra)}")
                 mat_id = part.get("material_id")
@@ -122,7 +135,7 @@ def validate_catalog(catalog: Any) -> list[str]:
                     if not isinstance(membrane, dict):
                         errors.append(f"items.{item_id}.parts.{part_id}.membrane 必须是对象")
                     else:
-                        extra_mem = set(membrane.keys()) - ALLOWED_MEMBRANE_FIELDS
+                        extra_mem = set(membrane.keys()) - fields["membrane_fields"]
                         if extra_mem:
                             errors.append(
                                 f"items.{item_id}.parts.{part_id}.membrane 包含不允许的字段：{sorted(extra_mem)}"
@@ -242,16 +255,7 @@ def _read_json(path: Path) -> dict[str, Any]:
 
 def _write_json_atomic(path: Path, payload: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    text = json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
-    fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
-    tmp_path = Path(tmp_name)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(text)
-        os.replace(tmp_path, path)
-    except BaseException:
-        tmp_path.unlink(missing_ok=True)
-        raise
+    atomic_write_group({path: json.dumps(payload, ensure_ascii=False, indent=2) + "\n"})
 
 
 def _extract_draft_catalog(draft_payload: dict[str, Any]) -> tuple[dict[str, Any], str]:
@@ -269,6 +273,7 @@ def run_calibration_report(
     catalog_path: Path | None,
     out_path: Path,
     mode: str = "all",
+    timeout_sec: float | None = None,
 ) -> dict[str, Any]:
     cmd = [
         "bash",
@@ -290,7 +295,15 @@ def run_calibration_report(
         cmd.extend(["--items", ",".join(items)])
     if catalog_path is not None:
         cmd.extend(["--catalog", str(catalog_path.resolve())])
-    result = subprocess.run(cmd, cwd=root, check=False, capture_output=True, text=True)
+    timeout_text = os.environ.get("PHYSICS_CALIBRATION_TIMEOUT_SEC", "180.0") if timeout_sec is None else str(timeout_sec)
+    try:
+        timeout_value = float(timeout_text)
+    except ValueError as error:
+        raise SolidifyError("校准超时必须是有限正数") from error
+    try:
+        result = run_cmd(cmd, cwd=root, timeout_sec=timeout_value, check=False, capture_output=True, text=True)
+    except (OSError, TimeoutError, ValueError, subprocess.SubprocessError) as error:
+        raise SolidifyError(f"无头校准脚本执行失败：{error}") from error
     if result.returncode != 0:
         raise SolidifyError(
             f"无头校准脚本执行失败（退出码 {result.returncode}）：\n{result.stdout}\n{result.stderr}".strip()
@@ -429,8 +442,10 @@ def solidify(
 
     # 全部校验与无头对比通过后，再原子提交正式目录并更新基线与草稿状态。
     baseline_path = tuning_dir / BASELINE_NAME
-    _write_json_atomic(baseline_path, before)
-    _write_json_atomic(catalog_path, after)
+    atomic_write_group({
+        baseline_path: json.dumps(before, ensure_ascii=False, indent=2) + "\n",
+        catalog_path: json.dumps(after, ensure_ascii=False, indent=2) + "\n",
+    })
     _write_json_atomic(tuning_dir / LAST_DRAFT_NAME, draft_payload)
     if not keep_draft and draft_file.resolve() == (tuning_dir / DRAFT_NAME).resolve():
         draft_file.unlink(missing_ok=True)
@@ -652,11 +667,12 @@ def refresh_signoff_status(root: Path) -> dict[str, Any]:
                 for key in ("decision", "env_fingerprint", "item_fingerprint", "metrics")
                 if key in record
             }
-    _write_json_atomic(root / SAMPLE_SIGNOFFS_REL, samples)
     md = render_signoff_markdown(status, signoff_data)
     md_path = root / SIGNOFF_MD_REL
-    md_path.parent.mkdir(parents=True, exist_ok=True)
-    md_path.write_text(md, encoding="utf-8")
+    atomic_write_group({
+        root / SAMPLE_SIGNOFFS_REL: json.dumps(samples, ensure_ascii=False, indent=2) + "\n",
+        md_path: md,
+    })
     return status
 
 

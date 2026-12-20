@@ -40,6 +40,17 @@ func test_rematch_equal_unordered_set_replaces_one_in_same_tier() -> void:
 		assert_array(DuelPool.build(true, rng, PackedStringArray(["sponge"]))).is_equal(original)
 
 
+func test_build_returns_empty_for_a_tier_with_fewer_than_two_candidates() -> void:
+	var rng := RandomNumberGenerator.new()
+	var tiers: Dictionary[String, DuelPool.Tier] = DuelPool.TIERS.duplicate()
+	tiers.erase("sponge")
+	tiers.erase("stapler")
+	tiers.erase("paper_ball")
+	tiers.erase("plunger")
+	assert_bool(DuelPool.validate_tiers(tiers)).is_false()
+	assert_array(DuelPool.build(false, rng, PackedStringArray(), tiers)).is_empty()
+
+
 func test_fixture_map_requires_exact_keys_and_valid_ids() -> void:
 	var fixtures := DuelItems.validated_fixture_ids()
 	assert_bool(DuelPool.accepts_fixtures(fixtures)).is_true()

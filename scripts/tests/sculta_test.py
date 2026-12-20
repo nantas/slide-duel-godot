@@ -8,6 +8,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
+
+from scripts import sculta
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -112,12 +115,19 @@ class ScultaTest(unittest.TestCase):
         self.assertFalse(target.exists())
         self.assertEqual([p.name for p in self.directory.iterdir()], ["preview.png"])
 
+    def test_run_sculta_converts_timeout_to_sculta_error(self):
+        timeout = subprocess.TimeoutExpired(cmd=["sculta", "eval"], timeout=60)
+        with mock.patch.object(subprocess, "run", side_effect=timeout):
+            with self.assertRaisesRegex(sculta.ScultaError, "Sculta 命令执行超时"):
+                sculta.run_sculta(["eval"])
+
     def test_check_without_sources_returns_zero(self):
         empty = self.directory / "empty"
         empty.mkdir()
         check = run("just", "check", "sculta", str(empty))
         self.assertEqual(check.returncode, 0, check.stderr)
         self.assertIn("没有找到 .sculta 文件", check.stdout)
+
 
     def test_missing_cli_reports_the_configured_path(self):
         check = run("just", "check", "sculta", str(BLOCK), env={"SCULTA_BIN": "/missing-test/sculta"})

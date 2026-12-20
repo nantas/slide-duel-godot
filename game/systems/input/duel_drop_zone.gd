@@ -3,7 +3,7 @@ extends Control
 
 const START := 0.60
 const CONFIRM := 0.80
-const UI := preload("res://shared/duel_visuals.gd")
+const UI := preload("res://systems/presentation/duel_visuals.gd")
 
 var bottom_inset := 0.0:
 	set(value):

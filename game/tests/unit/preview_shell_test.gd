@@ -3,6 +3,10 @@ extends GdUnitTestSuite
 const SHELL := preload("res://scenes/preview_shell.tscn")
 
 
+func after_test() -> void:
+	DuelPhysicsCatalog.clear_draft()
+
+
 func test_hub_mounts_preset_and_frees_previous_scene() -> void:
 	var shell := auto_free(SHELL.instantiate()) as PreviewShell
 	add_child(shell)
@@ -81,3 +85,15 @@ func test_portrait_hud_and_camera_share_logical_pointer_coordinates() -> void:
 	assert_array(taps).is_equal(["start"])
 	shell.launch("")
 	assert_vector(get_window().content_scale_size).is_equal(Vector2i(1280, 720))
+
+
+func test_draft_hint_is_visible_and_clear_action_removes_catalog_draft() -> void:
+	var shell := auto_free(SHELL.instantiate()) as PreviewShell
+	add_child(shell)
+	DuelPhysicsCatalog.set_draft(DuelPhysicsCatalog.saved_snapshot())
+	shell.show_tuning_draft(true)
+	assert_bool(shell.is_draft_hint_visible()).is_true()
+	assert_bool(DuelPhysicsCatalog.has_active_draft()).is_true()
+	shell.clear_tuning_draft()
+	assert_bool(DuelPhysicsCatalog.has_active_draft()).is_false()
+	assert_bool(shell.is_draft_hint_visible()).is_false()

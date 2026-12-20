@@ -679,3 +679,10 @@ func test_mid_roll_replay_syncs_reused_body_transform_to_physics_server_immediat
 			PhysicsServer3D.BODY_STATE_TRANSFORM,
 		)
 		assert_bool(phys.is_equal_approx(body.global_transform)).is_true()
+
+
+func test_lane_body_rejects_invalid_lane_and_part_indexes() -> void:
+	var race := auto_free(DuelRace.new()) as DuelRace
+	add_child(race)
+	assert_object(race.lane_body(-1)).is_null()
+	assert_object(race.lane_body(0, 99)).is_null()

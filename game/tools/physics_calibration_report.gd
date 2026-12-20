@@ -89,39 +89,15 @@ func _run() -> void:
 
 
 func _parse_args(args: PackedStringArray) -> Dictionary:
-	var items: Array[String] = []
-	var catalog := ""
-	var out := DEFAULT_OUT
-	var mode := "all"
-	var i := 0
-	while i < args.size():
-		var arg := args[i]
-		i += 1
-		if arg == "--items" and i < args.size():
-			for token: String in args[i].split(",", false):
-				var trimmed := token.strip_edges()
-				if not trimmed.is_empty():
-					items.append(trimmed)
-			i += 1
-		elif arg == "--catalog" and i < args.size():
-			catalog = args[i]
-			i += 1
-		elif arg == "--out" and i < args.size():
-			out = args[i]
-			i += 1
-		elif arg == "--mode" and i < args.size():
-			mode = args[i]
-			i += 1
-		else:
-			return { }
-	if mode not in ["all", "baseline", "gameplay", "fingerprints"]:
+	var options := DuelToolSupport.parse_calibration_args(args, DEFAULT_OUT)
+	if options.is_empty():
 		return { }
-	if items.is_empty():
+	if options.items.is_empty():
 		for id: String in DuelItems.IDS:
-			items.append(id)
+			options.items.append(id)
 		for id: String in DuelItems.SAMPLE_IDS:
-			items.append(id)
-	return { "items": items, "catalog": catalog, "out": out, "mode": mode }
+			options.items.append(id)
+	return options
 
 
 func _res_or_abs(path: String) -> String:
@@ -331,60 +307,4 @@ func _extract_lane_result(lane: int) -> Dictionary:
 
 
 func _summarize_runs(runs: Array[Dictionary]) -> Dictionary:
-	var valid_distances: Array[float] = []
-	var ratios: Array[float] = []
-	var wall_hits := 0
-	var settled_count := 0
-	var anomalies: Array[Dictionary] = []
-	for run: Dictionary in runs:
-		if bool(run.get("settled", false)):
-			settled_count += 1
-			valid_distances.append(float(run.get("distance", 0.0)))
-			var r := float(run.get("curve_speed_ratio", 0.0))
-			if r > 0.0:
-				ratios.append(r)
-		else:
-			anomalies.append(
-				{
-					"fixture_id": str(run.get("fixture_id", "")),
-					"reasons": run.get("anomalies", []),
-				}
-			)
-		if bool(run.get("hit_wall", false)):
-			wall_hits += 1
-	valid_distances.sort()
-	ratios.sort()
-	var total := runs.size()
-	var p10 := _percentile(valid_distances, 0.10)
-	var median := _percentile(valid_distances, 0.50)
-	var p90 := _percentile(valid_distances, 0.90)
-	var min_dist := valid_distances[0] if not valid_distances.is_empty() else 0.0
-	var max_dist := (
-		valid_distances[valid_distances.size() - 1] if not valid_distances.is_empty() else 0.0
-	)
-	return {
-		"count": total,
-		"valid_count": valid_distances.size(),
-		"median": median,
-		"p10": p10,
-		"p90": p90,
-		"min": min_dist,
-		"max": max_dist,
-		"pose_spread": p90 - p10,
-		"wall_hit_rate": float(wall_hits) / float(maxi(total, 1)),
-		"settle_rate": float(settled_count) / float(maxi(total, 1)),
-		"curve_speed_ratio": _percentile(ratios, 0.50),
-		"anomalies": anomalies,
-	}
-
-
-func _percentile(sorted: Array[float], q: float) -> float:
-	if sorted.is_empty():
-		return 0.0
-	if sorted.size() == 1:
-		return sorted[0]
-	var pos := clampf(q, 0.0, 1.0) * float(sorted.size() - 1)
-	var lo := int(floor(pos))
-	var hi := mini(lo + 1, sorted.size() - 1)
-	var frac := pos - float(lo)
-	return lerpf(sorted[lo], sorted[hi], frac)
+	return DuelToolSupport.summarize_distances(runs)

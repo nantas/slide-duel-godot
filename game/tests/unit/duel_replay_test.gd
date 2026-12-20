@@ -167,6 +167,56 @@ func test_aggregate_observations_checked_strictly_while_issue9_records_remain_co
 	assert_bool(anomalous.has("winner")).is_false()
 
 
+func test_load_binary_round_trip_and_invalid_payloads_return_empty() -> void:
+	var path := "user://duel_replay_load_binary_test.bin"
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_var({ "value": Vector3.ONE })
+	file.close()
+	assert_dict(DuelReplay.load_binary(path)).is_equal({ "value": Vector3.ONE })
+	assert_dict(DuelReplay.load_binary("user://missing-duel-replay.bin")).is_empty()
+	file = FileAccess.open("user://duel_replay_truncated_test.bin", FileAccess.WRITE)
+	file.store_8(0x01)
+	file.close()
+	assert_dict(DuelReplay.load_binary("user://duel_replay_truncated_test.bin")).is_empty()
+	file = FileAccess.open("user://duel_replay_non_dict_test.bin", FileAccess.WRITE)
+	file.store_var([1, 2, 3])
+	file.close()
+	assert_dict(DuelReplay.load_binary("user://duel_replay_non_dict_test.bin")).is_empty()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	DirAccess.remove_absolute(
+		ProjectSettings.globalize_path("user://duel_replay_truncated_test.bin")
+	)
+	DirAccess.remove_absolute(
+		ProjectSettings.globalize_path("user://duel_replay_non_dict_test.bin")
+	)
+
+
+func test_sample_clear_then_formal_single_replay_remains_zero_tolerance() -> void:
+	var viewport := auto_free(SubViewport.new()) as SubViewport
+	viewport.own_world_3d = true
+	add_child(viewport)
+	var race := auto_free(DuelRace.new()) as DuelRace
+	viewport.add_child(race)
+	var sample_spec := DuelAssembly.spec_for(DuelItems.get_item("nunchaku"))
+	var sample_launches: Array[Dictionary] = [
+		DuelAssembly.synthetic_launch(sample_spec, 0),
+		DuelAssembly.synthetic_launch(sample_spec, 1),
+	]
+	var prepared := race.prepare_assemblies([sample_spec, sample_spec], sample_launches, "sample")
+	assert_bool(prepared).is_true()
+	assert_bool(race.release()).is_true()
+	await _trace(race)
+	race.clear()
+	var pose := DuelItems.baseline_fixture("sponge")
+	assert_bool(race.prepare_single("sponge", pose)).is_true()
+	assert_bool(race.release()).is_true()
+	var expected := await _trace(race)
+	race.clear()
+	assert_bool(race.replay(expected.record)).is_true()
+	var actual := await _trace(race)
+	assert_dict(DuelReplay.compare(expected, actual)).is_empty()
+
+
 func _trace(race: DuelRace) -> Dictionary:
 	var records: Array[Dictionary] = []
 	var samples: Array[Dictionary] = []

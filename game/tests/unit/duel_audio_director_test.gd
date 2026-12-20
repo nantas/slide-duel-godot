@@ -464,6 +464,24 @@ func test_delayed_music_and_settlement_are_invalid_after_rematch_menu_mute_and_e
 	_assert_silent(audio)
 
 
+func test_motion_start_set_speed_and_render_frames_are_safe() -> void:
+	var audio := _director()
+	var motion := audio.Motion.new()
+	audio.add_child(motion)
+	motion.fill()
+	motion.start("soap", 2.0)
+	assert_bool(motion.playing).is_true()
+	motion.voice.set_speed(4.0)
+	var frames := motion.render_frames(8)
+	assert_int(frames.size()).is_equal(8)
+
+
+func _start() -> DuelMatch:
+	var game := DuelMatch.new(DuelItems.validated_fixture_ids(), 42)
+	assert_bool(game.start_match() and game.advance()).is_true()
+	return game
+
+
 func _director() -> DuelAudioDirector:
 	var audio: DuelAudioDirector = auto_free(DuelAudioDirector.new(_load))
 	add_child(audio)
@@ -499,12 +517,6 @@ func _motions(audio: DuelAudioDirector) -> Array[DuelAudioDirector.Motion]:
 		if player is DuelAudioDirector.Motion and player.playing:
 			active.append(player)
 	return active
-
-
-func _start() -> DuelMatch:
-	var game := DuelMatch.new(DuelItems.validated_fixture_ids(), 42)
-	assert_bool(game.start_match() and game.advance()).is_true()
-	return game
 
 
 func _settle(game: DuelMatch, player: float, ai: float, wall: bool = false) -> Dictionary:

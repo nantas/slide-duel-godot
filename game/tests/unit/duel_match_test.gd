@@ -634,6 +634,31 @@ func test_settle_persists_leading_part_and_anchor_and_rejects_g4_anomalies() -> 
 	assert_vector(view.history[0].player.anchor_world).is_equal(anchor_a)
 
 
+func test_telemetry_requires_valid_part_count_and_view_is_typed() -> void:
+	var game := _start(991)
+	var item: String = game.snapshot().player_remaining[0]
+	assert_bool(_race(game, item)).is_true()
+	var sample := {
+		"s": 12.0,
+		"hit_wall": false,
+		"leading_part_id": item + "_gp_1",
+		"anchor_world": Vector3.ZERO,
+	}
+	assert_bool(game.settle_telemetry(sample, sample)).is_false()
+	sample["valid_part_count"] = 1
+	assert_bool(game.settle_telemetry(sample, sample)).is_true()
+	var view := game.view()
+	assert_int(view.phase).is_equal(game.snapshot().phase)
+	assert_int(view.player_score).is_equal(game.snapshot().player_score)
+
+
+func _start(match_seed: int, presentation_seed: int = 111) -> DuelMatch:
+	var game := DuelMatch.new(_fixtures(), match_seed, presentation_seed)
+	assert_bool(game.start_match()).is_true()
+	assert_bool(game.advance()).is_true()
+	return game
+
+
 func _check_mixed_round(id: String, fixture: String, other: String) -> void:
 	var game := DuelMatch.new(_fixtures(), 10)
 	var poses := [fixture]
@@ -669,13 +694,6 @@ func _check_mixed_round(id: String, fixture: String, other: String) -> void:
 	for i: int in 6:
 		assert_bool(view.initial_pool[i] in DuelItems.PLAYABLE_IDS).is_true()
 		assert_int(DuelPool.TIERS[view.initial_pool[i]]).is_equal(1 + i / 2)
-
-
-func _start(match_seed: int, presentation_seed: int = 111) -> DuelMatch:
-	var game := DuelMatch.new(_fixtures(), match_seed, presentation_seed)
-	assert_bool(game.start_match()).is_true()
-	assert_bool(game.advance()).is_true()
-	return game
 
 
 func _offer(game: DuelMatch, item: String) -> bool:

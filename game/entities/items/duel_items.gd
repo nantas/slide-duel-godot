@@ -178,7 +178,7 @@ static func _samples_settled(metrics: Dictionary, poses: PackedStringArray) -> b
 		var distance: Variant = run.get("distance")
 		if (
 			not (distance is float or distance is int) or not is_finite(distance)
-			or distance < 0 or distance > DuelMatch.FINISH
+			or distance < 0 or distance > DuelTrack.FINISH_CELLS
 		):
 			return false
 	return true
@@ -621,7 +621,17 @@ class Collider:
 
 # 目录子形状在构造后不再改变。按形状值与质心复用统计，避免同名变体误用旧几何。
 class Geometry:
+	const CACHE_LIMIT := 64
 	static var _cache: Dictionary[Array, Geometry] = { }
+
+
+	static func cached_count() -> int:
+		return _cache.size()
+
+
+	static func clear_cache() -> void:
+		_cache.clear()
+
 
 	var weight_sum := 0.0
 	var bounds: AABB
@@ -650,6 +660,8 @@ class Geometry:
 				]
 			)
 		if not _cache.has(key):
+			if _cache.size() >= CACHE_LIMIT:
+				_cache.clear()
 			_cache[key] = Geometry.new(colliders, center_of_mass)
 		return _cache[key]
 

@@ -102,11 +102,10 @@ static func hotdog_launches(snapshot: Dictionary = { }) -> Array[Dictionary]:
 
 
 static func review_items(value: String) -> Array[String]:
+	var packed := PreviewCatalog.review_items(value)
 	var result: Array[String] = []
-	for entry: String in value.split(",", false):
-		var id := entry.strip_edges()
-		if id in ITEM_IDS and id not in result:
-			result.append(id)
+	for id: String in packed:
+		result.append(id)
 	return result
 
 

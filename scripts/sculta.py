@@ -40,7 +40,10 @@ def display(path):
 def run_sculta(arguments):
     binary = os.environ.get("SCULTA_BIN") or "sculta"
     try:
-        result = subprocess.run([binary, *arguments], cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        result = subprocess.run([binary, *arguments], cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                timeout=60)
+    except subprocess.TimeoutExpired as error:
+        raise ScultaError("Sculta 命令执行超时") from error
     except OSError as error:
         raise ScultaError(
             f"无法运行 Sculta CLI：{binary}（{error.strerror}）。"

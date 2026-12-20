@@ -10,6 +10,22 @@ import sys
 
 
 CONFIG = Path("check-radius.json")
+GIT_CONTEXT_KEYS = (
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_COMMON_DIR",
+    "GIT_PREFIX",
+)
+
+
+def clean_git_environment():
+    environment = os.environ.copy()
+    for key in GIT_CONTEXT_KEYS:
+        environment.pop(key, None)
+    return environment
 
 
 def git_comparison(pre_commit):
@@ -19,7 +35,7 @@ def git_comparison(pre_commit):
     if base:
         commit = subprocess.run(
             ["git", "rev-parse", "--verify", "--end-of-options", f"{base}^{{commit}}"],
-            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=30,
         )
         if commit.returncode:
             raise ValueError("请先获取基准提交，再将 GODOT_CHECK_BASE 设为该提交。")
@@ -34,7 +50,8 @@ def diff_paths(comparison, pathspecs=()):
     output = subprocess.check_output([
         "git", "diff", "--name-only", "-z", "--no-ext-diff", "--no-renames", *comparison,
         "--", *pathspecs,
-    ])
+    ], timeout=30)
+
     return {os.fsdecode(path) for path in output.split(b"\0") if path}
 
 
@@ -67,7 +84,8 @@ def parse_check(value):
 
 def load_rules(*, staged):
     if staged:
-        content = subprocess.check_output(["git", "show", f":{CONFIG}"]).decode("utf-8")
+        content = subprocess.check_output(["git", "show", f":{CONFIG}"], timeout=30).decode("utf-8")
+
     else:
         content = CONFIG.read_text(encoding="utf-8")
     try:
@@ -106,21 +124,31 @@ def glob_pathspec(pattern):
 
 def select_checks(comparison, rules, pre_commit):
     changed = diff_paths(comparison)
-    selected = {}
-    if not changed:
-        return selected, changed
+    all_selected = {}
     for rule in rules:
-        checks = rule["checks"]
-        if pre_commit:
-            checks = [check for check in checks if check_recipe(check) != "unit"]
-        if not checks:
-            continue
         matches = diff_paths(comparison, map(glob_pathspec, rule["files"]))
         if matches:
-            for check in checks:
-                selected.setdefault(check, set()).update(matches)
-    unmatched = changed.difference(*selected.values())
+            for check in rule["checks"]:
+                all_selected.setdefault(check, set()).update(matches)
+    selected = {
+        check: paths for check, paths in all_selected.items()
+        if not pre_commit or check_recipe(check) != "unit"
+    }
+    unmatched = changed.difference(*all_selected.values())
     return selected, unmatched
+
+
+def check_timeout(command):
+    override = os.environ.get("GODOT_CHECK_TIMEOUT_SEC")
+    if override is not None:
+        try:
+            timeout = float(override)
+        except ValueError as error:
+            raise ValueError("GODOT_CHECK_TIMEOUT_SEC 必须是正数。") from error
+        if not timeout > 0:
+            raise ValueError("GODOT_CHECK_TIMEOUT_SEC 必须是正数。")
+        return timeout
+    return 1800 if check_recipe(command) == "unit" else 600
 
 
 def main():
@@ -133,9 +161,8 @@ def main():
         comparison = git_comparison(args.pre_commit)
         rules = load_rules(staged=args.pre_commit)
         selected, unmatched = select_checks(comparison, rules, args.pre_commit)
-        if not args.pre_commit:
-            for path in sorted(unmatched):
-                print(f"未匹配检查：{path}", flush=True)
+        for path in sorted(unmatched):
+            print(f"未匹配检查：{path}", flush=True)
         if not selected:
             print("没有匹配的检查，跳过。", flush=True)
             return 0
@@ -143,10 +170,15 @@ def main():
             print(f"{shlex.join(check)} <- {', '.join(sorted(paths))}", flush=True)
         if not args.dry_run:
             for check in selected:
-                env = None
+                env = clean_git_environment() if check_recipe(check) == "scripts" else None
                 if args.pre_commit and check_recipe(check) == "punctuation":
                     env = {**os.environ, "GODOT_PUNCTUATION_STAGED": "1"}
-                subprocess.run(check, check=True, env=env)
+                timeout = check_timeout(check)
+                try:
+                    subprocess.run(check, check=True, env=env, timeout=timeout)
+                except subprocess.TimeoutExpired as error:
+                    print(f"选查超时：{shlex.join(error.cmd)}（超过 {timeout:g} 秒）", file=sys.stderr)
+                    return 124
     except (OSError, ValueError) as error:
         print(f"选查失败：{error}", file=sys.stderr)
         return 1

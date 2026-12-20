@@ -100,6 +100,10 @@ func pin_position(lane: int) -> Vector2:
 	return _pins[lane].position
 
 
+func is_pin_visible(lane: int) -> bool:
+	return _pins[lane].visible
+
+
 func _resize() -> void:
 	if views.is_empty() or size.x < 2 or size.y < 2:
 		return

@@ -1,6 +1,6 @@
 extends GdUnitTestSuite
 
-const SHOW := preload("res://systems/ai/duel_presentation.gd")
+const SHOW := preload("res://systems/presentation/duel_presentation.gd")
 const PHASE := DuelMatch.Phase
 
 
@@ -154,6 +154,18 @@ func test_testing_tested_and_ready_take_precedence_without_exposing_hidden_item(
 				verb + " · " + DuelItems.get_item(view.ai_test_item).display_name
 			)
 	assert_int(seen.size()).is_equal(3)
+
+
+func test_avatar_hash_is_non_negative_and_match_view_projects_snapshot() -> void:
+	for name: String in ["", "a", "负数候选", "avatar-999"]:
+		var avatar := DuelOpponentPersona.avatar_for(name)
+		assert_int(avatar).is_between(0, DuelOpponentPersona.AVATARS - 1)
+	var game := _game(9)
+	var view := game.view()
+	assert_int(view.phase).is_equal(game.snapshot().phase)
+	assert_array(view.initial_pool).is_equal(game.snapshot().initial_pool)
+	assert_str(view.nickname).is_equal(game.snapshot().nickname)
+	assert_dict(view.to_dict()).is_equal(game.snapshot())
 
 
 func _game(seed_value: int = 7) -> DuelMatch:

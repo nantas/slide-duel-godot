@@ -1,4 +1,4 @@
-class_name DuelPresentation
+class_name DuelOpponentPersona
 extends RefCounted
 
 enum Status {
@@ -8,8 +8,6 @@ enum Status {
 	READY,
 }
 
-const PHASE := DuelMatch.Phase
-const SIDE := DuelMatch.Side
 const TEST_SECONDS := 0.7
 const FACE_COUNT := 4 * 15 * 26
 const AVATARS := FACE_COUNT * 6
@@ -29,11 +27,12 @@ var _ready_at := 0.0
 var _elapsed := 0.0
 
 
+# 同名也必定同头像。
 static func avatar_for(public_name: String) -> int:
 	var value := public_name.to_lower().hash()
-	var face := value % FACE_COUNT
-	# 每五次抽取约有一次戴镜，再在五款镜框中等概率选择。
-	var variant := floori(value / float(FACE_COUNT)) % 25
+	var face := posmod(value, FACE_COUNT)
+	var variant := posmod(floori(float(value) / float(FACE_COUNT)), 25)
+	# 每五次抽取约有一次戴镜。
 	return face if variant >= 5 else face + (variant + 1) * FACE_COUNT
 
 
@@ -47,93 +46,6 @@ static func reel_for(public_name: String, reduced_motion: bool = false) -> Packe
 		reel.append(pick if pick < final else pick + 1)
 	reel.append(final)
 	return reel
-
-
-static func vs_timeline(rematch: bool) -> Dictionary:
-	var timings := [1200, 250, 450, 200, 450] if rematch else [2200, 400, 550, 250, 600]
-	return {
-		"duration": 4.0 if rematch else 8.0,
-		"roll": timings[0],
-		"hold": timings[1],
-		"move": timings[2],
-		"reveal_delay": timings[3],
-		"fadeout": timings[4],
-	}
-
-
-static func derive_emotion(
-	view: Dictionary,
-	player: bool,
-	seconds: float,
-	confirmed: bool = false,
-	winrate: float = -1.0,
-	ai_hit_wall: bool = false,
-	confused: bool = false,
-) -> String:
-	match view.phase:
-		PHASE.TABLETOP, PHASE.CONFIRM:
-			var ready: bool = confirmed if player else view.ai_status == Status.READY
-			if ready:
-				return "smug"
-			if confused:
-				return "confused"
-			if seconds >= 16.0:
-				return "sweating"
-			if seconds >= 8.0:
-				return "thinking"
-		PHASE.REVEAL, PHASE.PREPARE:
-			if winrate >= 0.0 and winrate <= 0.3:
-				return "shocked"
-		PHASE.RACING:
-			if not player and ai_hit_wall:
-				return "shocked"
-		PHASE.ROUND_RESULT, PHASE.SAME_CELL, PHASE.MATCH_RESULT:
-			var winner: int = view.match_winner
-			if view.phase != PHASE.MATCH_RESULT:
-				winner = view.round_result.winner
-			if winner != SIDE.NONE:
-				return "victory" if (winner == SIDE.PLAYER) == player else "defeat"
-	return "calm"
-
-
-## 事件时间从亮牌、首次撞板或本轮结算算起。不会读取玩家待定选择或 AI 暗选。
-static func derive_bubble(
-	view: Dictionary,
-	seconds: float,
-	event_age: float = INF,
-	ai_winrate: float = -1.0,
-) -> Dictionary:
-	match view.phase:
-		PHASE.REVEAL, PHASE.PREPARE:
-			var item := DuelItems.get_item(view.revealed.ai)
-			var shock := event_age < 1.2 and ai_winrate >= 0.0 and ai_winrate <= 0.3
-			return {
-				"priority": 1,
-				"text": "对手本轮：" + item.display_name,
-				"icon": "?!" if shock else "",
-			}
-		PHASE.TABLETOP, PHASE.CONFIRM:
-			if view.ai_status == Status.READY:
-				return { "priority": 2, "text": "已就绪" }
-			if view.ai_status in [Status.TESTING, Status.TESTED]:
-				var verb := "试玩" if view.ai_status == Status.TESTING else "试过"
-				var item := DuelItems.get_item(view.ai_test_item)
-				return { "priority": 2, "text": verb + " · " + item.display_name }
-			match derive_emotion(view, false, seconds):
-				"thinking":
-					return { "priority": 3, "text": "…？" }
-				"sweating":
-					return { "priority": 3, "text": "汗…" }
-		PHASE.RACING:
-			if event_age < 1.4:
-				return { "priority": 3, "text": "?!" }
-		PHASE.ROUND_RESULT:
-			if not view.round_result.exact_tie and event_age < 1.6:
-				return {
-					"priority": 3,
-					"text": "★ ★" if view.round_result.winner == SIDE.AI else "晕…",
-				}
-	return { }
 
 
 func _init(presentation_seed: int) -> void:
@@ -156,7 +68,6 @@ func new_opponent() -> void:
 		nickname = stem + stem.to_lower() + suffix
 	else:
 		nickname = "hey_" + stem + suffix
-	# 同名也必定同头像。改变末位 ASCII 码保证哈希不同，无须重抽。
 	if avatar_id == previous:
 		nickname = nickname.left(-1) + ("1" if nickname.ends_with("0") else "0")
 
@@ -192,6 +103,10 @@ func begin_tabletop(remaining: PackedStringArray) -> void:
 
 
 func advance_time(seconds: float) -> void:
+	advance_tabletop(seconds)
+
+
+func advance_tabletop(seconds: float) -> void:
 	_elapsed += seconds
 	if _elapsed >= _ready_at:
 		status = Status.READY

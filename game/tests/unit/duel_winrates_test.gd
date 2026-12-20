@@ -87,6 +87,16 @@ func test_rejects_missing_corrupt_or_stale_records_as_a_whole() -> void:
 	assert_dict(DuelWinrates.verified(biased)).is_empty()
 
 
+func test_verify_table_reports_reason_and_distinguishes_valid_table() -> void:
+	var invalid := DuelWinrates.verify_table({ })
+	assert_bool(invalid.ok).is_false()
+	assert_str(invalid.error).is_not_empty()
+	var valid := DuelWinrates.load_table()
+	assert_bool(valid.ok).is_true()
+	assert_str(valid.error).is_empty()
+	assert_float(valid.rate("book", "book")).is_equal(0.5)
+
+
 func test_runtime_rechecks_track_and_multi_body_materials() -> void:
 	var active := DuelPhysicsCatalog.active_snapshot()
 	var draft := active.duplicate(true)

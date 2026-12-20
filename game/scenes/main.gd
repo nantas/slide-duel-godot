@@ -22,15 +22,16 @@ var _visual: AABB
 var _can_start := false
 var _managed := false
 
-@onready var arena: DuelArena = $Arena
+@onready var level: DuelLevel = $Level
+@onready var arena: DuelArena = level.arena
 @onready var race := arena.race
 @onready var table := arena.table
-@onready var pixels: DuelPixelViewport = $Pixels
-@onready var rig: DuelCameraRig = $Rig
-@onready var montage: DuelMenuMontage = $Montage
-@onready var prep: DuelPrepController = $Prep
+@onready var prep: DuelPrepController = level.prep
+@onready var pixels: DuelPixelViewport = level.pixels
+@onready var rig: DuelCameraRig = level.rig
+@onready var montage: DuelMenuMontage = level.montage
 @onready var audio: DuelAudioDirector = $Audio
-@onready var hud := DuelHud.new()
+@onready var hud: DuelHud = level.hud
 @onready var trackball := hud.trackball
 
 
@@ -47,19 +48,13 @@ func _ready() -> void:
 			):
 				window.size = DESIGN_SIZE
 				window.move_to_center()
-		_sync_display()
-		# 等窗口完成当前缩放，再更新逻辑尺寸，避免旋转后沿用上一帧的黑边。
-		window.size_changed.connect(_sync_display, CONNECT_DEFERRED)
-	for camera: Camera3D in pixels.cameras:
-		camera.environment = arena.environment
+		level.sync_window_display(window, DESIGN_SIZE)
+		var sync_display := level.sync_window_display.bind(window, DESIGN_SIZE)
+		window.size_changed.connect(sync_display, CONNECT_DEFERRED)
 	if OS.has_feature("web"):
 		hud.waiting_for_audio = JavaScriptBridge.eval(
 			"navigator.userActivation?.hasBeenActive === false"
 		)
-	hud.name = "Hud"
-	add_child(hud)
-	hud.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	hud.winrate_table = DuelWinrates.load_verified()
 	var fixtures := DuelItems.match_fixture_ids()
 	duel = DuelMatch.new(fixtures, match_seed)
 	_can_start = (
@@ -92,7 +87,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	hud.advance_time(delta)
-	_update_camera(delta)
+	level.update_camera(_view, delta, not last_anomaly.is_empty())
 
 
 func _physics_process(delta: float) -> void:
@@ -106,21 +101,12 @@ func _physics_process(delta: float) -> void:
 			):
 				_refresh()
 			elif trackball.available and table.selected.is_empty():
-				_update_selection()
+				level.update_selection(_view.phase, table.selected)
 		PHASE.PREPARE:
 			# 父节点先于 DuelRace 执行，归零当步锁姿态并让双轨一起解除冻结。
 			prep.step()
 			if _view.phase == PHASE.PREPARE:
 				hud.set_countdown(prep.remaining_steps * DuelRace.STEP)
-
-
-func _exit_tree() -> void:
-	if get_window().size_changed.is_connected(_sync_display):
-		get_window().size_changed.disconnect(_sync_display)
-	# 导演子节点已发出停播命令，退出前留给 Dummy 音频线程一个完整的混音周期。
-	if not OS.has_feature("web") and AudioServer.get_driver_name() == "Dummy":
-		var period := AudioServer.get_time_since_last_mix() + AudioServer.get_time_to_next_mix()
-		OS.delay_usec(ceili(period * 1000000))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -139,7 +125,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		var selected := table.selected
 		handled = table.handle_input(pointer, camera)
 		if table.selected != selected:
-			_update_selection()
+			level.update_selection(_view.phase, table.selected)
 	else:
 		handled = prep.handle_input(pointer, camera)
 	if handled:
@@ -210,79 +196,6 @@ func adjust_player(pose: DuelItems.Fixture) -> bool:
 	return true
 
 
-## 横屏始终将 9:16 对局居中。竖屏用实际宽高比排版，避免长屏上下出现信箱边。
-func _sync_display() -> void:
-	if not is_inside_tree():
-		return
-	var window := get_window()
-	var screen := window.size
-	if screen.x <= 0 or screen.y <= 0:
-		return
-	var logical := DESIGN_SIZE
-	if screen.y > screen.x:
-		var width := screen.x
-		if OS.has_feature("web"):
-			width = int(JavaScriptBridge.eval("window.innerWidth"))
-		width = clampi(width, DESIGN_SIZE.x, 430)
-		var scale := maxf(float(width) / screen.x, float(DESIGN_SIZE.y) / screen.y)
-		logical = Vector2i((Vector2(screen) * scale).round())
-	if window.content_scale_size != logical:
-		window.content_scale_size = logical
-	var physical_scale := window.get_screen_transform().get_scale().x
-	if OS.has_feature("web"):
-		hud.reduced_motion = JavaScriptBridge.eval(
-			"matchMedia('(prefers-reduced-motion: reduce)').matches"
-		)
-		var insets: Variant = JavaScriptBridge.eval(
-			"""(() => {
-			const css = getComputedStyle(document.documentElement)
-			return ['left','top','right','bottom'].map(edge =>
-				(parseFloat(css.getPropertyValue('--safe-' + edge)) || 0) * devicePixelRatio
-			).join(',')
-		})()"""
-		)
-		if insets is String:
-			var edges := (insets as String).split_floats(",")
-			if edges.size() == 4:
-				hud.safe_insets = Vector4(edges[0], edges[1], edges[2], edges[3]) / physical_scale
-	elif OS.has_feature("mobile"):
-		var safe := DisplayServer.get_display_safe_area()
-		var end := screen - safe.end
-		hud.safe_insets = Vector4(safe.position.x, safe.position.y, end.x, end.y) / physical_scale
-
-
-func _update_camera(delta: float) -> void:
-	if _view.phase == PHASE.RACING and not last_anomaly.is_empty():
-		return
-	var lanes := []
-	if _view.phase >= PHASE.PREPARE and race.state != DuelRace.State.ABORTED:
-		var player := race.telemetry(0)
-		var ai := race.telemetry(1)
-		var healthy: bool = (
-			not player.get("anomaly", false) and not ai.get("anomaly", false)
-			and is_finite(player.get("s", NAN)) and is_finite(ai.get("s", NAN))
-		)
-		if healthy:
-			lanes = [player, ai]
-			if _view.phase == PHASE.RACING:
-				hud.update_race(lanes[0], lanes[1])
-			elif _view.phase == PHASE.ROUND_RESULT:
-				arena.highlight_winner(_view.round_result.winner, lanes)
-			elif _view.phase == PHASE.SAME_CELL:
-				rig.split_window = hud.split_window
-	# pixels.size 已是逻辑像素，窗口的屏幕缩放不能在 3D 视口里重复应用。
-	rig.update(pixels, _view, delta, lanes, montage)
-	trackball.camera_basis = pixels.cameras[0].global_basis
-	if _view.phase == PHASE.CONFIRM and not table.pending.is_empty():
-		var bounds := table.pending_bounds()
-		var projected := Rect2()
-		for index: int in 8:
-			var point := pixels.cameras[0].unproject_position(bounds.get_endpoint(index))
-			point *= pixels.pixel_scale
-			projected = Rect2(point, Vector2.ZERO) if index == 0 else projected.expand(point)
-		hud.set_pending_rect(projected)
-
-
 # 按钮回调中避免重建当前控件。延迟期间已换阶段或轮次的点击不能作用到新画面。
 func _queue_action(key: String) -> void:
 	_dispatch.call_deferred(key, _view.phase, _view.attempt)
@@ -310,37 +223,17 @@ func _drag_confirm(id: String, orientation: Quaternion) -> void:
 		audio.on_tabletop_drag_confirm(id)
 
 
-func _update_selection() -> void:
-	trackball.set_available(
-		_view.phase == PHASE.PREPARE
-		or (_view.phase == PHASE.TABLETOP and not table.selected.is_empty())
-	)
-	if _view.phase in [PHASE.TABLETOP, PHASE.CONFIRM]:
-		arena.select(
-			table.selected if _view.phase == PHASE.TABLETOP else duel.player_selection().pending
-		)
-
-
 func _spin_started(_zone: String) -> void:
-	if (
-		_view.phase == PHASE.PREPARE
-		or (_view.phase == PHASE.TABLETOP and not table.selected.is_empty())
-	):
+	if level.can_spin(_view.phase):
 		audio.on_trackball_spin_start()
 
 
 func _rotate(turn: Quaternion, spin: Vector3, zone: String) -> void:
-	if _view.phase == PHASE.TABLETOP:
-		table.apply_rotation(turn, spin, zone)
-	elif _view.phase == PHASE.PREPARE:
-		prep.apply_rotation(turn, spin, zone)
+	level.apply_rotation(_view.phase, turn, spin, zone)
 
 
 func _end_rotation(canceled: bool) -> void:
-	if _view.phase == PHASE.TABLETOP:
-		table.end_rotation(canceled)
-	elif _view.phase == PHASE.PREPARE:
-		prep.end_rotation(canceled)
+	level.end_rotation(_view.phase, canceled)
 
 
 func _release(pose: DuelItems.Fixture) -> void:
@@ -384,20 +277,10 @@ func _reject_settlement(
 	reason: String,
 	player: Dictionary,
 	ai: Dictionary,
-	diagnostic: Dictionary = { },
+	diag: Dictionary = { },
 ) -> void:
 	audio.stop_race_motion()
-	last_anomaly = {
-		"reason": reason,
-		"step": diagnostic.get("step", race.steps),
-		"lane": diagnostic.get("lane", -1),
-		"part_id": diagnostic.get("part_id", ""),
-		"anomaly_reason": diagnostic.get("reason", ""),
-		"player_anomaly_parts": player.get("anomaly_parts", []),
-		"ai_anomaly_parts": ai.get("anomaly_parts", []),
-		"player_s": player.get("s"),
-		"ai_s": ai.get("s"),
-	}
+	last_anomaly = level.build_anomaly_diagnostic(reason, player, ai, diag)
 	hud.show_retry()
 	settlement_rejected.emit(last_anomaly.duplicate(true))
 	if settlement_rejected.get_connections().is_empty():
@@ -414,8 +297,15 @@ func _refresh() -> void:
 	if view.phase != previous:
 		_enter_stage(previous)
 	hud.present(view, duel.player_selection(), _can_start)
-	_update_selection()
-	_update_camera(0.0)
+	var pending: String = (
+		table.selected
+		if view.phase == PHASE.TABLETOP
+		else duel \
+				.player_selection() \
+				.pending
+	)
+	level.update_selection(view.phase, pending)
+	level.update_camera(view, 0.0, not last_anomaly.is_empty())
 
 
 func _enter_stage(previous: int) -> void:
@@ -460,7 +350,7 @@ func _choose(key: String) -> void:
 	var orientation := Quaternion.IDENTITY
 	if key in ["roll", "yaw"] and not selection.pending.is_empty():
 		id = selection.pending
-		orientation = _turned(selection.orientation, key)
+		orientation = DuelLevel.turned_orientation(selection.orientation, key)
 	if id not in _view.player_remaining:
 		return
 	if _view.phase == PHASE.CONFIRM:
@@ -470,26 +360,5 @@ func _choose(key: String) -> void:
 
 
 func _adjust(key: String) -> void:
-	match key:
-		"side":
-			_pose.lateral_ratio = _cycle(_pose.lateral_ratio, -0.8, 0.8)
-		"depth":
-			_pose.s_ratio = _cycle(_pose.s_ratio, 0.1, 0.9)
-		"lift":
-			_pose.lift_ratio = _cycle(_pose.lift_ratio, 0.0, 1.0)
-		"spin":
-			_pose.initial_angvel.x = _cycle(_pose.initial_angvel.x, -3.5, 3.5)
-		"roll", "yaw":
-			_pose.quaternion = _turned(_pose.quaternion, key)
+	DuelLevel.step_pose(_pose, key)
 	adjust_player(_pose)
-
-
-func _cycle(value: float, low: float, high: float) -> float:
-	if is_equal_approx(value, high):
-		return low
-	return (low + high) * 0.5 if is_equal_approx(value, low) else high
-
-
-func _turned(orientation: Quaternion, key: String) -> Quaternion:
-	var axis := Vector3.RIGHT if key == "roll" else Vector3.UP
-	return (Quaternion(axis, PI / 6.0) * orientation).normalized()

@@ -132,11 +132,10 @@ func respond_to_deck(wrapping_up: bool) -> void:
 	if _membrane == null or assembly == null:
 		return
 	var frame := DuelTrack.frame(DuelTrack.distance_at(position.z))
-	var gap := (position - frame.origin).dot(frame.basis.y) - assembly \
-			.part \
-			.colliders[0] \
-			.half_extents \
-			.x
+	var gap := (position - frame.origin).dot(frame.basis.y) - assembly.part.deck_support_extent(
+		global_transform.basis,
+		frame.basis.y,
+	)
 	linear_velocity = _membrane.after_step(
 		linear_velocity,
 		frame.basis.y,

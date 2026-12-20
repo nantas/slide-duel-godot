@@ -1,8 +1,6 @@
 class_name PreviewShell
 extends Control
 
-const PHYSICS_LAB := preload("res://playtests/physics_lab_playtest.gd")
-
 var active_case_id := ""
 var active_case: Node
 var _params := { }
@@ -76,7 +74,7 @@ func launch(id: String, params: Dictionary = { }) -> void:
 		_title.autowrap_mode = TextServer.AUTOWRAP_OFF
 		_title.custom_minimum_size.x = 0
 		if id == "physics_lab":
-			var queue := PHYSICS_LAB.review_items(str(params.get("review", "")))
+			var queue := PreviewCatalog.review_items(str(params.get("review", "")))
 			if queue.is_empty():
 				_title.text += "\n" + str(
 					PreviewCatalog.PRESETS.get(params.get("preset", "catalog"), "目录组合")
@@ -88,8 +86,8 @@ func launch(id: String, params: Dictionary = { }) -> void:
 				_title.text += "\n审阅队列（%d 件）· %s" % [queue.size(), "、".join(names)]
 				_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				_title.custom_minimum_size.x = 240
-		var scene := load(entry.scene_path) as PackedScene
-		active_case = scene.instantiate()
+		var scene := PreviewCatalog.instantiate_case(entry)
+		active_case = scene
 		var config: Dictionary = entry.params
 		config.merge(params, true)
 		config.tall = entry.viewport_profile == "portrait_390x844"
@@ -104,6 +102,18 @@ func launch(id: String, params: Dictionary = { }) -> void:
 			"history.replaceState(null, '', location.pathname + %s + location.hash)"
 			% JSON.stringify(query)
 		)
+
+
+func is_draft_hint_visible() -> bool:
+	return _draft_hint.visible
+
+
+func show_tuning_draft(active: bool) -> void:
+	_show_draft_controls(active)
+
+
+func clear_tuning_draft() -> void:
+	_clear_active_draft()
 
 
 func _build_catalog() -> void:

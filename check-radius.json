@@ -55,8 +55,8 @@
       "just check unit"
     ],
     "files": [
-      "!game/.godot/**",
       "!game/**/*.md",
+      "!game/.godot/**",
       "!game/reports/**",
       ".impeccable/design.json",
       "docs/physics-signoff.json",
@@ -85,17 +85,24 @@
       "just check scripts"
     ],
     "files": [
+      ".githooks/commit-msg",
+      ".githooks/pre-commit",
       "check-radius.json",
+      "cog.toml",
       "game/assets/duel_assets.json",
       "game/entities/items/physics_catalog.json",
+      "game/entities/items/physics_catalog.schema.json",
+      "game/export_presets.cfg",
       "just/**/*.just",
       "just/**/*.py",
       "justfile",
-      "game/export_presets.cfg",
       "scripts/**/*.py",
+      "scripts/dwbonk-reviewed.txt",
+      "scripts/init.sh",
       "scripts/punctuation_exceptions.json",
       "scripts/run-gdunit.sh",
       "scripts/run-godot.sh",
+      "scripts/sync-dwbonk.sh",
       "specs/writing/punctuation.md"
     ]
   }

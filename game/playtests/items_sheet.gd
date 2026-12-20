@@ -7,7 +7,7 @@ signal inspected(enabled: bool)
 signal pose_selected(key: String)
 
 const STAGE := preload("res://playtests/items_stage.gd")
-const UI := preload("res://shared/duel_visuals.gd")
+const UI := preload("res://systems/presentation/duel_visuals.gd")
 const ICONS := preload("res://assets/ui/duel_controls.svg")
 const PHASES := ["主菜单", "对阵", "桌面", "确认", "亮牌", "准备", "滑行", "小局", "同格", "终局"]
 const LINEUP := len(PHASES)

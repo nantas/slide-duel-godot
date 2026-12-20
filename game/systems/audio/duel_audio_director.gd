@@ -56,7 +56,7 @@ func _process(delta: float) -> void:
 func _exit_tree() -> void:
 	stop_all_ephemeral()
 	# Godot 的后台请求要用 get 释放，即使离场后已无需播放。
-	for path: String in _loading:
+	for path: String in _loading.keys():
 		ResourceLoader.load_threaded_get(path)
 	_loading.clear()
 
@@ -480,6 +480,14 @@ class Motion extends AudioStreamPlayer:
 
 
 	func fill() -> void:
+		if _playback == null or voice == null:
+			return
 		var count := _playback.get_frames_available()
 		if count > 0:
-			_playback.push_buffer(voice.render(count))
+			_playback.push_buffer(render_frames(count))
+
+
+	func render_frames(count: int) -> PackedVector2Array:
+		if voice == null or count <= 0:
+			return PackedVector2Array()
+		return voice.render(count)

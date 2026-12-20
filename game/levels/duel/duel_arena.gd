@@ -160,7 +160,7 @@ func show_assemblies(specs: Array[DuelAssembly.AssemblySpec]) -> void:
 			var part := spec.parts[part_index]
 			var model := _part_model(part)
 			_layer(model, lane)
-			race.mount_model(lane, model, part_index)
+			DuelModelRig.mount_model(race, lane, model, part_index)
 		_mount_connectors(lane)
 
 
@@ -262,37 +262,21 @@ func _mount_item(lane: int, id: String) -> AABB:
 	var visual := DuelItemModel.bounds(model)
 	var bodies := race.lane_bodies(lane)
 	if bodies.size() == 1:
-		race.mount_model(lane, model)
+		DuelModelRig.mount_model(race, lane, model)
 		return visual
-	for body: DuelBody in bodies:
-		var part := model.get_node(NodePath(body.part_id())) as Node3D
-		_clear_owner(part)
-		model.remove_child(part)
-		# GLB 根部件已有初始位移。独立刚体的 place() 已应用同一局部变换。
-		part.transform = Transform3D.IDENTITY
+	var mounted_parts := DuelModelRig.mount_parts(race, lane, model)
+	for part: Node3D in mounted_parts:
 		part.tree_exiting.connect(_release_model.bind(part), CONNECT_ONE_SHOT)
-		body.add_child(part)
 	_mount_connectors(lane, model.get_node_or_null("chain_link") as MeshInstance3D)
 	model.free()
 	return visual
 
 
-func _clear_owner(node: Node) -> void:
-	node.owner = null
-	for child: Node in node.get_children():
-		_clear_owner(child)
-
-
 func _mount_connectors(lane: int, template: MeshInstance3D = null) -> void:
-	var body := race.lane_bodies(lane)[0]
-	for child: Node in body.get_children():
+	DuelModelRig.mount_joints(race, lane, template)
+	for child: Node in race.lane_body(lane).get_children():
 		if child is DuelJointVisual:
-			child.free()
-	for joint: DuelRace.JointState in race.lane_joint_states(lane):
-		var visual := DuelJointVisual.new(joint.kind, template)
-		_layer(visual, lane)
-		body.add_child(visual)
-		visual.follow(joint)
+			_layer(child, lane)
 
 
 func _layer(root: Node3D, lane: int) -> void:
@@ -400,7 +384,7 @@ func _build_track() -> void:
 			var x := center + side * (DuelTrack.WIDTH + DuelTrack.WALL) * 0.5
 			_strip(rail, x, DuelTrack.WALL, -DuelTrack.THICKNESS, 0.075, FRAME)
 		_build_gate(gate, center)
-		for index: int in range(1, int(DuelMatch.FINISH) + 1):
+		for index: int in range(1, int(DuelTrack.FINISH_CELLS) + 1):
 			_mark(rail, center, index)
 		var pad := 1.8 * DuelTrack.UNIT
 		_box(

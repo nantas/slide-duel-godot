@@ -1,7 +1,7 @@
 class_name DuelHudSkin
 extends RefCounted
 
-const UI := preload("res://shared/duel_visuals.gd")
+const UI := preload("res://systems/presentation/duel_visuals.gd")
 
 
 static func style(color: Color, radius: int, edge := Color.TRANSPARENT, width := 1) -> StyleBoxFlat:
