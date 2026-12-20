@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -eu
 
+if ! python3 -B -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 9) else 1)'; then
+    printf 'Python 3.9 或更高版本为必需。\n' >&2
+    exit 1
+fi
+
 missing=0
 for tool in git python3 "${GODOT_BIN:-godot}" gdscript-formatter cog "${SCULTA_BIN:-sculta}"; do
     if ! command -v "$tool" >/dev/null; then

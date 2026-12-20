@@ -709,7 +709,7 @@ def start_daemon(repo: Path, host: str, port: int) -> dict:
     env = os.environ.copy()
     env[ROOT_ENV] = str(repo.resolve())
     with log.open("ab") as handle:
-        process = subprocess.Popen(
+        process = subprocess.Popen(  # arch: allow-background-popen
             [sys.executable, "-B", str(Path(__file__).resolve()), "serve", "--host", host, "--port", str(port)],
             cwd=repo,
             env=env,

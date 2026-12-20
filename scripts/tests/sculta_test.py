@@ -128,7 +128,6 @@ class ScultaTest(unittest.TestCase):
         self.assertEqual(check.returncode, 0, check.stderr)
         self.assertIn("没有找到 .sculta 文件", check.stdout)
 
-
     def test_missing_cli_reports_the_configured_path(self):
         check = run("just", "check", "sculta", str(BLOCK), env={"SCULTA_BIN": "/missing-test/sculta"})
         self.assertNotEqual(check.returncode, 0)

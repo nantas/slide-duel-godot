@@ -47,6 +47,13 @@ class RunGdunitTest(unittest.TestCase):
                 ]
         return result, invocations
 
+    def test_rejects_invalid_mode(self):
+        result, _ = self.run_wrapper(
+            "invalid", "tests/unit/", godot_script="sys.exit(0)\n",
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("mode 只能是 headless 或 window", result.stderr)
+
     def test_zero_test_cases_aborted_is_rejected(self):
         result, _ = self.run_wrapper(
             "headless",

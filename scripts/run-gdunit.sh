@@ -4,6 +4,10 @@ set -eu
 script_dir="$(cd "$(dirname "$0")" && pwd)"
 
 mode="$1"
+if [[ "$mode" != headless && "$mode" != window ]]; then
+    printf '错误：gdUnit4 mode 只能是 headless 或 window。\n' >&2
+    exit 2
+fi
 suite="${2#res://}"
 suite="${suite#game/}"
 shift 2

@@ -46,6 +46,12 @@
 
 ### 按代码分层
 
+工程采用五层单向依赖。第 0 层是 `game/shared/`，提供 `VisualPrimitives`、`PcmSynth` 等通用能力。第 1 层是 `game/entities/` 与 `game/systems/physics/`，包含 `DuelToolSupport`、`CatalogStore` 等实体和物理支持。第 2 层是 `game/systems/duel/` 与 `game/systems/ai/`，包含 `DuelTypes`、`DuelOpponentPersona` 等对局和 AI 规则。第 3 层是 `game/levels/` 与 `game/systems/{presentation,audio,input}/`，包含 `DuelLevel`、`DuelModelRig` 和表现、音频、输入系统。第 4 层是 `game/{scenes,playtests,tools}/`。
+
+依赖只能从高层指向低层。实现与门禁见[ADR 0001 五层单向依赖](../docs/adr/0001-unidirectional-layer-dependencies.md)，用 `just check architecture` 校验。
+
+各层单元测试覆盖要求如下。
+
 - **`game/systems/`** 的系统核心代码需要单元测试，覆盖核心规则、状态转换、关键时序和调用方依赖的信号。
 - **`game/entities/`** 中，抽象父类节点的核心功能按需编写单元测试。
 - **`game/shared/`** 中被核心系统广泛复用的底层代码需要单元测试。

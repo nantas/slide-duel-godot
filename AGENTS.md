@@ -21,6 +21,8 @@
 | `just play` | 启动游戏并加载入口场景。 |
 | `just preview` | 导出 Web，并在本机与局域网打开统一预览。 |
 | `just check unit` | 无窗口运行单测。 |
+| `just check architecture` | 校验五维架构门禁。 |
+| `just check blender` | 校验 Blender 碰撞体与产物清单。 |
 | `just check replay <record>` | 以 60 Hz 无窗口复跑投放记录。 |
 | `just check calibration` | 无头采集全部或指定物品的 §9 物理分布指标。 |
 | `just check solidify <子命令>` | 分析调参影响面（`impact`）、固化草稿（`solidify`）、登记签核（`signoff`）或刷新失效状态（`status`）。 |
@@ -43,6 +45,7 @@
 ```text
 .
 ├── .agents/skills/lead/        # Pi 开发模式
+├── .agents/skills/verify-slide-duel/ # 统一 Web 预览与无头验证技能
 ├── .githooks/                 # 提交前检查和提交消息校验
 ├── .pi/agents/                # 子 Agent 角色
 ├── docs/                      # 工程文档、词汇表和架构决策
@@ -52,10 +55,13 @@
 │   ├── assets/                # 正式美术、音频和特效资源
 │   ├── entities/              # 实体场景、脚本、配置和占位资源
 │   ├── levels/                # 关卡及其专用资源
+│   │   └── duel/              # 正式对局关卡与模型刚体接缝
 │   ├── playtests/             # 体验验证和调参场景
 │   ├── scenes/                # 启动及入口场景
 │   ├── shared/                # 跨功能复用的代码和资源
 │   ├── systems/               # 跨实体的游戏系统
+│   │   ├── presentation/      # 表现系统
+│   │   └── audio/             # 音频系统
 │   ├── tests/unit/            # Godot 单元测试
 │   └── tools/                 # 由 Godot 运行的开发工具
 ├── just/                      # Just 分组配方和命令帮助

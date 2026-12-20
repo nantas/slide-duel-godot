@@ -43,6 +43,10 @@ class PhysicsSolidifyTest(unittest.TestCase):
         errors = physics_solidify.validate_catalog(broken)
         self.assertGreaterEqual(len(errors), 3)
 
+    def test_validation_rejects_non_dict_catalog_without_raising(self):
+        self.assertEqual(physics_solidify.validate_catalog([]), ["catalog 必须是 JSON 对象"])
+        self.assertEqual(physics_solidify.validate_catalog("invalid"), ["catalog 必须是 JSON 对象"])
+
     def test_single_item_edit_only_affects_that_item(self):
         after = copy.deepcopy(self.real_catalog)
         after["items"]["mug"]["parts"]["mug"]["mass"] = 0.52
@@ -113,6 +117,14 @@ class PhysicsSolidifyTest(unittest.TestCase):
             self.assertFalse(draft_path.exists())
             self.assertTrue((root / physics_solidify.TUNING_DIR_REL / physics_solidify.LAST_DRAFT_NAME).is_file())
             self.assertTrue((root / physics_solidify.TUNING_DIR_REL / physics_solidify.SUMMARY_NAME).is_file())
+
+    def test_validation_rejects_missing_required_track_surfaces(self):
+        schema_path = self.repo_root / physics_solidify.SCHEMA_REL
+        schema = json.loads(schema_path.read_text(encoding="utf-8"))
+        schema.pop("required_track_surfaces", None)
+        with mock.patch.object(physics_solidify, "_read_json", return_value=schema):
+            errors = physics_solidify.validate_catalog(self.real_catalog)
+        self.assertTrue(any("required_track_surfaces" in error for error in errors))
 
     def test_validation_rejects_zero_membrane_terminal_and_foreign_material_fields(self):
         zero_mem = copy.deepcopy(self.real_catalog)
@@ -235,6 +247,8 @@ class PhysicsSolidifyTest(unittest.TestCase):
         status_env = physics_solidify.evaluate_signoff_status(signoff_data, live_after_track_edit)
         self.assertEqual(status_env["confirmed_formal_ids"], [])
         self.assertEqual(set(status_env["stale_items"]), {"balloon", "mug", "hotdog"})
+
+
     def test_calibration_timeout_is_reported_without_writing_catalog(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
