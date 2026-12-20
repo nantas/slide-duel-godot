@@ -199,10 +199,22 @@ static func validate_snapshot(snapshot: Dictionary) -> String:
 	var item_fields: Array = schema.get("item_fields", [])
 	var part_fields: Array = schema.get("part_fields", [])
 	var membrane_fields: Array = schema.get("membrane_fields", [])
+	var supported_versions: Variant = schema.get("supported_schema_versions")
+	if not supported_versions is Array or (supported_versions as Array).is_empty():
+		return "physics_catalog.schema.json 缺少非空 supported_schema_versions"
+	var version_allowed := false
 	if (
-		(not version is int and not version is float)
-		or (float(version) != 1.0 and float(version) != 2.0)
+		(version is int or version is float) and not (version is bool)
+		and is_finite(float(version)) and float(version) == floorf(float(version))
 	):
+		for allowed_v: Variant in supported_versions as Array:
+			if (
+				(allowed_v is int or allowed_v is float)
+				and not (allowed_v is bool) and int(allowed_v) == int(version)
+			):
+				version_allowed = true
+				break
+	if not version_allowed:
 		return "不支持的 schema_version：%s" % str(version)
 	var surfaces: Variant = snapshot.get("track_surfaces")
 	if not surfaces is Dictionary:

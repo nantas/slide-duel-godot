@@ -214,6 +214,37 @@ func active_mode() -> int:
 	return _mode.selected
 
 
+func active_mode_title() -> String:
+	return _mode.get_item_text(_mode.selected) if _mode != null and _mode.selected >= 0 else ""
+
+
+func visible_item_picker_count() -> int:
+	var count := 0
+	for picker: OptionButton in _items:
+		if picker.visible:
+			count += 1
+	return count
+
+
+func item_option_count(lane: int = 0) -> int:
+	return _items[lane].item_count if lane >= 0 and lane < _items.size() else 0
+
+
+func selected_item_title(lane: int = 0) -> String:
+	if lane < 0 or lane >= _items.size() or _items[lane].selected < 0:
+		return ""
+	return _items[lane].get_item_text(_items[lane].selected)
+
+
+func pose_option_count() -> int:
+	return _pose.item_count if _pose != null else 0
+
+
+func current_launch_lane_count() -> int:
+	var initial: Variant = _record.get("initial", [])
+	return (initial as Array).size() if initial is Array else 0
+
+
 func review_item_id() -> String:
 	return _review_queue[_review_index] if is_review_mode() else ""
 

@@ -165,7 +165,10 @@ func create_material(new_id: String, new_label: String) -> bool:
 	var id := new_id.strip_edges()
 	var title := new_label.strip_edges()
 	var normalized_id := id.replace("_", "a")
-	if _read_only or id.is_empty() or not normalized_id.is_valid_ascii_identifier():
+	if (
+		_read_only or (_tab == ITEM and DuelConstraintPrototypes.is_prototype(_item_id))
+		or id.is_empty() or not normalized_id.is_valid_ascii_identifier()
+	):
 		return false
 	if title.is_empty() or DuelPhysicsCatalog.has_material(id, _draft):
 		return false
@@ -496,6 +499,8 @@ func _refresh() -> void:
 	_auto.disabled = _read_only
 	for button: Button in _patch_actions + _add_material_buttons:
 		button.disabled = _read_only
+	if not _add_material_buttons.is_empty():
+		_add_material_buttons[0].disabled = item_locked
 	for tab: String in _rows:
 		var current := _entry(tab, _draft)
 		var previous := _entry(tab, _saved)

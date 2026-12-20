@@ -547,7 +547,7 @@ static func build_assembly(id: String, _snapshot: Dictionary = { }) -> DuelAssem
 			spec.constraints.append(
 				DuelConstraintSpec.from_catalog_dict(
 					{
-						"id": "plane_ lock",
+						"id": "plane_lock",
 						"kind": "plane",
 						"part_a": "part_a",
 						"part_b": "part_b",
@@ -565,7 +565,6 @@ static func build_assembly(id: String, _snapshot: Dictionary = { }) -> DuelAssem
 					}
 				)
 			)
-			spec.constraints[0].id = "plane_lock"
 			spec.constraints.append(
 				DuelConstraintSpec.from_catalog_dict(
 					{

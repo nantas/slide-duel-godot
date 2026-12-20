@@ -1038,20 +1038,39 @@ func test_all_thirteen_constraint_prototypes_appear_in_dropdown_and_settle_clean
 	shell.open_query("?case=physics_lab&mode=single&item=proto_spring")
 	assert_str(shell.active_case_id).is_equal("physics_lab")
 	var lab := shell.active_case
-	var mode_picker := lab.get("_mode") as OptionButton
-	var item_pickers: Array = lab.get("_items")
-	var single_picker := item_pickers[0] as OptionButton
-	var second_picker := item_pickers[1] as OptionButton
-	var pose_picker := lab.get("_pose") as OptionButton
-	assert_str(mode_picker.get_item_text(mode_picker.selected)).is_equal("单物体验证")
-	assert_bool(single_picker.visible).is_true()
-	assert_bool(second_picker.visible).is_false()
-	assert_int(single_picker.item_count).is_equal(28)
-	assert_str(single_picker.get_item_text(single_picker.selected)).contains("螺旋弹簧")
-	assert_int(pose_picker.item_count).is_equal(4)
-	var lab_record: Dictionary = lab.get("_record")
-	assert_int((lab_record.get("initial", []) as Array).size()).is_equal(1)
+	assert_str(str(lab.call("active_mode_title"))).is_equal("单物体验证")
+	assert_int(int(lab.call("visible_item_picker_count"))).is_equal(1)
+	var expected_item_options := (
+		DuelItems.IDS.size() + DuelItems.SAMPLE_IDS.size() + DuelItems.PROTOTYPE_IDS.size()
+	)
+	assert_int(int(lab.call("item_option_count", 0))).is_equal(expected_item_options)
+	assert_str(str(lab.call("selected_item_title", 0))).contains("螺旋弹簧")
+	assert_int(int(lab.call("pose_option_count"))).is_equal(1 + DuelItems.PROTOTYPE_POSES.size())
+	assert_int(int(lab.call("current_launch_lane_count"))).is_equal(1)
+	var panel := lab.find_children("*", "PhysicsLabPanel", true, false)[0] as PhysicsLabPanel
+	assert_bool(panel.create_material("proto_mat", "原型材质")).is_false()
 	remove_child(shell)
+
+	var ts_race := _race()
+	assert_bool(
+		ts_race.prepare_single(
+			"proto_torsion_spring",
+			DuelItems.baseline_fixture("proto_torsion_spring"),
+		)
+	).is_true()
+	DuelModelRig.mount_joints(ts_race, 0)
+	var mounted_coil: DuelJointVisual = null
+	for child: Node in ts_race.lane_body(0).get_children():
+		if child is DuelJointVisual:
+			var jv := child as DuelJointVisual
+			if jv.mode() == DuelJointVisual.Mode.TORSION_COIL:
+				mounted_coil = jv
+	assert_object(mounted_coil).is_not_null()
+	await get_tree().process_frame
+	assert_bool(mounted_coil.visible).is_true()
+	assert_float(mounted_coil.multimesh.get_instance_transform(0).basis.determinant()).is_greater(
+		0.0
+	)
 
 	var proto_race := _race()
 	for proto_id: String in DuelItems.PROTOTYPE_IDS:

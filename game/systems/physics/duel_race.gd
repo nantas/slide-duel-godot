@@ -1018,6 +1018,20 @@ class JointState:
 						.child \
 						.world_anchor()
 			)
+	var frame_a_world: Transform3D:
+		get:
+			return (
+				_constraint_view.frame_a_world
+				if _constraint_view != null
+				else Transform3D(Basis.IDENTITY, anchor_a_world)
+			)
+	var frame_b_world: Transform3D:
+		get:
+			return (
+				_constraint_view.frame_b_world
+				if _constraint_view != null
+				else Transform3D(Basis.IDENTITY, anchor_b_world)
+			)
 	var length: float:
 		get:
 			return _constraint_view.length if _constraint_view != null else _link.length
