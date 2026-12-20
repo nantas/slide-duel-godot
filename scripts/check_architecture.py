@@ -15,7 +15,12 @@ from typing import Any
 
 AXES = ("layers", "subprocess", "radius", "schema", "adr")
 STATIC_UNCHECKED_ALLOWLIST = frozenset({".editorconfig", ".gitattributes", ".gitignore", "CHANGELOG.md", "LICENSE"})
-REQUIRED_ADR_COUNT = 4
+REQUIRED_ADR_COUNT = 5
+SCHEMA_VERSION = 2
+CONSTRAINT_KINDS = (
+    "ball_socket", "hinge", "prismatic", "cylindrical", "spring", "torsion_spring", "universal",
+    "rope", "rod", "plane", "weld", "rigid", "no_collision",
+)
 CLASS_NAME_RE = re.compile(r"^\s*class_name\s+([A-Za-z_][A-Za-z0-9_]*)\b", re.MULTILINE)
 RES_PATH_RE = re.compile(r"res://([A-Za-z0-9_./-]+)")
 IDENT_RE = re.compile(r"\b([A-Z][A-Za-z0-9_]*)\b")
@@ -285,8 +290,37 @@ def check_schema(root: Path) -> list[str]:
         catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
     except FileNotFoundError as error:
         return [f"缺少物理目录文件：{error.filename}"]
+    if schema.get("schema_version") != SCHEMA_VERSION:
+        violations.append(f"physics_catalog.schema.json: schema_version 必须是 {SCHEMA_VERSION}")
+    supported_versions = schema.get("supported_schema_versions", [])
+    if not isinstance(supported_versions, list) or 1 not in supported_versions or 2 not in supported_versions:
+        violations.append("physics_catalog.schema.json: supported_schema_versions 必须包含 1 和 2")
+    if isinstance(catalog, dict) and catalog.get("schema_version") not in {1, 2}:
+        violations.append("physics_catalog.json: schema_version 必须为 1 或 2")
+    if schema.get("constraint_kinds") != list(CONSTRAINT_KINDS):
+        violations.append("physics_catalog.schema.json: constraint_kinds 必须精确包含 13 种机械约束")
+    kind_fields = schema.get("constraint_kind_fields")
+    if not isinstance(kind_fields, dict) or set(kind_fields) != set(CONSTRAINT_KINDS):
+        violations.append("physics_catalog.schema.json: constraint_kind_fields 必须覆盖全部 13 种约束")
+    for gd_path in _game_files(root / "game", {".gd"}):
+        rel = gd_path.relative_to(root).as_posix()
+        if rel == "game/systems/physics/duel_joint_bridge.gd":
+            continue
+        text = strip_gd_comments(gd_path.read_text(encoding="utf-8"))
+        if re.search(r"\b(?:PinJoint3D|HingeJoint3D|SliderJoint3D|ConeTwistJoint3D|Generic6DOFJoint3D)\.new\s*\(", text):
+            violations.append(f"{rel}: Joint3D 只能在 duel_joint_bridge.gd 中实例化")
+    for item_id, item_entry in (catalog.get("items", {}) if isinstance(catalog, dict) else {}).items():
+        if not isinstance(item_entry, dict):
+            continue
+        for constraint in item_entry.get("constraints", []):
+            if not isinstance(constraint, dict):
+                violations.append(f"items.{item_id}.constraints: 每项必须是对象")
+                continue
+            if constraint.get("kind") not in CONSTRAINT_KINDS:
+                violations.append(f"items.{item_id}.constraints.kind: 不是 13 种约束之一")
     for key in ("track_fields", "material_fields", "part_fields", "membrane_fields"):
-        if not isinstance(schema.get(key), list) or not schema[key]: violations.append(f"physics_catalog.schema.json: {key} 必须是非空字段列表")
+        if not isinstance(schema.get(key), list) or not schema[key]:
+            violations.append(f"physics_catalog.schema.json: {key} 必须是非空字段列表")
     required = schema.get("required_track_surfaces")
     tracks = catalog.get("track_surfaces") if isinstance(catalog, dict) else None
     if not isinstance(required, list) or not required: violations.append("physics_catalog.schema.json: required_track_surfaces 必须是非空列表")

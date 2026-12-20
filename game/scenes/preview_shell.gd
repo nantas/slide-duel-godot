@@ -75,17 +75,22 @@ func launch(id: String, params: Dictionary = { }) -> void:
 		_title.custom_minimum_size.x = 0
 		if id == "physics_lab":
 			var queue := PreviewCatalog.review_items(str(params.get("review", "")))
-			if queue.is_empty():
-				_title.text += "\n" + str(
-					PreviewCatalog.PRESETS.get(params.get("preset", "catalog"), "目录组合")
-				)
-			else:
+			var direct_item := str(params.get("item", ""))
+			if not queue.is_empty():
 				var names := PackedStringArray()
 				for item_id: String in queue:
 					names.append(DuelItems.get_item(item_id).display_name)
 				_title.text += "\n审阅队列（%d 件）· %s" % [queue.size(), "、".join(names)]
 				_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				_title.custom_minimum_size.x = 240
+			elif DuelItems.can_simulate(direct_item):
+				_title.text += "\n单物体验证 · " + DuelItems.get_item(direct_item).display_name
+			elif str(params.get("mode", "")) == "single":
+				_title.text += "\n单物体验证"
+			else:
+				_title.text += "\n" + str(
+					PreviewCatalog.PRESETS.get(params.get("preset", "catalog"), "目录组合")
+				)
 		var scene := PreviewCatalog.instantiate_case(entry)
 		active_case = scene
 		var config: Dictionary = entry.params
@@ -150,11 +155,25 @@ func _build_catalog() -> void:
 		if group == "physics":
 			var chips := HFlowContainer.new()
 			_catalog.add_child(chips)
+			_button(chips, "单物体验证", launch.bind("physics_lab", { "mode": "single" }))
 			for key: String in PreviewCatalog.PRESETS:
 				_button(
 					chips,
 					PreviewCatalog.PRESETS[key],
 					launch.bind("physics_lab", { "preset": key }),
+				)
+			var proto_heading := Label.new()
+			proto_heading.text = "13 类机械约束单物体验证原型"
+			proto_heading.modulate = Color("a8b9d2")
+			proto_heading.add_theme_font_size_override("font_size", 15)
+			_catalog.add_child(proto_heading)
+			var proto_chips := HFlowContainer.new()
+			_catalog.add_child(proto_chips)
+			for proto_id: String in DuelItems.PROTOTYPE_IDS:
+				_button(
+					proto_chips,
+					DuelConstraintPrototypes.short_label(proto_id),
+					launch.bind("physics_lab", { "mode": "single", "item": proto_id }),
 				)
 		elif group == "showcase":
 			_button(_catalog, "热狗快测", launch.bind("duel_showcase", { "sample_mode": "hotdog" }))

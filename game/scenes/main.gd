@@ -77,6 +77,7 @@ func _ready() -> void:
 	prep.countdown_tick.connect(audio.on_countdown_tick)
 	prep.release_locked.connect(_release)
 	race.contact.connect(audio.on_race_contact)
+	race.constraint_event.connect(audio.on_race_constraint_event)
 	race.wall_bounce.connect(audio.on_race_wall_bounce)
 	race.motion.connect(audio.on_race_motion)
 	race.lane_settled.connect(audio.on_race_lane_settled)

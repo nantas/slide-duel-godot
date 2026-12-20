@@ -1,34 +1,33 @@
 {
-  "schema_version": 1,
-  "required_track_surfaces": [
-    "deck",
-    "wall",
-    "stop"
+  "schema_version": 2,
+  "supported_schema_versions": [1, 2],
+  "required_track_surfaces": ["deck", "wall", "stop"],
+  "track_fields": ["label", "friction", "bounce"],
+  "material_fields": ["label", "friction", "bounce", "angular_damp", "rolling_damp", "sample_only"],
+  "item_fields": ["label", "sample_only", "scoring_policy", "scoring_part_id", "motor_settle_policy", "parts", "constraints"],
+  "part_fields": ["label", "material_id", "mass", "gravity_scale", "air_drag_x", "air_drag_y", "membrane"],
+  "membrane_fields": ["terminal", "lift"],
+  "constraint_kinds": [
+    "ball_socket", "hinge", "prismatic", "cylindrical", "spring", "torsion_spring", "universal",
+    "rope", "rod", "plane", "weld", "rigid", "no_collision"
   ],
-  "track_fields": [
-    "label",
-    "friction",
-    "bounce"
-  ],
-  "material_fields": [
-    "label",
-    "friction",
-    "bounce",
-    "angular_damp",
-    "rolling_damp",
-    "sample_only"
-  ],
-  "part_fields": [
-    "label",
-    "material_id",
-    "mass",
-    "gravity_scale",
-    "air_drag_x",
-    "air_drag_y",
-    "membrane"
-  ],
-  "membrane_fields": [
-    "terminal",
-    "lift"
-  ]
+  "constraint_common_fields": ["id", "kind", "part_a", "part_b", "enabled", "exclude_collision", "frame_a", "frame_b", "visual"],
+  "frame_fields": ["origin", "axis", "secondary_axis", "basis", "quaternion"],
+  "actuator_fields": ["type", "target_velocity", "motor_max_acceleration", "motor_max_force", "motor_max_torque", "target_value", "speed", "responsiveness", "servo_max_force", "servo_max_torque"],
+  "visual_fields": ["mode", "template", "coils", "radius", "thickness"],
+  "constraint_kind_fields": {
+    "ball_socket": ["limits_enabled", "upper_angle", "twist_limits_enabled", "twist_lower_angle", "twist_upper_angle", "restitution", "max_friction_torque"],
+    "hinge": ["limits_enabled", "lower_angle", "upper_angle", "restitution", "angular_actuator"],
+    "prismatic": ["limits_enabled", "lower_limit", "upper_limit", "restitution", "linear_actuator"],
+    "cylindrical": ["inclination_angle", "limits_enabled", "lower_limit", "upper_limit", "restitution", "linear_actuator", "angular_limits_enabled", "lower_angle", "upper_angle", "angular_restitution", "angular_actuator"],
+    "spring": ["free_length", "stiffness", "damping", "max_force", "limits_enabled", "min_length", "max_length"],
+    "torsion_spring": ["stiffness", "damping", "max_force", "max_torque", "limits_enabled", "max_angle", "restitution"],
+    "universal": ["limits_enabled", "max_angle", "restitution"],
+    "rope": ["length", "restitution", "winch_enabled", "winch_target", "winch_speed", "winch_force", "winch_responsiveness"],
+    "rod": ["length", "limits_enabled", "limit_angle0", "limit_angle1"],
+    "plane": [],
+    "weld": [],
+    "rigid": ["align_on_mount"],
+    "no_collision": []
+  }
 }

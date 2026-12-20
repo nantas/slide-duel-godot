@@ -18,6 +18,8 @@ const IDS: Array[String] = [
 	"poop_plush",
 ]
 const SAMPLE_IDS: Array[String] = ["hotdog", "nunchaku"]
+const PROTOTYPE_IDS := DuelConstraintPrototypes.IDS
+const PROTOTYPE_POSES := DuelConstraintPrototypes.POSES
 const SAMPLE_SIGNOFFS := "res://entities/items/sample_signoffs.json"
 const HOTDOG_POSES := ["hotdog_cradled", "hotdog_inverted"]
 const NUNCHAKU_POSES := ["nunchaku_flat", "nunchaku_upright", "nunchaku_tilted", "nunchaku_rotated"]
@@ -76,12 +78,14 @@ static func can_display(id: String) -> bool:
 
 
 static func can_simulate(id: String) -> bool:
-	return id in SIMULATION_IDS or id in SAMPLE_IDS
+	return id in SIMULATION_IDS or id in SAMPLE_IDS or id in PROTOTYPE_IDS
 
 
 static func race_fixture(id: String, fixture_id: String) -> Fixture:
 	if id in SAMPLE_IDS:
 		return sample_fixture(id, fixture_id)
+	if id in PROTOTYPE_IDS:
+		return DuelConstraintPrototypes.fixture(id, fixture_id)
 	return gameplay_fixture(id, fixture_id)
 
 
@@ -525,6 +529,8 @@ static func _build_item(id: String) -> Item:
 					Vector3(0, PI / 2, 0.2),
 				],
 			)
+	if DuelConstraintPrototypes.is_prototype(id):
+		return DuelConstraintPrototypes.build_item(id)
 	return null
 
 

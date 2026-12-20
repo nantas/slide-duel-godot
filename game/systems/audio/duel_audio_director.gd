@@ -26,6 +26,7 @@ var _spawn_times: Dictionary[String, float] = { }
 var _grace: Dictionary[String, float] = { }
 var _last_pick := ""
 var _item_ready: Dictionary[String, float] = { }
+var _constraint_ready: Dictionary[String, float] = { }
 var _lane_ready: Dictionary[int, float] = { }
 var _bounced: Dictionary[int, bool] = { }
 var _settled: Dictionary[int, bool] = { }
@@ -253,6 +254,23 @@ func on_race_contact(lane: int, item_id: String, speed: float) -> void:
 	_impact(item_id, clampf(speed / 2.0, 0.0, 1.0))
 
 
+func on_race_constraint_event(lane: int, item_id: String, event: Dictionary) -> void:
+	var intensity := float(event.get("intensity", 0.0))
+	if not _racing(lane) or not is_finite(intensity) or intensity < 0.20:
+		return
+	if not DuelSounds.TIMBRES.has(item_id):
+		return
+	var key := "%d:%s:%s" % [
+		lane,
+		str(event.get("constraint_id", event.get("id", ""))),
+		str(event.get("event_type", "")),
+	]
+	if _clock + EPSILON < _constraint_ready.get(key, -INF):
+		return
+	_constraint_ready[key] = _clock + COOLDOWN
+	_impact(item_id, clampf(intensity / 2.0, 0.15, 0.85))
+
+
 func on_race_wall_bounce(lane: int) -> void:
 	if _racing(lane) and not _bounced.has(lane):
 		_bounced[lane] = true
@@ -312,6 +330,7 @@ func stop_all_ephemeral() -> void:
 	_session += 1
 	_pending.clear()
 	_requested = ""
+	_constraint_ready.clear()
 	_stop_effects()
 	_stop_music()
 
@@ -341,6 +360,7 @@ func _reset_attempt() -> void:
 	_spawn_times.clear()
 	_grace.clear()
 	_item_ready.clear()
+	_constraint_ready.clear()
 	_lane_ready.clear()
 	_bounced.clear()
 	_settled.clear()
