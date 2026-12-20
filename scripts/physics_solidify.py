@@ -59,19 +59,30 @@ def _schema_fields() -> dict[str, set[str]]:
     }
 
 
+def _required_track_surfaces() -> list[str]:
+    schema = _read_json(repo_root() / SCHEMA_REL)
+    required = schema.get("required_track_surfaces")
+    if not isinstance(required, list) or not required:
+        raise SolidifyError("physics_catalog.schema.json 的 required_track_surfaces 必须是非空列表")
+    return [str(surface) for surface in required]
+
+
 def validate_catalog(catalog: Any) -> list[str]:
-    fields = _schema_fields()
+    try:
+        fields = _schema_fields()
+        required_track_surfaces = _required_track_surfaces()
+    except (FileNotFoundError, json.JSONDecodeError, KeyError, SolidifyError) as error:
+        return [str(error)]
     errors: list[str] = []
-    if not isinstance(catalog, dict):
-        return ["catalog 必须是 JSON 对象"]
-    if catalog.get("schema_version") != 1:
-        errors.append(f"不支持的 schema_version：{catalog.get('schema_version')}")
+    version = catalog.get("schema_version") if isinstance(catalog, dict) else None
+    if isinstance(version, bool) or not isinstance(version, (int, float)) or not math.isfinite(float(version)) or float(version) != 1.0:
+        errors.append(f"不支持的 schema_version：{version}")
 
     track_surfaces = catalog.get("track_surfaces")
     if not isinstance(track_surfaces, dict):
         errors.append("缺少 track_surfaces 对象")
     else:
-        for sid in ("deck", "wall", "stop"):
+        for sid in required_track_surfaces:
             entry = track_surfaces.get(sid)
             if not isinstance(entry, dict):
                 errors.append(f"缺少赛道表面：{sid}")

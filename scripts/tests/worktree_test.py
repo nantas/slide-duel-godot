@@ -1,5 +1,7 @@
 import subprocess
 import unittest
+from contextlib import redirect_stderr
+import io
 from unittest import mock
 
 from scripts import worktree
@@ -7,8 +9,9 @@ from scripts import worktree
 
 class WorktreeTest(unittest.TestCase):
     def test_unknown_action_exits_with_argparse_code_two(self):
-        with self.assertRaises(SystemExit) as raised:
-            worktree.main(["rename", "feature"])
+        with redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit) as raised:
+                worktree.main(["rename", "feature"])
         self.assertEqual(raised.exception.code, 2)
 
     def test_dirty_worktree_is_rejected_before_remove(self):

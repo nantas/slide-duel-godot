@@ -228,3 +228,17 @@ func test_schema_rejects_unknown_part_field() -> void:
 	var invalid := DuelPhysicsCatalog.saved_snapshot()
 	invalid.items.mug.parts.mug["unknown_field"] = 1
 	assert_str(DuelPhysicsCatalog.validate_snapshot(invalid)).is_not_empty()
+
+
+func test_schema_missing_required_track_surfaces_fails_closed() -> void:
+	DuelPhysicsCatalog.reset_for_tests()
+	DuelPhysicsCatalog.reload_from_disk()
+	var original_schema := DuelPhysicsCatalog.load_snapshot_from_file(
+		"res://entities/items/physics_catalog.schema.json",
+	)
+	var broken_schema := original_schema.duplicate(true)
+	broken_schema.erase("required_track_surfaces")
+	DuelPhysicsCatalog.set_schema_for_tests(broken_schema)
+	var err := DuelPhysicsCatalog.validate_snapshot(DuelPhysicsCatalog.saved_snapshot())
+	DuelPhysicsCatalog.reset_for_tests()
+	assert_str(err).contains("required_track_surfaces")

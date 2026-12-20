@@ -7,6 +7,11 @@ set working-directory := "../.."
 default:
     @exec just help check
 
+[doc("校验五层单向依赖、子进程超时、检查半径闭合、物理目录 Schema 与 ADR 基线。")]
+architecture *ARGS:
+    @case "$#:${1:-}" in 1:-h|1:--help) exec just help check architecture ;; esac; \
+      exec python3 -B scripts/check_architecture.py --strict "$@"
+
 # 检查项目 GDScript 格式。
 fmt ARG="":
     @case "${1:-}" in -h|--help) exec just help check fmt ;; '') ;; *) echo 'Usage: just check fmt' >&2; exit 2 ;; esac; \
@@ -59,9 +64,7 @@ punctuation ARG="":
 # 运行 Python 开发工具的回归测试。
 scripts ARG="":
     @case "${1:-}" in -h|--help) exec just help check scripts ;; '') ;; *) echo 'Usage: just check scripts' >&2; exit 2 ;; esac; \
-      env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_OBJECT_DIRECTORY \
-        -u GIT_ALTERNATE_OBJECT_DIRECTORIES -u GIT_COMMON_DIR -u GIT_PREFIX \
-        python3 -B -m unittest discover -s scripts/tests -p "*_test.py"
+      python3 -B -c 'import os, subprocess, sys; env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}; raise SystemExit(subprocess.call([sys.executable, "-B", "-m", "unittest", "discover", "-s", "scripts/tests", "-p", "*_test.py"], env=env))'
 
 # 按暂存区选查格式、lint、标点和工具测试。完整验证使用 check affected。
 pre-commit ARG="":
@@ -107,4 +110,4 @@ solidify *ARGS:
 # 运行全部素材、Sculta、Blender、格式、lint、标点、工具测试和单测。
 all ARG="":
     @case "${1:-}" in -h|--help) exec just help check all ;; '') ;; *) echo 'Usage: just check all' >&2; exit 2 ;; esac; \
-      just check assets && just check sculta && just check blender && just check fmt && just check lint && just check punctuation && just check scripts && exec just check unit
+      just check assets && just check sculta && just check blender && just check fmt && just check lint && just check punctuation && just check architecture && just check scripts && exec just check unit

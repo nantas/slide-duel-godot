@@ -71,7 +71,7 @@ class CheckPunctuationTest(unittest.TestCase):
             *(str(path.relative_to(ROOT)) for path in sorted((ROOT / "just").glob("*/mod.just"))),
         ):
             self.create_file(name, (ROOT / name).read_text(encoding="utf-8"))
-        self.create_file("check-radius.json", '[{"checks":["just check punctuation"],"files":["**/*.md"]}]\n')
+        self.create_file("check-radius.json", '[{"checks":["just check punctuation"],"files":["!game/.godot/**","!game/addons/**","!game/reports/**","**/*.md",".githooks/","check-radius.json","just/","justfile","scripts/"]}]\n')
         self.create_file("README.md", "暂存违规 \u2026\n")
         self.create_file("check-radius.json", "[]\n", tracked=False)
         self.create_file("README.md", "工作区已修正。\n", tracked=False)

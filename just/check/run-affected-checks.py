@@ -4,29 +4,26 @@ import argparse
 import json
 import os
 from pathlib import Path, PurePosixPath
+import re
 import shlex
 import subprocess
 import sys
 
+ROOT_DIR = Path(__file__).resolve().parents[2]
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
 
 CONFIG = Path("check-radius.json")
-GIT_CONTEXT_KEYS = (
-    "GIT_DIR",
-    "GIT_WORK_TREE",
-    "GIT_INDEX_FILE",
-    "GIT_OBJECT_DIRECTORY",
-    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
-    "GIT_COMMON_DIR",
-    "GIT_PREFIX",
-)
-
-
 def clean_git_environment():
-    environment = os.environ.copy()
-    for key in GIT_CONTEXT_KEYS:
-        environment.pop(key, None)
-    return environment
+    return {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
 
+
+def allowed_unmatched(path):
+    if path.endswith("/.gitkeep"):
+        return True
+    from scripts.check_architecture import STATIC_UNCHECKED_ALLOWLIST
+    return path in STATIC_UNCHECKED_ALLOWLIST
 
 def git_comparison(pre_commit):
     if pre_commit:
@@ -85,7 +82,6 @@ def parse_check(value):
 def load_rules(*, staged):
     if staged:
         content = subprocess.check_output(["git", "show", f":{CONFIG}"], timeout=30).decode("utf-8")
-
     else:
         content = CONFIG.read_text(encoding="utf-8")
     try:
@@ -94,7 +90,14 @@ def load_rules(*, staged):
         raise ValueError(f"{CONFIG}:{error.lineno}:{error.colno} JSON 格式错误：{error.msg}") from error
     if not isinstance(rules, list):
         raise ValueError(f"{CONFIG} 的顶层应为规则数组。")
-
+    recipe_file = Path(__file__).resolve().parent / "mod.just"
+    recipe_names = set()
+    for line in recipe_file.read_text(encoding="utf-8").splitlines():
+        if line.startswith("[") or not line or line.startswith(" ") or line.startswith("#"):
+            continue
+        match = re.match(r"([A-Za-z][A-Za-z0-9_-]*)\b.*:", line)
+        if match:
+            recipe_names.add(match.group(1))
     for index, rule in enumerate(rules, start=1):
         location = f"{CONFIG} 的第 {index} 条规则"
         if not isinstance(rule, dict) or rule.keys() != {"checks", "files"}:
@@ -103,9 +106,14 @@ def load_rules(*, staged):
         if not isinstance(checks, list) or not checks:
             raise ValueError(f"{location}的 checks 应为非空数组。")
         try:
-            rule["checks"] = [parse_check(check) for check in checks]
+            parsed_checks = [parse_check(check) for check in checks]
         except ValueError as error:
             raise ValueError(f"{location}的 checks 无效：{error}") from error
+        for command in parsed_checks:
+            recipe = check_recipe(command)
+            if recipe not in recipe_names:
+                raise ValueError(f"{location}引用了不存在的 Just 配方：{recipe}")
+        rule["checks"] = parsed_checks
         files = rule["files"]
         if not isinstance(files, list) or not files or not all(map(is_repo_glob, files)):
             raise ValueError(f"{location}的 files 应为非空的仓库相对路径或 glob 数组。")
@@ -161,18 +169,33 @@ def main():
         comparison = git_comparison(args.pre_commit)
         rules = load_rules(staged=args.pre_commit)
         selected, unmatched = select_checks(comparison, rules, args.pre_commit)
+        unmatched = {path for path in unmatched if not allowed_unmatched(path)}
+        unit_paths = set()
+        if args.pre_commit:
+            for rule in rules:
+                if any(check_recipe(check) == "unit" for check in rule["checks"]):
+                    unit_paths.update(diff_paths(comparison, map(glob_pathspec, rule["files"])))
         for path in sorted(unmatched):
             print(f"未匹配检查：{path}", flush=True)
+        strict_unmatched = args.pre_commit or os.environ.get("CI", "") not in ("", "false", "0")
+        if unmatched and strict_unmatched:
+            for check, paths in selected.items():
+                print(f"{shlex.join(check)} <- {', '.join(sorted(paths))}", flush=True)
+            return 1
+        if unit_paths and args.pre_commit:
+            print(f"已跳过 just check unit（触发路径：{', '.join(sorted(unit_paths))}），提交后推送前请手动运行 just check unit。", flush=True)
         if not selected:
+            if unit_paths and args.pre_commit:
+                return 0
             print("没有匹配的检查，跳过。", flush=True)
             return 0
         for check, paths in selected.items():
             print(f"{shlex.join(check)} <- {', '.join(sorted(paths))}", flush=True)
         if not args.dry_run:
             for check in selected:
-                env = clean_git_environment() if check_recipe(check) == "scripts" else None
+                env = clean_git_environment()
                 if args.pre_commit and check_recipe(check) == "punctuation":
-                    env = {**os.environ, "GODOT_PUNCTUATION_STAGED": "1"}
+                    env["GODOT_PUNCTUATION_STAGED"] = "1"
                 timeout = check_timeout(check)
                 try:
                     subprocess.run(check, check=True, env=env, timeout=timeout)

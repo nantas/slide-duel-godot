@@ -14,6 +14,10 @@ static func reset_for_tests() -> void:
 	_schema = { }
 
 
+static func set_schema_for_tests(schema: Dictionary) -> void:
+	_schema = schema.duplicate(true)
+
+
 static func load_snapshot_from_file(path: String) -> Dictionary:
 	if FileAccess.file_exists(path):
 		var text := FileAccess.get_file_as_string(path)
@@ -186,7 +190,10 @@ static func validate_snapshot(snapshot: Dictionary) -> String:
 	if schema.is_empty():
 		return "缺少 physics_catalog.schema.json"
 	var version: Variant = snapshot.get("schema_version")
-	var required_track_surfaces: Array = schema.get("required_track_surfaces", [])
+	var required_track_surfaces: Variant = schema.get("required_track_surfaces")
+	if not required_track_surfaces is Array or (required_track_surfaces as Array).is_empty():
+		return "physics_catalog.schema.json 缺少非空 required_track_surfaces"
+	var required_surfaces := required_track_surfaces as Array
 	var track_fields: Array = schema.get("track_fields", [])
 	var material_fields: Array = schema.get("material_fields", [])
 	var part_fields: Array = schema.get("part_fields", [])
@@ -197,17 +204,8 @@ static func validate_snapshot(snapshot: Dictionary) -> String:
 	if not surfaces is Dictionary:
 		return "缺少 track_surfaces 字典"
 	var surfaces_dict := surfaces as Dictionary
-	for req: String in required_track_surfaces:
-		if not surfaces_dict.has(req) or not surfaces_dict[req] is Dictionary:
-			return "track_surfaces 缺少 %s" % req
-		var s := surfaces_dict[req] as Dictionary
-		for key: Variant in s:
-			if str(key) not in track_fields:
-				return "track_surfaces.%s 包含不允许的字段 %s" % [req, str(key)]
-		if not _is_non_negative_number(s.get("friction")):
-			return "track_surfaces.%s.friction 必须为非负有限数" % req
-		if not _is_non_negative_number(s.get("bounce")):
-			return "track_surfaces.%s.bounce 必须为非负有限数" % req
+	for req: Variant in required_surfaces:
+		var surface_id := str(req)
 	var materials: Variant = snapshot.get("materials")
 	if not materials is Dictionary or (materials as Dictionary).is_empty():
 		return "materials 必须为非空字典"

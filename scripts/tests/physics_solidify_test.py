@@ -114,6 +114,14 @@ class PhysicsSolidifyTest(unittest.TestCase):
             self.assertTrue((root / physics_solidify.TUNING_DIR_REL / physics_solidify.LAST_DRAFT_NAME).is_file())
             self.assertTrue((root / physics_solidify.TUNING_DIR_REL / physics_solidify.SUMMARY_NAME).is_file())
 
+    def test_validation_rejects_missing_required_track_surfaces(self):
+        schema_path = self.repo_root / physics_solidify.SCHEMA_REL
+        schema = json.loads(schema_path.read_text(encoding="utf-8"))
+        schema.pop("required_track_surfaces", None)
+        with mock.patch.object(physics_solidify, "_read_json", return_value=schema):
+            errors = physics_solidify.validate_catalog(self.real_catalog)
+        self.assertTrue(any("required_track_surfaces" in error for error in errors))
+
     def test_validation_rejects_zero_membrane_terminal_and_foreign_material_fields(self):
         zero_mem = copy.deepcopy(self.real_catalog)
         zero_mem["items"]["hotdog"]["parts"]["bun"]["membrane"] = {"terminal": 0.0, "lift": 0.0}
@@ -235,6 +243,8 @@ class PhysicsSolidifyTest(unittest.TestCase):
         status_env = physics_solidify.evaluate_signoff_status(signoff_data, live_after_track_edit)
         self.assertEqual(status_env["confirmed_formal_ids"], [])
         self.assertEqual(set(status_env["stale_items"]), {"balloon", "mug", "hotdog"})
+
+
     def test_calibration_timeout_is_reported_without_writing_catalog(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

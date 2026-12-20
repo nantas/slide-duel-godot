@@ -1,18 +1,30 @@
 [
   {
-    "checks": [
-      "just check assets"
-    ],
+    "checks": ["just check architecture"],
     "files": [
-      "game/assets/",
-      "just/assets/mod.just",
-      "scripts/assets.py"
+      "!game/.godot/**",
+      "!game/addons/**",
+      "!game/reports/**",
+      ".agents/skills/**/*.py",
+      "check-radius.json",
+      "docs/adr/",
+      "docs/index.md",
+      "game/**/*.gd",
+      "game/**/*.tres",
+      "game/**/*.tscn",
+      "game/entities/items/physics_catalog.json",
+      "game/entities/items/physics_catalog.schema.json",
+      "just/**/*.py",
+      "just/check/mod.just",
+      "scripts/**/*.py"
     ]
   },
   {
-    "checks": [
-      "just check blender"
-    ],
+    "checks": ["just check assets"],
+    "files": ["game/assets/", "just/assets/mod.just", "scripts/assets.py"]
+  },
+  {
+    "checks": ["just check blender"],
     "files": [
       "game/assets/duel_assets.json",
       "game/assets/duel_local/models/*.glb",
@@ -23,9 +35,7 @@
     ]
   },
   {
-    "checks": [
-      "just check sculta"
-    ],
+    "checks": ["just check sculta"],
     "files": [
       "!game/.godot/**",
       "!game/addons/**",
@@ -37,10 +47,7 @@
     ]
   },
   {
-    "checks": [
-      "just check fmt",
-      "just check lint"
-    ],
+    "checks": ["just check fmt", "just check lint"],
     "files": [
       "!game/.godot/**",
       "!game/addons/**",
@@ -51,9 +58,7 @@
     ]
   },
   {
-    "checks": [
-      "just check unit"
-    ],
+    "checks": ["just check unit"],
     "files": [
       "!game/**/*.md",
       "!game/.godot/**",
@@ -67,9 +72,7 @@
     ]
   },
   {
-    "checks": [
-      "just check punctuation"
-    ],
+    "checks": ["just check punctuation"],
     "files": [
       "!CHANGELOG.md",
       "!game/.godot/**",
@@ -81,10 +84,9 @@
     ]
   },
   {
-    "checks": [
-      "just check scripts"
-    ],
+    "checks": ["just check scripts"],
     "files": [
+      ".agents/skills/**/*.py",
       ".githooks/commit-msg",
       ".githooks/pre-commit",
       "check-radius.json",
