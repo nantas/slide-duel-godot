@@ -206,6 +206,16 @@ static func validate_snapshot(snapshot: Dictionary) -> String:
 	var surfaces_dict := surfaces as Dictionary
 	for req: Variant in required_surfaces:
 		var surface_id := str(req)
+		if not surfaces_dict.has(surface_id) or not surfaces_dict[surface_id] is Dictionary:
+			return "track_surfaces 缺少 %s" % surface_id
+		var s := surfaces_dict[surface_id] as Dictionary
+		for key: Variant in s:
+			if str(key) not in track_fields:
+				return "track_surfaces.%s 包含不允许的字段 %s" % [surface_id, str(key)]
+		if not _is_non_negative_number(s.get("friction")):
+			return "track_surfaces.%s.friction 必须为非负有限数" % surface_id
+		if not _is_non_negative_number(s.get("bounce")):
+			return "track_surfaces.%s.bounce 必须为非负有限数" % surface_id
 	var materials: Variant = snapshot.get("materials")
 	if not materials is Dictionary or (materials as Dictionary).is_empty():
 		return "materials 必须为非空字典"

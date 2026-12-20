@@ -57,9 +57,28 @@ def current_sha() -> str:
     return result.stdout.strip()
 
 
-def clean_import_jitter() -> None:
+def snapshot_dirty_imports() -> set[str]:
+    result = subprocess.run(
+        ["git", "status", "--porcelain", "-z", "--", ":(top,glob)**/*.import"],
+        cwd=ROOT,
+        capture_output=True,
+        text=False,
+        check=False,
+        timeout=20.0,
+    )
+    dirty: set[str] = set()
+    for entry in result.stdout.split(b"\0"):
+        if len(entry) > 3:
+            dirty.add(os.fsdecode(entry[3:]))
+    return dirty
+
+
+def restore_new_import_jitter(pre_dirty: set[str]) -> None:
+    newly_dirty = sorted(snapshot_dirty_imports() - pre_dirty)
+    if not newly_dirty:
+        return
     subprocess.run(
-        ["git", "checkout", "--", "*.import"],
+        ["git", "checkout", "--", *newly_dirty],
         cwd=ROOT,
         capture_output=True,
         text=True,
@@ -220,8 +239,11 @@ def launch(args: argparse.Namespace) -> int:
     if needs_build:
         if not args.build_if_needed:
             raise RuntimeError("game/web/ 未构建或 git_sha 已过期，请传入 --build-if-needed 先串行导出 Web 包")
-        build_res = run_command(["just", "preview", "build"], timeout=300.0)
-        clean_import_jitter()
+        pre_dirty = snapshot_dirty_imports()
+        try:
+            build_res = run_command(["just", "preview", "build"], timeout=300.0)
+        finally:
+            restore_new_import_jitter(pre_dirty)
         save_json(artifact_dir(run_id) / "build.json", build_res)
         if build_res["exit_code"] != 0:
             raise RuntimeError("Web 构建失败：" + (build_res["stderr"] or build_res["stdout"]))
@@ -371,6 +393,7 @@ def latest_manifest(since_ts: float) -> Path:
 def headless(args: argparse.Namespace) -> int:
     run_id = validate_run_id(args.run_id)
     require_no_godot()
+    pre_dirty = snapshot_dirty_imports()
     try:
         if args.kind == "duel-replay":
             started = time.time()
@@ -433,7 +456,7 @@ def headless(args: argparse.Namespace) -> int:
                 "summary": {"exit_codes": [res["exit_code"]]},
             }
     finally:
-        clean_import_jitter()
+        restore_new_import_jitter(pre_dirty)
     save_json(artifact_dir(run_id) / f"headless-{args.kind}.json", payload)
     print(json.dumps(payload, ensure_ascii=False, indent=2))
     return 0 if all(item["exit_code"] == 0 for item in results) else 1
@@ -464,10 +487,11 @@ def capture(args: argparse.Namespace) -> int:
         run_id,
         *extra_flags,
     ]
+    pre_dirty = snapshot_dirty_imports()
     try:
         res = run_command(cmd, timeout=180.0)
     finally:
-        clean_import_jitter()
+        restore_new_import_jitter(pre_dirty)
     run_json_path = out_dir / "godot_run.json"
     run_meta = json.loads(run_json_path.read_text(encoding="utf-8")) if run_json_path.is_file() else {}
     ok = res["exit_code"] == 0 and run_meta.get("status") == "passed" and bool(run_meta.get("screenshots"))

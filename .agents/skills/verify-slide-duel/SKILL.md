@@ -64,7 +64,7 @@ description: 驱动重力对决的统一 Web 预览、本机调参草稿接口�
 
 ## Helpers
 
-本技能自带可执行脚本 `.agents/skills/verify-slide-duel/scripts/verify_ctl.py`（Python 3.9+ 标准库，全部子进程与 HTTP 请求均设正有限超时，每次 Godot 运行后自动复位 `.import` 时间戳抖动）。
+本技能自带可执行脚本 `.agents/skills/verify-slide-duel/scripts/verify_ctl.py`（Python 3.9+ 标准库，全部子进程与 HTTP 请求均设正有限超时，每次 Godot 运行前快照已有未提交的 `.import` 改动且仅复位本轮新产生的 `.import` 时间戳抖动）。
 
 ```bash
 .agents/skills/verify-slide-duel/scripts/verify_ctl.py --help

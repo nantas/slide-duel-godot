@@ -43,6 +43,10 @@ class PhysicsSolidifyTest(unittest.TestCase):
         errors = physics_solidify.validate_catalog(broken)
         self.assertGreaterEqual(len(errors), 3)
 
+    def test_validation_rejects_non_dict_catalog_without_raising(self):
+        self.assertEqual(physics_solidify.validate_catalog([]), ["catalog 必须是 JSON 对象"])
+        self.assertEqual(physics_solidify.validate_catalog("invalid"), ["catalog 必须是 JSON 对象"])
+
     def test_single_item_edit_only_affects_that_item(self):
         after = copy.deepcopy(self.real_catalog)
         after["items"]["mug"]["parts"]["mug"]["mass"] = 0.52

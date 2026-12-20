@@ -242,3 +242,28 @@ func test_schema_missing_required_track_surfaces_fails_closed() -> void:
 	var err := DuelPhysicsCatalog.validate_snapshot(DuelPhysicsCatalog.saved_snapshot())
 	DuelPhysicsCatalog.reset_for_tests()
 	assert_str(err).contains("required_track_surfaces")
+	assert_str(DuelPhysicsCatalog.validate_snapshot(DuelPhysicsCatalog.saved_snapshot())).is_empty()
+
+
+func test_validate_snapshot_rejects_missing_and_invalid_track_surface() -> void:
+	var missing_deck := DuelPhysicsCatalog.saved_snapshot()
+	missing_deck.track_surfaces.erase("deck")
+	assert_str(DuelPhysicsCatalog.validate_snapshot(missing_deck)).contains(
+		"track_surfaces 缺少 deck"
+	)
+
+	var unknown_key := DuelPhysicsCatalog.saved_snapshot()
+	unknown_key.track_surfaces.deck["unknown_field"] = 1
+	assert_str(DuelPhysicsCatalog.validate_snapshot(unknown_key)).contains("unknown_field")
+
+	var negative_friction := DuelPhysicsCatalog.saved_snapshot()
+	negative_friction.track_surfaces.deck["friction"] = -0.1
+	assert_str(DuelPhysicsCatalog.validate_snapshot(negative_friction)).contains(
+		"track_surfaces.deck.friction"
+	)
+
+	var negative_bounce := DuelPhysicsCatalog.saved_snapshot()
+	negative_bounce.track_surfaces.stop["bounce"] = -0.2
+	assert_str(DuelPhysicsCatalog.validate_snapshot(negative_bounce)).contains(
+		"track_surfaces.stop.bounce"
+	)

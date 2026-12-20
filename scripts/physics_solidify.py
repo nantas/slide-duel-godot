@@ -68,13 +68,15 @@ def _required_track_surfaces() -> list[str]:
 
 
 def validate_catalog(catalog: Any) -> list[str]:
+    if not isinstance(catalog, dict):
+        return ["catalog 必须是 JSON 对象"]
     try:
         fields = _schema_fields()
         required_track_surfaces = _required_track_surfaces()
     except (FileNotFoundError, json.JSONDecodeError, KeyError, SolidifyError) as error:
         return [str(error)]
     errors: list[str] = []
-    version = catalog.get("schema_version") if isinstance(catalog, dict) else None
+    version = catalog.get("schema_version")
     if isinstance(version, bool) or not isinstance(version, (int, float)) or not math.isfinite(float(version)) or float(version) != 1.0:
         errors.append(f"不支持的 schema_version：{version}")
 
