@@ -17,7 +17,9 @@
 ### 开发检查
 
 - `just check affected` 根据 Git 暂存区的改动运行相关检查。
-- `just check all` 运行素材校验、Sculta 源文件校验、格式检查、lint、Markdown 正文标点、Python 工具回归和 Godot 单测。
+- `just check architecture` 校验五层单向依赖、场景边界、类名和资源路径门禁。
+- `just check blender` 校验 Blender 碰撞体与产物清单。
+- `just check all` 运行素材校验、Sculta 源文件校验、格式检查、lint、架构、Blender、Markdown 正文标点、Python 工具回归和 Godot 单测。
 
 原型阶段的 3D 占位模型用 Sculta 编写。`just assets sculta <源文件>` 把 `.sculta` 编译为 `.glb`，`just check sculta` 校验全部源文件。流程见[原型 3D 建模](workflows/prototype-3d.md)。
 
@@ -33,13 +35,10 @@
 
 ## 体验测试（Playtest）
 
-把专项体验场景放在 [game/playtests/](game/playtests/)，由 [PreviewShell](game/scenes/preview_shell.gd) 挂到统一 Web 预览。仓库内置可复跑样例 [smoke_playtest.tscn](game/playtests/smoke_playtest.tscn)。在仓库根目录运行 `just preview`，用浏览器打开命令打印的本机或局域网地址：
+统一 Web 预览由 [PreviewShell](game/scenes/preview_shell.gd) 挂载。运行 `just preview` 后，用 `case` 查询参数打开以下 6 个入口：`duel_main`、`physics_lab`、`items`、`items_tall`、`duel_showcase`、`smoke`。其中 `physics_lab` 支持 9 个 `preset` 值：`nunchaku`、`hotdog`、`rope_limit`、`joint_dof`、`jointed`、`overtake`、`wall_rebound`、`same_cell`、`catalog`。
 
-- 冒烟场景：`?case=smoke`。
-- 默认进入正式对局，也可指定 `?case=duel_main`。测试目录为 `?case=hub`。
-- 物理实验室：`?case=physics_lab`，双截棍预设为 `?case=physics_lab&preset=nunchaku`。
-- 物品图鉴：`?case=items`，全面屏为 `?case=items_tall`。
+统一预览还支持 `review` 指定物品审阅队列，`compare` 指定基线对比，`tall` 切换长屏参数，`seed` 固定随机种子。常用查询参数为 `case`、`preset`、`review`、`compare`、`tall`、`seed`。例如 `?case=physics_lab&preset=nunchaku` 和 `?case=physics_lab&review=hotdog&compare=baseline`。
 
-投放记录的机械复跑用 `just check replay <record>`。批量姿态试验用 `just play --headless --fixed-fps 60 -s res://playtests/duel_trials.gd`。浏览器里能打开不等于人工体验通过，构图、观感与手感仍须验收人在同版本确认。
+物理实验室、物品图鉴和音效板的验证方法见 [verify-slide-duel 验证技能](.agents/skills/verify-slide-duel/SKILL.md)。投放记录的机械复跑用 `just check replay <record>`。批量姿态试验用 `just play --headless --fixed-fps 60 -s res://playtests/duel_trials.gd`。浏览器里能打开不等于人工体验通过，构图、观感与手感仍须验收人在同版本确认。
 
 工程术语和实现说明见 [文档索引](docs/index.md)。

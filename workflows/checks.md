@@ -2,14 +2,14 @@
 
 改动后按此流程选择、运行和记录检查、单测与 Playtest。
 
-1. **选择验证**。按改动选择[检查](../specs/check-radius.md#检查命令)和[单测](../specs/coding.md#单元测试)，按候选差异选择检查时转[按变更运行检查](#按变更运行检查)。以实际文件为例：纯表现改动（如 `game/assets/ui/title.webp`）仅触发 `assets` 与 `unit`；物理或系统改动（如 `game/systems/physics/settlement.gd`、`game/systems/hud/score.gd`）触发 `fmt`、`lint` 与 `unit`。体验验收可[运行游戏](../README.md#运行游戏)，专项体验走对应 [Playtest](../README.md#体验测试playtest)。
-2. **运行验证**。新检出按需先[建立缓存](../specs/coding.md#运行与诊断)，再执行 `just check unit`（发现或执行零条用例时直接失败）及适用的体验场景。人工体验运行 `just preview`，在浏览器打开对应 `?case=`。投放记录用 `just check replay <record>` 做 60 Hz 无窗口复跑。批量姿态试验用 `just play --headless --fixed-fps 60 -s res://playtests/duel_trials.gd`。涉及入口启动时，运行 `just play --headless --quit-after 5` 验证。失败后从同一命令入口复跑。
+1. **选择验证**。按改动选择[检查](../specs/check-radius.md#检查命令)和[单测](../specs/coding.md#单元测试)，按候选差异选择检查时转[按变更运行检查](#按变更运行检查)。以实际文件为例：纯表现改动（如 `game/assets/ui/title.webp`）仅触发 `assets` 与 `unit`；物理或系统改动（如 `game/systems/physics/duel_track.gd`、`game/systems/presentation/duel_hud_layout.gd`、`game/levels/duel/duel_level.tscn`）触发 `fmt`、`lint`、`architecture` 与 `unit`。体验验收可[运行游戏](../README.md#运行游戏)，专项体验走对应 [Playtest](../README.md#体验测试playtest)。
+2. **运行验证**。新检出按需先[建立缓存](../specs/coding.md#运行与诊断)，再执行 `just check unit`（发现或执行零条用例时直接失败）及适用的体验场景。`just check unit` 严禁传 `--quit-after`，`scripts/run-gdunit.sh` 会拦截该参数。人工体验运行 `just preview`，在浏览器打开对应 `?case=`。无头 Playtest 验收使用场景自身支持的 `--auto` 或 `--quit-on-settle`。投放记录用 `just check replay <record>` 做 60 Hz 无窗口复跑。批量姿态试验用 `just play --headless --fixed-fps 60 -s res://playtests/duel_trials.gd`。失败后从同一命令入口复跑。
 3. **取证、交审与复验**。按[运行记录](../specs/pr.md#运行记录)选择证据，需要媒体时转[录制验收证据](recording.md#录制验收证据)。按[验证与评审](../specs/subagents.md#验证与评审)记录自动验证和人工体验，附实际执行的候选 SHA 或 `git write-tree`。浏览器能打开不等于人工体验通过，构图与手感必须由验收人在同版本试玩后单列结论。同版独立评审、人工退回后从同一入口重跑并复验，缺少应有证据时暂停交审并回报受阻。
 
 ## 最短可复跑示例与后续场景接入
 
 1. **干净检出到复验**：依次运行 `just init`、`just import`、`just check unit`，再运行 `just preview` 并在浏览器打开 `?case=smoke`。单测退出码应为 0。独立人工验收人在浏览器确认冒烟场景可推进。投放记录另用 `just check replay <record>` 复跑。
-2. **接入后续场景**：在 `game/playtests/` 新建场景，并登记到 `PreviewCatalog` 后，即可从 `just preview` 的目录或 `?case=` 打开。
+2. **接入后续场景**。在 `game/playtests/` 新建场景，并登记到 `PreviewCatalog` 后，即可从 `just preview` 的目录或 `?case=` 打开。架构改动还要运行 `just check architecture`。
 
 ## 按变更运行检查
 
