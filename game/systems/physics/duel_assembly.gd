@@ -7,6 +7,8 @@ static func surface(material_id: String, snapshot: Dictionary = { }) -> Dictiona
 
 
 static func spec_for(item: DuelItems.Item, snapshot: Dictionary = { }) -> AssemblySpec:
+	if DuelConstraintPrototypes.is_prototype(item.id):
+		return DuelConstraintPrototypes.build_assembly(item.id, snapshot)
 	var spec := AssemblySpec.new()
 	spec.id = item.id
 	if item.id == "hotdog":
@@ -92,6 +94,7 @@ static func spec_for(item: DuelItems.Item, snapshot: Dictionary = { }) -> Assemb
 		spec.joints.append(rope)
 	else:
 		spec.parts.append(PartSpec.new(item, snapshot))
+	_load_catalog_constraints(spec, item.id, snapshot)
 	return spec
 
 
@@ -257,6 +260,32 @@ static func derive(part: PartSpec, snapshot: Dictionary = { }) -> AssemblyState:
 		var kg := part.geometry.collider_mass(part.colliders[i], state.mass)
 		state.inertia += kg * part.geometry.unit_inertia[i]
 	return state
+
+
+static func _load_catalog_constraints(
+	spec: AssemblySpec,
+	item_id: String,
+	snapshot: Dictionary,
+) -> void:
+	var resolved_snapshot := (
+		snapshot if not snapshot.is_empty() else DuelPhysicsCatalog.active_snapshot()
+	)
+	var items: Variant = resolved_snapshot.get("items", { })
+	if not items is Dictionary or not (items as Dictionary).has(item_id):
+		return
+	var item_entry: Variant = (items as Dictionary)[item_id]
+	if not item_entry is Dictionary:
+		return
+	var entry := item_entry as Dictionary
+	spec.scoring_policy = str(entry.get("scoring_policy", spec.scoring_policy))
+	spec.scoring_part_id = str(entry.get("scoring_part_id", spec.scoring_part_id))
+	spec.motor_settle_policy = str(entry.get("motor_settle_policy", spec.motor_settle_policy))
+	var raw_constraints: Variant = entry.get("constraints", [])
+	if not raw_constraints is Array:
+		return
+	for raw: Variant in raw_constraints:
+		if raw is Dictionary:
+			spec.constraints.append(DuelConstraintSpec.from_catalog_dict(raw as Dictionary))
 
 
 class PartSpec:
@@ -429,6 +458,21 @@ class AssemblySpec:
 	var id := ""
 	var parts: Array[PartSpec] = []
 	var joints: Array[JointSpec] = []
+	var constraints: Array[DuelConstraintSpec] = []
+	var scoring_policy := "leading_part"
+	var scoring_part_id := ""
+	var motor_settle_policy := "coast_on_wrap"
+
+
+	func has_non_default_policies() -> bool:
+		return (
+			scoring_policy != "leading_part" or not scoring_part_id.is_empty()
+			or motor_settle_policy != "coast_on_wrap"
+		)
+
+
+	func canonical_policy_tuple() -> Array:
+		return ["policies:v2", scoring_policy, scoring_part_id, motor_settle_policy]
 
 
 	func part_by_id(part_id: String) -> PartSpec:

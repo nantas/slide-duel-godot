@@ -156,9 +156,30 @@ class BlenderExportTest(unittest.TestCase):
         self.spec['clearance'] = 0.003
         self.reject('间隙不足')
 
+    def test_constraint_clearance_exemption_only_skips_declared_pair(self):
+        self.spec['clearance'] = 0.003
+        self.spec['constraint_clearance_exemptions'] = [['bun', 'sausage']]
+        result = self.run_cli('check', 'hotdog')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.spec.pop('constraint_clearance_exemptions')
+        self.reject('间隙不足')
+
     def test_collider_geometry_must_still_align_when_clearance_increases(self):
         self.spec['parts']['bun']['colliders'][1]['offset'][2] -= 0.03
         self.reject('碰撞')
+
+    def test_attachment_axes_are_finite_orthonormal_and_right_handed(self):
+        self.spec['attachments'] = {
+            'hinge': {
+                'origin': [0, 0, 0],
+                'axis': [1, 0, 0],
+                'secondary_axis': [0, 1, 0],
+            },
+        }
+        result = self.run_cli('check', 'hotdog')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.spec['attachments']['hinge']['secondary_axis'] = [1, 0, 0]
+        self.reject('正交')
 
     def test_missing_hash_is_not_a_way_to_disable_validation(self):
         del self.spec['sha256']

@@ -7,6 +7,7 @@
 - [产品与设计](../PRODUCT.md)说明竖屏操作目标，以及 [DESIGN.md](../DESIGN.md) 和 Godot 界面组件之间的对应关系。
 
 - [双轨回合与投放记录](duel-round.md)说明桌面拖选、旋转盘与倒计时投放、Jolt 判停、跨场记录和十三件逐件复跑。[入口场景](../game/scenes/main.tscn) · [入口脚本](../game/scenes/main.gd)
+- [多刚体与机械约束](mechanical-constraints.md)说明物理目录 Schema v2、对标 Roblox 的 13 类机械约束混合求解、双附件帧与五桶同对冲突校验、关节可视件及单物体验证入口。[单测脚本](../game/tests/unit/duel_constraints_test.gd)
 - [Web 预览](../game/scenes/preview_shell.gd)把正式对局和 Playtest 挂到同一入口。运行 `just preview` 后，用 `?case=` 在浏览器直达用例。统一验证流程见 [verify-slide-duel](../.agents/skills/verify-slide-duel/SKILL.md)。
 - [正式对局关卡](../game/levels/duel/duel_level.tscn)、[关卡脚本](../game/levels/duel/duel_level.gd)、[模型刚体接缝](../game/levels/duel/duel_model_rig.gd)负责对局场景和物品模型的装配。
 - [对局类型](../game/systems/duel/duel_types.gd)定义跨入口复用的对局状态和结果数据。
@@ -21,6 +22,7 @@
 - [ADR 0002 JSON 物理目录与分层指纹](adr/0002-json-physics-catalog-and-layered-fingerprints.md)
 - [ADR 0003 独立 World3D 与零容差二进制回放](adr/0003-isolated-world3d-zero-tolerance-binary-replay.md)
 - [ADR 0004 关卡场景与模型刚体接缝](adr/0004-level-scenes-and-model-rig-binding.md)
+- [ADR 0005 混合机械约束引擎](adr/0005-hybrid-mechanical-constraint-engine.md)
 
 ## 文档写法
 

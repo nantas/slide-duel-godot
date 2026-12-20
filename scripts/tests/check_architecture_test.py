@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+import shutil
 import tempfile
 import unittest
 
@@ -46,6 +47,27 @@ class CheckArchitectureTest(unittest.TestCase):
         (scripts / "bad.py").write_text("import subprocess as sp\nfrom subprocess import run, Popen\nimport os\nrun([])\nsp.check_output([])\nPopen([])\nos.system('x')\n")
         errors = check_architecture.check_subprocess(root)
         self.assertGreaterEqual(len(errors), 4)
+
+    def test_rogue_and_duel_race_joint_constructors_are_rejected(self):
+        root = self.make_root()
+        bridge = root / "game/systems/physics"
+        bridge.mkdir(parents=True)
+        (bridge / "duel_joint_bridge.gd").write_text("var joint = HingeJoint3D.new()\n")
+        (bridge / "rogue.gd").write_text("var joint = HingeJoint3D.new()\n")
+        (bridge / "duel_race.gd").write_text("var legacy = PinJoint3D.new()\n")
+        (root / "game/entities/items").mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(
+            Path(__file__).resolve().parents[2] / "game/entities/items/physics_catalog.schema.json",
+            root / "game/entities/items/physics_catalog.schema.json",
+        )
+        shutil.copyfile(
+            Path(__file__).resolve().parents[2] / "game/entities/items/physics_catalog.json",
+            root / "game/entities/items/physics_catalog.json",
+        )
+        violations = check_architecture.check_schema(root)
+        self.assertTrue(any(item.startswith("game/systems/physics/rogue.gd:") for item in violations))
+        self.assertTrue(any(item.startswith("game/systems/physics/duel_race.gd:") for item in violations))
+        self.assertFalse(any(item.startswith("game/systems/physics/duel_joint_bridge.gd:") for item in violations))
 
     def test_schema_requires_track_surface_list_and_matching_keys(self):
         root = self.make_root()

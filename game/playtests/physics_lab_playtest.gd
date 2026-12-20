@@ -13,7 +13,8 @@ const PRESET_NUNCHAKU := 8
 const MODE_AB := 0
 const MODE_DUAL := 1
 const MODE_PRESET := 2
-const ITEM_IDS := DuelItems.IDS + DuelItems.SAMPLE_IDS
+const MODE_SINGLE := 3
+const ITEM_IDS := DuelItems.IDS + DuelItems.SAMPLE_IDS + DuelItems.PROTOTYPE_IDS
 const PANEL_RIGHT := -12.0
 const PANEL_TOP := 12.0
 const PRESET_IDS := [
@@ -213,6 +214,37 @@ func active_mode() -> int:
 	return _mode.selected
 
 
+func active_mode_title() -> String:
+	return _mode.get_item_text(_mode.selected) if _mode != null and _mode.selected >= 0 else ""
+
+
+func visible_item_picker_count() -> int:
+	var count := 0
+	for picker: OptionButton in _items:
+		if picker.visible:
+			count += 1
+	return count
+
+
+func item_option_count(lane: int = 0) -> int:
+	return _items[lane].item_count if lane >= 0 and lane < _items.size() else 0
+
+
+func selected_item_title(lane: int = 0) -> String:
+	if lane < 0 or lane >= _items.size() or _items[lane].selected < 0:
+		return ""
+	return _items[lane].get_item_text(_items[lane].selected)
+
+
+func pose_option_count() -> int:
+	return _pose.item_count if _pose != null else 0
+
+
+func current_launch_lane_count() -> int:
+	var initial: Variant = _record.get("initial", [])
+	return (initial as Array).size() if initial is Array else 0
+
+
 func review_item_id() -> String:
 	return _review_queue[_review_index] if is_review_mode() else ""
 
@@ -310,6 +342,7 @@ func _build_view() -> void:
 	_mode.add_item("同品 A/B 比较")
 	_mode.add_item("双物自由对局")
 	_mode.add_item("实验预设")
+	_mode.add_item("单物体验证")
 	_mode.item_selected.connect(_on_mode_selected)
 	preset_row.add_child(_mode)
 	_controls.append(_mode)
@@ -341,7 +374,8 @@ func _build_view() -> void:
 	for lane: int in 2:
 		var picker := OptionButton.new()
 		picker.fit_to_longest_item = false
-		picker.custom_minimum_size.x = 138
+		picker.custom_minimum_size.x = 186
+		picker.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		picker.tooltip_text = "投放物品" if lane == 0 else "橙轨投放物品"
 		for id: String in ITEM_IDS:
 			picker.add_item(DuelItems.get_item(id).display_name)
@@ -457,14 +491,15 @@ func _current_rig_lanes() -> Array:
 	var race := _arena.race
 	if race.state in [DuelRace.State.EMPTY, DuelRace.State.ABORTED]:
 		return []
-	if not _record.has("initial") or _record.initial.size() != 2:
+	if not _record.has("initial") or _record.initial.is_empty():
 		return []
 	var player := race.telemetry(0)
+	if player.get("anomaly", false) or not is_finite(player.get("s", NAN)):
+		return []
+	if _record.initial.size() == 1:
+		return [player, player]
 	var ai := race.telemetry(1)
-	if (
-		player.get("anomaly", false) or ai.get("anomaly", false)
-		or not is_finite(player.get("s", NAN)) or not is_finite(ai.get("s", NAN))
-	):
+	if ai.get("anomaly", false) or not is_finite(ai.get("s", NAN)):
 		return []
 	return [player, ai]
 
@@ -656,6 +691,22 @@ func _start() -> void:
 			return
 		_record = race.launch_record()
 		_arena.show_assemblies(_synthetic_specs)
+		_arena.start_race()
+		if not race.release():
+			_status.text = "需要 60 Hz 物理步"
+		return
+	elif _mode.selected == MODE_SINGLE:
+		var single_id: String = ITEM_IDS[_items[0].selected]
+		var single_pose := (
+			DuelItems.baseline_fixture(single_id)
+			if _pose.selected <= 0
+			else DuelItems.race_fixture(single_id, _pose_ids[_pose.selected])
+		)
+		if not race.prepare_single(single_id, single_pose):
+			_status.text = "姿态无效"
+			return
+		_record = race.launch_record()
+		_arena.show_launch({ "player_item": _record.initial[0].item })
 		_arena.start_race()
 		if not race.release():
 			_status.text = "需要 60 Hz 物理步"
@@ -921,11 +972,15 @@ func _update_readouts(lanes: Array, latched: bool) -> void:
 		]
 		var joints := _arena.race.lane_joint_states(lane)
 		if not joints.is_empty():
-			var joint := joints[0]
-			label.text += "\n%s  锚点间距 %.1f mm  峰值超长 %.2f mm" % [
-				joint.kind,
-				joint.distance * 1000,
-				_arena.race.max_joint_stretch(lane) * 1000,
+			var summaries := PackedStringArray()
+			for joint: DuelRace.JointState in joints:
+				summaries.append(
+					"%s 距 %.1f mm 角 %.1f°"
+					% [joint.kind, joint.distance * 1000.0, rad_to_deg(joint.angle)]
+				)
+			label.text += "\n%s  峰值超长 %.2f mm" % [
+				" | ".join(summaries),
+				_arena.race.max_joint_stretch(lane) * 1000.0,
 			]
 
 
@@ -942,6 +997,12 @@ func _finished(record: Dictionary) -> void:
 	var result := DuelReplay.result(record)
 	if result.get("anomaly", false):
 		_status.text += "    异常拦截（不结算）"
+	elif record.final.size() == 1:
+		_rig_view = {
+			"phase": PHASE.ROUND_RESULT,
+			"round_number": 1,
+			"round_result": { "winner": DuelMatch.Side.PLAYER, "same_cell": false },
+		}
 	elif not result.is_empty():
 		var titles := ["同距重投", "蓝轨胜", "橙轨胜"]
 		_status.text += "    %s" % titles[result.winner]
@@ -997,10 +1058,18 @@ func _build_review_bar(parent: Control) -> void:
 func _apply_options() -> void:
 	_review_queue = review_items(str(_options.get("review", "")))
 	var requested_item := str(_options.get("item", ""))
+	var requested_mode := str(_options.get("mode", ""))
 	if is_review_mode():
 		_review_index = maxi(0, _review_queue.find(requested_item))
 		requested_item = review_item_id()
 		_mode.select(MODE_AB)
+	elif (
+		requested_mode == "single"
+		or (requested_mode.is_empty() and requested_item in DuelItems.PROTOTYPE_IDS)
+	):
+		_mode.select(MODE_SINGLE)
+		if requested_item.is_empty():
+			requested_item = DuelItems.PROTOTYPE_IDS[0]
 	if requested_item in ITEM_IDS:
 		_items[0].select(ITEM_IDS.find(requested_item))
 	_rebuild_poses()
@@ -1067,7 +1136,7 @@ func _update_mode_controls() -> void:
 	_preset.visible = _mode.selected == MODE_PRESET
 	var catalog := not _preset.visible or _preset.selected == PRESET_CATALOG
 	_items[0].visible = catalog
-	_items[1].visible = catalog and _mode.selected != MODE_AB
+	_items[1].visible = catalog and _mode.selected not in [MODE_AB, MODE_SINGLE]
 	for lane: int in _items.size():
 		var prefix := ""
 		if _items[1].visible:
@@ -1098,6 +1167,9 @@ func _update_panel_item(lane: int = 0) -> void:
 
 func _item_poses(item_id: String) -> Array[String]:
 	var poses: Array[String] = [item_id + "_baseline"]
+	if item_id in DuelItems.PROTOTYPE_IDS:
+		poses.append_array(DuelItems.PROTOTYPE_POSES)
+		return poses
 	match item_id:
 		"hotdog":
 			poses.append_array(["hotdog_cradled", "hotdog_inverted"])
@@ -1112,7 +1184,7 @@ func _item_poses(item_id: String) -> Array[String]:
 func _rebuild_poses() -> void:
 	var previous := maxi(0, _pose.selected)
 	_pose_ids = _item_poses(ITEM_IDS[_items[0].selected])
-	if _mode.selected != MODE_AB:
+	if _mode.selected not in [MODE_AB, MODE_SINGLE]:
 		_pose_ids.resize(mini(_pose_ids.size(), _item_poses(ITEM_IDS[_items[1].selected]).size()))
 	_pose.clear()
 	_pose.add_item("裸放基线")
@@ -1132,6 +1204,12 @@ func _rebuild_poses() -> void:
 				caption = "双截棍斜放"
 			"nunchaku_rotated":
 				caption = "双截棍旋放"
+			"proto_flat":
+				caption = "平放验证"
+			"proto_tilted":
+				caption = "斜投验证"
+			"proto_spun":
+				caption = "旋投验证"
 		_pose.add_item(caption)
 	_pose.select(mini(previous, _pose.item_count - 1))
 

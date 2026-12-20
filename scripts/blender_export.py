@@ -143,6 +143,33 @@ def collider_bounds(part, shape):
     return add(center, [-v for v in extent]), add(center, extent)
 
 
+def _dot(a, b):
+    return sum(x * y for x, y in zip(vector(a), vector(b)))
+
+
+def _cross(a, b):
+    return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+
+
+def validate_attachments(spec):
+    attachments = spec.get('attachments', {})
+    require(isinstance(attachments, (dict, list)), 'attachments 须为对象或数组')
+    entries = attachments.items() if isinstance(attachments, dict) else enumerate(attachments)
+    for name, attachment in entries:
+        require(isinstance(attachment, dict), f'{name} attachment 必须是对象')
+        origin = vector(attachment.get('origin'))
+        axis = vector(attachment.get('axis'))
+        secondary = vector(attachment.get('secondary_axis'))
+        require(abs(_dot(axis, axis) - 1.0) <= EPSILON and abs(_dot(secondary, secondary) - 1.0) <= EPSILON,
+                f'{name} attachment 轴必须归一化')
+        require(abs(_dot(axis, secondary)) <= EPSILON, f'{name} attachment 轴必须正交')
+        normal = _cross(axis, secondary)
+        third = vector(attachment.get('third_axis', normal))
+        require(all(abs(a - b) <= EPSILON for a, b in zip(normal, third)),
+                f'{name} attachment 必须是右手坐标系')
+        _ = origin
+
+
 def check_clearance(spec, bounds):
     require(0 < spec['clearance'] < math.inf, '初始间隙无效')
     boxes = {name: [collider_bounds(part, c) for c in part['colliders']] for name, part in spec['parts'].items()}
@@ -150,7 +177,15 @@ def check_clearance(spec, bounds):
     occupied = {name: [envelope([shapes[0], bounds[name]])] if len(shapes) == 1 else shapes
                 for name, shapes in boxes.items()}
     gaps = []
+    raw_exemptions = spec.get('constraint_clearance_exemptions', [])
+    require(isinstance(raw_exemptions, list), 'constraint_clearance_exemptions 须为数组')
+    require(all(isinstance(pair, (list, tuple)) and len(pair) == 2 and pair[0] != pair[1]
+                and pair[0] in spec['parts'] and pair[1] in spec['parts'] for pair in raw_exemptions),
+            'constraint_clearance_exemptions 须引用两个不同的已登记部件')
+    exemptions = {frozenset(pair) for pair in raw_exemptions}
     for a, b in combinations(occupied, 2):
+        if frozenset((a, b)) in exemptions:
+            continue
         for low_a, high_a in occupied[a]:
             for low_b, high_b in occupied[b]:
                 gap = max(max(low_a[i] - high_b[i], low_b[i] - high_a[i]) for i in range(3))
@@ -181,6 +216,7 @@ def validate(path, spec):
     low, high = envelope(physical.values())
     aligned([b - a for a, b in zip(low, high)], spec['dimensions'], SIZE_TOLERANCE, '组合尺寸')
     aligned(midpoint((low, high)), spec['center'], CENTER_TOLERANCE, '组合中心')
+    validate_attachments(spec)
     gaps = check_clearance(spec, physical)
     require(spec.get('sha256') == digest, f'GLB SHA-256 不符，实测 {digest}')
     return {'bounds': bounds, 'clearance': gaps, 'sha256': digest}

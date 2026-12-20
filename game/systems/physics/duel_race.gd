@@ -8,6 +8,7 @@ signal lane_settled(lane: int)
 signal sampled(step: int, lanes: Array[Dictionary])
 signal anomaly_detected(diagnostic: Dictionary)
 signal finished(record: Dictionary)
+signal constraint_event(lane: int, item_id: String, event: Dictionary)
 
 enum State {
 	EMPTY,
@@ -64,17 +65,29 @@ static func sample_fingerprint(
 	specs: Array[DuelAssembly.AssemblySpec] = [],
 	snapshot: Dictionary = { },
 ) -> String:
+	var resolved_snapshot := (
+		snapshot if not snapshot.is_empty() else DuelPhysicsCatalog.active_snapshot()
+	)
 	var config := []
 	for lane: int in initial.size():
 		var id: String = initial[lane].get("item", "")
-		if id not in DuelItems.SAMPLE_IDS:
-			continue
 		var spec := (
-			DuelAssembly.spec_for(DuelItems.get_item(id), snapshot)
+			DuelAssembly.spec_for(DuelItems.get_item(id), resolved_snapshot)
 			if specs.is_empty()
 			else specs[lane]
 		)
+		if (
+			id not in DuelItems.SAMPLE_IDS and spec.parts.size() <= 1
+			and spec.constraints.is_empty() and not spec.has_non_default_policies()
+		):
+			continue
 		config.append([id, spec.parts.size(), spec.joints.size()])
+		if spec.has_non_default_policies():
+			config.append(spec.canonical_policy_tuple())
+		if not spec.constraints.is_empty():
+			config.append(["constraints:v1", spec.constraints.size()])
+			for constraint: DuelConstraintSpec in spec.constraints:
+				config.append(constraint.canonical_fingerprint_tuple())
 		for part: DuelAssembly.PartSpec in spec.parts:
 			config.append(
 				[
@@ -88,7 +101,7 @@ static func sample_fingerprint(
 					part.center_of_mass,
 					part.scoring_anchor,
 					part.ccd,
-					DuelPhysicsCatalog.material(part.material_id, snapshot),
+					DuelPhysicsCatalog.material(part.material_id, resolved_snapshot),
 				]
 			)
 			for shape: DuelItems.Collider in part.colliders:
@@ -166,6 +179,8 @@ func _physics_process(_delta: float) -> void:
 		if run == _run_id:
 			for lane: int in _stops.size():
 				_solve_ropes(lane)
+				if _lanes[lane].constraint_engine != null:
+					_lanes[lane].constraint_engine.pre_step(STEP, false)
 		return
 	if state != State.RUNNING:
 		return
@@ -177,16 +192,23 @@ func _physics_process(_delta: float) -> void:
 		if stop.settled:
 			continue
 		active.append(lane)
-		var linear_speeds := PackedFloat64Array()
-		var angular_speeds := PackedFloat64Array()
 		var any_wall := false
 		for body: DuelBody in _lanes[lane].bodies:
 			body.respond_to_deck(stop.wrapping_up)
-			linear_speeds.append(body.linear_velocity.length())
-			angular_speeds.append(body.angular_velocity.length())
 			if body.hit_wall:
 				any_wall = true
-		stop.advance_parts(linear_speeds, angular_speeds)
+		if _lanes[lane].constraint_engine != null:
+			_lanes[lane].constraint_engine.post_step(STEP)
+		var linear_speeds := PackedFloat64Array()
+		var angular_speeds := PackedFloat64Array()
+		for body: DuelBody in _lanes[lane].bodies:
+			linear_speeds.append(body.linear_velocity.length())
+			angular_speeds.append(body.angular_velocity.length())
+		var constraints_ready := true
+		if _lanes[lane].constraint_engine != null:
+			var metrics := _lanes[lane].constraint_engine.settle_metrics()
+			constraints_ready = bool(metrics.get("ready", true))
+		stop.advance_parts(linear_speeds, angular_speeds, constraints_ready)
 		if any_wall and _record.wall_hit_steps[lane] == 0:
 			_record.wall_hit_steps[lane] = steps
 	if _check_and_abort_anomalies():
@@ -211,6 +233,11 @@ func _physics_process(_delta: float) -> void:
 			wall_bounce.emit(lane)
 			if run != _run_id:
 				return
+		if _lanes[lane].constraint_engine != null:
+			for event: Dictionary in _lanes[lane].constraint_engine.drain_events():
+				constraint_event.emit(lane, item_id, event)
+				if run != _run_id:
+					return
 		if stop.settled:
 			for body: DuelBody in _lanes[lane].bodies:
 				body.linear_velocity = Vector3.ZERO
@@ -228,6 +255,8 @@ func _physics_process(_delta: float) -> void:
 			for body: DuelBody in _lanes[lane].bodies:
 				body.apply_resistance(stop.wrapping_up, STEP)
 			_solve_ropes(lane)
+			if _lanes[lane].constraint_engine != null:
+				_lanes[lane].constraint_engine.pre_step(STEP, stop.wrapping_up)
 	if done:
 		state = State.FINISHED
 		_record["final"] = []
@@ -249,6 +278,9 @@ func clear() -> void:
 	_run_id += 1
 	prepare_error = ""
 	for lane: int in _lanes.size():
+		if _lanes[lane].constraint_engine != null:
+			_lanes[lane].constraint_engine.clear()
+			_lanes[lane].constraint_engine = null
 		for link: MountedJoint in _lanes[lane].links:
 			link.detach()
 		_lanes[lane].links.clear()
@@ -279,6 +311,8 @@ func clear() -> void:
 	for lane: LaneState in _lanes:
 		lane.extra_bodies.clear()
 		lane.joints.clear()
+		lane.scoring_policy = "leading_part"
+		lane.scoring_part_id = ""
 	if _sample_world != null:
 		for body: DuelBody in _sample_bodies:
 			body.clear()
@@ -422,7 +456,16 @@ func lane_joints(lane: int) -> Array[Joint3D]:
 	if lane >= 0 and lane < _lanes.size():
 		for joint: Joint3D in _lanes[lane].joints:
 			result.append(joint)
+		if _lanes[lane].constraint_engine != null:
+			for joint: Joint3D in _lanes[lane].constraint_engine.joint_nodes():
+				result.append(joint)
 	return result
+
+
+func lane_constraint_engine(lane: int) -> DuelConstraintEngine:
+	if lane < 0 or lane >= _lanes.size():
+		return null
+	return _lanes[lane].constraint_engine
 
 
 ## 按规格顺序复用本轮只读视图，清场后须重新获取。
@@ -621,7 +664,21 @@ func _build_telemetry(lane: int) -> Dictionary:
 			leading_part_id = pid
 	var chosen := leader if has_leader else primary_raw
 	var score_s: float = chosen.s if has_leader else NAN
-	return {
+	if _lanes[lane].scoring_policy == "part" and not _lanes[lane].scoring_part_id.is_empty():
+		var wanted := _lanes[lane].scoring_part_id
+		for body: DuelBody in bodies:
+			if body.part_id() == wanted:
+				var part_raw := body.telemetry()
+				var is_bad := anomaly_parts.any(
+					func(entry: Dictionary) -> bool:
+						return str(entry.get("part_id", "")) == wanted,
+				)
+				if not is_bad:
+					chosen = part_raw
+					leading_part_id = wanted
+					score_s = part_raw.s
+				break
+	var telemetry := {
 		"transform": chosen.transform,
 		"anchor_world": chosen.anchor_world,
 		"center_world": chosen.center_world,
@@ -641,6 +698,16 @@ func _build_telemetry(lane: int) -> Dictionary:
 		"anomaly": not anomaly_parts.is_empty() or valid_part_count == 0,
 		"anomaly_parts": anomaly_parts,
 	}
+	if bodies.size() > 1 or _lanes[lane].constraint_engine != null:
+		var parts: Array[Dictionary] = []
+		for body: DuelBody in bodies:
+			var part_entry := body.telemetry()
+			part_entry["id"] = body.part_id()
+			parts.append(part_entry)
+		telemetry["parts"] = parts
+	if _lanes[lane].constraint_engine != null:
+		telemetry["constraints"] = _lanes[lane].constraint_engine.snapshot()
+	return telemetry
 
 
 func _lane_item_id(lane: int) -> String:
@@ -674,6 +741,10 @@ func _valid_assembly_launch(spec: DuelAssembly.AssemblySpec, launch: Dictionary)
 		):
 			return _reject("部件 %s 的碰撞体、材质或变换无效" % part.id)
 		part_ids[part.id] = part_ids.size()
+	if not spec.constraints.is_empty():
+		var c_err := DuelConstraintSpec.validate_constraints(spec.constraints, part_ids.keys())
+		if not c_err.is_empty():
+			return _reject(c_err)
 	for key: String in ["part_transforms", "part_velocities", "part_spins"]:
 		if not launch.has(key):
 			continue
@@ -733,6 +804,8 @@ func _mount_assembly(lane: int, spec: DuelAssembly.AssemblySpec, launch: Diction
 		lane_list.append(body)
 		body_by_id[part.id] = body
 	_lanes[lane].bodies = lane_list
+	_lanes[lane].scoring_policy = spec.scoring_policy
+	_lanes[lane].scoring_part_id = spec.scoring_part_id
 	var views: Array[JointState] = []
 	for joint_spec: DuelAssembly.JointSpec in spec.joints:
 		var a := body_by_id[joint_spec.parent_id]
@@ -745,6 +818,21 @@ func _mount_assembly(lane: int, spec: DuelAssembly.AssemblySpec, launch: Diction
 		views.append(JointState.new(link))
 		if joint_spec.kind != "rope":
 			_lanes[lane].joints.append(_create_joint(joint_spec, frame, a, b))
+	if not spec.constraints.is_empty():
+		_lanes[lane].constraint_engine = DuelConstraintEngine.new()
+		var error := _lanes[lane].constraint_engine.configure(
+			self,
+			spec.constraints,
+			body_by_id,
+			spec.motor_settle_policy,
+		)
+		if not error.is_empty():
+			prepare_error = error
+			return
+		for constraint_view: DuelConstraintEngine.ConstraintView in _lanes[lane] \
+				.constraint_engine \
+				.views():
+			views.append(JointState.new(null, constraint_view))
 	views.make_read_only()
 	_lanes[lane].joint_states = views
 
@@ -755,33 +843,7 @@ func _create_joint(
 	a: DuelBody,
 	b: DuelBody,
 ) -> Joint3D:
-	var joint: Joint3D
-	match spec.kind:
-		"pin", "ball":
-			joint = PinJoint3D.new()
-		"hinge":
-			var hinge := HingeJoint3D.new()
-			hinge.set_flag(HingeJoint3D.FLAG_USE_LIMIT, spec.limit_enabled)
-			hinge.set_param(HingeJoint3D.PARAM_LIMIT_LOWER, spec.lower_limit)
-			hinge.set_param(HingeJoint3D.PARAM_LIMIT_UPPER, spec.upper_limit)
-			var z := spec.axis.normalized()
-			var up := Vector3.RIGHT if absf(z.y) > 0.99 else Vector3.UP
-			frame.basis *= Basis.looking_at(-z, up)
-			joint = hinge
-		"fixed":
-			var fixed := Generic6DOFJoint3D.new()
-			fixed.set_flag_x(Generic6DOFJoint3D.FLAG_ENABLE_ANGULAR_LIMIT, true)
-			fixed.set_flag_y(Generic6DOFJoint3D.FLAG_ENABLE_ANGULAR_LIMIT, true)
-			fixed.set_flag_z(Generic6DOFJoint3D.FLAG_ENABLE_ANGULAR_LIMIT, true)
-			joint = fixed
-	if not spec.id.is_empty():
-		joint.name = spec.id
-	joint.transform = frame
-	joint.exclude_nodes_from_collision = spec.exclude_nodes_from_collision
-	add_child(joint)
-	joint.node_a = joint.get_path_to(a)
-	joint.node_b = joint.get_path_to(b)
-	return joint
+	return DuelJointBridge.create_legacy_joint(self, spec, frame, a, b)
 
 
 func _solve_ropes(lane: int) -> void:
@@ -839,7 +901,13 @@ func _valid_record(record: Dictionary) -> bool:
 		for key: String in ["velocity", "spin", "ratios"]:
 			if not launch.get(key) is Vector3 or not launch[key].is_finite():
 				return false
-	var signature := sample_fingerprint(record.initial)
+	var record_specs: Array[DuelAssembly.AssemblySpec] = []
+	for lane_idx: int in record.initial.size():
+		var lane_launch: Dictionary = record.initial[lane_idx]
+		record_specs.append(
+			DuelAssembly.spec_for(DuelItems.get_item(lane_launch.item), _lane_snapshot(lane_idx)),
+		)
+	var signature := sample_fingerprint(record.initial, record_specs)
 	if not signature.is_empty() and record.get("sample_fingerprint") != signature:
 		return false
 	if source == "single":
@@ -883,7 +951,13 @@ func _load(match_seed: int, attempt: int, initial: Array) -> void:
 		"fingerprint": fingerprint(),
 		"wall_hit_steps": [],
 	}
-	_prepare_sample_space(initial)
+	var load_specs: Array[DuelAssembly.AssemblySpec] = []
+	for lane_idx: int in initial.size():
+		var lane_launch: Dictionary = initial[lane_idx]
+		load_specs.append(
+			DuelAssembly.spec_for(DuelItems.get_item(lane_launch.item), _lane_snapshot(lane_idx)),
+		)
+	_prepare_sample_space(initial, load_specs)
 	track.apply_surfaces(DuelPhysicsCatalog.active_snapshot(), lane_catalogs)
 	if _sample_track != null:
 		_sample_track.apply_surfaces(DuelPhysicsCatalog.active_snapshot(), lane_catalogs)
@@ -891,11 +965,7 @@ func _load(match_seed: int, attempt: int, initial: Array) -> void:
 		_record.wall_hit_steps.append(0)
 		var launch: Dictionary = initial[lane]
 		var item := DuelItems.get_item(launch.item)
-		_mount_assembly(
-			lane,
-			DuelAssembly.spec_for(item, _lane_snapshot(lane)),
-			{ "transform": launch.transform },
-		)
+		_mount_assembly(lane, load_specs[lane], { "transform": launch.transform })
 		var course := _sample_track if _sample_world != null else track
 		for body: DuelBody in _lanes[lane].bodies:
 			body.item = item
@@ -912,38 +982,91 @@ class LaneState extends RefCounted:
 	var joints: Array[Joint3D] = []
 	var joint_states: Array[JointState] = []
 	var links: Array[MountedJoint] = []
+	var constraint_engine: DuelConstraintEngine
+	var scoring_policy := "leading_part"
+	var scoring_part_id := ""
 
 
 class JointState:
 	var id: String:
 		get:
-			return _link.id
+			return _constraint_view.id if _constraint_view != null else _link.id
 	var kind: String:
 		get:
-			return _link.kind
+			return _constraint_view.kind if _constraint_view != null else _link.kind
 	var parent_id: String:
 		get:
-			return _link.parent.part_id
+			return _constraint_view.parent_id if _constraint_view != null else _link.parent.part_id
 	var child_id: String:
 		get:
-			return _link.child.part_id
+			return _constraint_view.child_id if _constraint_view != null else _link.child.part_id
 	var anchor_a_world: Vector3:
 		get:
-			return _link.parent.world_anchor()
+			return (
+				_constraint_view.anchor_a_world
+				if _constraint_view != null
+				else _link \
+						.parent \
+						.world_anchor()
+			)
 	var anchor_b_world: Vector3:
 		get:
-			return _link.child.world_anchor()
+			return (
+				_constraint_view.anchor_b_world
+				if _constraint_view != null
+				else _link \
+						.child \
+						.world_anchor()
+			)
+	var frame_a_world: Transform3D:
+		get:
+			return (
+				_constraint_view.frame_a_world
+				if _constraint_view != null
+				else Transform3D(Basis.IDENTITY, anchor_a_world)
+			)
+	var frame_b_world: Transform3D:
+		get:
+			return (
+				_constraint_view.frame_b_world
+				if _constraint_view != null
+				else Transform3D(Basis.IDENTITY, anchor_b_world)
+			)
 	var length: float:
 		get:
-			return _link.length
+			return _constraint_view.length if _constraint_view != null else _link.length
+	var enabled: bool:
+		get:
+			return _constraint_view.enabled if _constraint_view != null else true
+	var current_length: float:
+		get:
+			return _constraint_view.current_length if _constraint_view != null else length
+	var angle: float:
+		get:
+			return _constraint_view.angle if _constraint_view != null else 0.0
+	var stretch: float:
+		get:
+			return _constraint_view.stretch if _constraint_view != null else distance - length
 	var distance: float:
 		get:
+			if _constraint_view != null:
+				return _constraint_view.distance
 			return anchor_a_world.distance_to(anchor_b_world)
+	var visual: Dictionary:
+		get:
+			return (_constraint_view.visual
+				if _constraint_view != null
+				else { })
 	var _link: MountedJoint
+	var _constraint_view: DuelConstraintEngine.ConstraintView
 
 
-	func _init(link: MountedJoint) -> void:
+	func _init(
+		link: MountedJoint = null,
+		constraint_view: DuelConstraintEngine.ConstraintView = null,
+	) -> void:
 		_link = link
+		_constraint_view = constraint_view
 
 
 class MountedJoint:
@@ -1082,10 +1205,14 @@ class Stop:
 
 
 	func advance(linear: float, angular: float) -> void:
-		advance_parts(PackedFloat64Array([linear]), PackedFloat64Array([angular]))
+		advance_parts(PackedFloat64Array([linear]), PackedFloat64Array([angular]), true)
 
 
-	func advance_parts(linear: PackedFloat64Array, angular: PackedFloat64Array) -> void:
+	func advance_parts(
+		linear: PackedFloat64Array,
+		angular: PackedFloat64Array,
+		constraints_ready := true,
+	) -> void:
 		if settled:
 			return
 		elapsed += 1
@@ -1100,5 +1227,5 @@ class Stop:
 			):
 				all_quiet = false
 				break
-		quiet = quiet + 1 if all_quiet else 0
+		quiet = quiet + 1 if all_quiet and constraints_ready else 0
 		settled = quiet >= QUIET_STEPS

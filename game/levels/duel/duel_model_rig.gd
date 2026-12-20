@@ -33,9 +33,30 @@ static func mount_joints(race: DuelRace, lane: int, template: MeshInstance3D = n
 		if child is DuelJointVisual:
 			child.free()
 	for joint: DuelRace.JointState in race.lane_joint_states(lane):
-		var visual := DuelJointVisual.new(joint.kind, template)
+		var visual := DuelJointVisual.new(joint.kind, template, joint.visual)
 		body.add_child(visual)
 		visual.follow(joint)
+
+
+static func inspect_parts_binding(race: DuelRace, lane: int, model: Node3D) -> Dictionary:
+	var expected: Array[String] = []
+	if race != null:
+		for body: DuelBody in race.lane_bodies(lane):
+			expected.append(body.part_id())
+	var missing: Array[String] = []
+	var extra: Array[String] = []
+	if model == null:
+		missing = expected.duplicate()
+	else:
+		for part_id: String in expected:
+			if model.get_node_or_null(NodePath(part_id)) == null:
+				missing.append(part_id)
+		for child: Node in model.get_children():
+			if child.name not in expected:
+				extra.append(str(child.name))
+	missing.sort()
+	extra.sort()
+	return { "expected_parts": expected, "missing_parts": missing, "extra_nodes": extra }
 
 
 static func _clear_owner(node: Node) -> void:

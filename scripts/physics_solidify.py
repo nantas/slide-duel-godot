@@ -33,7 +33,12 @@ DRAFT_NAME = "draft.json"
 LAST_DRAFT_NAME = "last_solidified_draft.json"
 BASELINE_NAME = "review_baseline.json"
 SUMMARY_NAME = "review_summary.json"
+SUPPORTED_SCHEMA_VERSIONS = (1, 2)
 EPSILON = 1e-6
+CONSTRAINT_KINDS = (
+    "ball_socket", "hinge", "prismatic", "cylindrical", "spring", "torsion_spring", "universal",
+    "rope", "rod", "plane", "weld", "rigid", "no_collision",
+)
 
 
 class SolidifyError(Exception):
@@ -77,8 +82,8 @@ def validate_catalog(catalog: Any) -> list[str]:
         return [str(error)]
     errors: list[str] = []
     version = catalog.get("schema_version")
-    if isinstance(version, bool) or not isinstance(version, (int, float)) or not math.isfinite(float(version)) or float(version) != 1.0:
-        errors.append(f"不支持的 schema_version：{version}")
+    if version not in SUPPORTED_SCHEMA_VERSIONS:
+        errors.append(f"不支持的 schema_version：{version}（要求 1 或 2）")
 
     track_surfaces = catalog.get("track_surfaces")
     if not isinstance(track_surfaces, dict):
@@ -159,6 +164,95 @@ def validate_catalog(catalog: Any) -> list[str]:
                         lift = membrane.get("lift")
                         if not _is_finite_number(lift) or float(lift) < 0.0:
                             errors.append(f"items.{item_id}.parts.{part_id}.membrane.lift 必须是非负有限数")
+    schema = _read_json(repo_root() / SCHEMA_REL)
+    common_fields = set(schema.get("constraint_common_fields", []))
+    kind_fields = schema.get("constraint_kind_fields", {})
+    item_fields = set(schema.get("item_fields", []))
+    frame_fields = set(schema.get("frame_fields", []))
+    actuator_fields = set(schema.get("actuator_fields", []))
+    visual_fields = set(schema.get("visual_fields", []))
+    for item_id, item_entry in (items.items() if isinstance(items, dict) else []):
+        if not isinstance(item_entry, dict):
+            continue
+        if item_fields:
+            extra_item = set(item_entry.keys()) - item_fields
+            if extra_item:
+                errors.append(f"items.{item_id} 包含不允许的字段：{sorted(extra_item)}")
+        parts = item_entry.get("parts", {})
+        part_ids = set(parts) if isinstance(parts, dict) else set()
+        scoring_policy = item_entry.get("scoring_policy", "leading_part")
+        scoring_part_id = item_entry.get("scoring_part_id", "")
+        if scoring_policy not in ("leading_part", "part"):
+            errors.append(f"items.{item_id}.scoring_policy 无效：{scoring_policy}")
+        elif scoring_policy == "part" and scoring_part_id not in part_ids:
+            errors.append(f"items.{item_id}.scoring_part_id 引用了未知部件")
+        elif scoring_part_id and scoring_part_id not in part_ids:
+            errors.append(f"items.{item_id}.scoring_part_id 引用了未知部件")
+        motor_settle_policy = item_entry.get("motor_settle_policy", "coast_on_wrap")
+        if motor_settle_policy not in ("coast_on_wrap", "hold_on_wrap"):
+            errors.append(f"items.{item_id}.motor_settle_policy 无效：{motor_settle_policy}")
+        constraints = item_entry.get("constraints", [])
+        if not isinstance(constraints, list):
+            errors.append(f"items.{item_id}.constraints 必须是数组")
+            continue
+        seen_ids: set[str] = set()
+        for constraint in constraints:
+            if not isinstance(constraint, dict):
+                errors.append(f"items.{item_id}.constraints 每项必须是对象")
+                continue
+            cid = str(constraint.get("id", ""))
+            kind = constraint.get("kind")
+            if not cid or cid in seen_ids:
+                errors.append(f"items.{item_id}.constraints id 必须非空且唯一")
+            seen_ids.add(cid)
+            if kind not in CONSTRAINT_KINDS:
+                errors.append(f"items.{item_id}.constraints.{cid}.kind 不是 13 种约束之一")
+            allowed = common_fields | set(kind_fields.get(kind, []))
+            extra = set(constraint) - allowed
+            if extra:
+                errors.append(f"items.{item_id}.constraints.{cid} 包含不允许字段：{sorted(extra)}")
+            if "max_force" in constraint and "max_torque" in constraint:
+                errors.append(f"items.{item_id}.constraints.{cid} 不能同时指定 max_force 与 max_torque")
+            for frame_key in ("frame_a", "frame_b"):
+                if frame_key in constraint:
+                    fval = constraint[frame_key]
+                    if not isinstance(fval, dict):
+                        errors.append(f"items.{item_id}.constraints.{cid}.{frame_key} 必须是对象")
+                    elif frame_fields and (set(fval.keys()) - frame_fields):
+                        errors.append(
+                            f"items.{item_id}.constraints.{cid}.{frame_key} 包含不允许字段：{sorted(set(fval.keys()) - frame_fields)}"
+                        )
+            for act_key in ("linear_actuator", "angular_actuator"):
+                if act_key in constraint:
+                    aval = constraint[act_key]
+                    if not isinstance(aval, dict):
+                        errors.append(f"items.{item_id}.constraints.{cid}.{act_key} 必须是对象")
+                    else:
+                        if actuator_fields and (set(aval.keys()) - actuator_fields):
+                            errors.append(
+                                f"items.{item_id}.constraints.{cid}.{act_key} 包含不允许字段：{sorted(set(aval.keys()) - actuator_fields)}"
+                            )
+                        if "motor_max_force" in aval and "motor_max_torque" in aval:
+                            errors.append(
+                                f"items.{item_id}.constraints.{cid}.{act_key} 不能同时指定 motor_max_force 与 motor_max_torque"
+                            )
+                        if "servo_max_force" in aval and "servo_max_torque" in aval:
+                            errors.append(
+                                f"items.{item_id}.constraints.{cid}.{act_key} 不能同时指定 servo_max_force 与 servo_max_torque"
+                            )
+            if "visual" in constraint:
+                vval = constraint["visual"]
+                if not isinstance(vval, dict):
+                    errors.append(f"items.{item_id}.constraints.{cid}.visual 必须是对象")
+                elif visual_fields and (set(vval.keys()) - visual_fields):
+                    errors.append(
+                        f"items.{item_id}.constraints.{cid}.visual 包含不允许字段：{sorted(set(vval.keys()) - visual_fields)}"
+                    )
+            for endpoint in ("part_a", "part_b"):
+                if not isinstance(constraint.get(endpoint), str) or constraint[endpoint] not in part_ids:
+                    errors.append(f"items.{item_id}.constraints.{cid}.{endpoint} 引用了未知部件")
+            if constraint.get("part_a") == constraint.get("part_b"):
+                errors.append(f"items.{item_id}.constraints.{cid} 不能形成自环")
     return errors
 
 
@@ -217,8 +311,37 @@ def compute_diff(before: dict, after: dict) -> dict[str, Any]:
             if delta:
                 item_changes.setdefault(item_id, {})[part_id] = delta
 
+    constraint_changes: dict[str, dict[str, list[Any]]] = {}
+    for item_id in sorted(set(b_items.keys()) | set(a_items.keys())):
+        def by_id(entry: dict) -> dict[str, Any]:
+            result: dict[str, Any] = {}
+            for constraint in entry.get("constraints", []):
+                if isinstance(constraint, dict) and constraint.get("id"):
+                    result[str(constraint["id"])] = constraint
+            return result
+        b_constraint_map = by_id(b_items.get(item_id, {}))
+        a_constraint_map = by_id(a_items.get(item_id, {}))
+        for cid in sorted(set(b_constraint_map) | set(a_constraint_map)):
+            key = f"{item_id}:{cid}"
+            if cid not in b_constraint_map:
+                constraint_changes[key] = {"_added": [None, a_constraint_map[cid]]}
+            elif cid not in a_constraint_map:
+                constraint_changes[key] = {"_removed": [b_constraint_map[cid], None]}
+            elif _values_differ(b_constraint_map[cid], a_constraint_map[cid]):
+                constraint_changes[key] = {"value": [b_constraint_map[cid], a_constraint_map[cid]]}
+    b_constraints = before.get("constraints", {})
+    a_constraints = after.get("constraints", {})
+    for cid in sorted(set(b_constraints.keys()) | set(a_constraints.keys())):
+        if cid not in b_constraints:
+            constraint_changes[str(cid)] = {"_added": [None, a_constraints[cid]]}
+        elif cid not in a_constraints:
+            constraint_changes[str(cid)] = {"_removed": [b_constraints[cid], None]}
+        elif _values_differ(b_constraints[cid], a_constraints[cid]):
+            constraint_changes[str(cid)] = {"value": [b_constraints[cid], a_constraints[cid]]}
+
     # Compute exact affected parts & items with reasons
     affected_part_reasons: dict[tuple[str, str], list[str]] = {}
+    changed_constraints = sorted(constraint_changes)
     changed_materials = set(material_changes.keys())
     changed_tracks = sorted(track_changes.keys())
 
@@ -227,6 +350,30 @@ def compute_diff(before: dict, after: dict) -> dict[str, Any]:
         b_parts = b_items.get(item_id, {}).get("parts", {})
         for part_id in sorted(parts.keys()):
             reasons: list[str] = []
+            for cid in changed_constraints:
+                if cid.startswith(f"{item_id}:"):
+                    constraint_id = cid.split(":", 1)[1]
+                    constraint_entries = list(a_items.get(item_id, {}).get("constraints", [])) + list(
+                        b_items.get(item_id, {}).get("constraints", [])
+                    )
+                    if any(
+                        isinstance(constraint, dict)
+                        and str(constraint.get("id", "")) == constraint_id
+                        and part_id in (constraint.get("part_a"), constraint.get("part_b"))
+                        for constraint in constraint_entries
+                    ):
+                        reasons.append(f"constraint:{constraint_id}")
+                elif ":" not in cid:
+                    top_entries = [a_constraints.get(cid), b_constraints.get(cid)]
+                    all_item_part_ids = set(parts.keys()) | set(b_parts.keys())
+                    if any(
+                        isinstance(constraint, dict)
+                        and constraint.get("part_a") in all_item_part_ids
+                        and constraint.get("part_b") in all_item_part_ids
+                        and part_id in (constraint.get("part_a"), constraint.get("part_b"))
+                        for constraint in top_entries
+                    ):
+                        reasons.append(f"constraint:{cid}")
             for sid in changed_tracks:
                 reasons.append(f"track:{sid}")
             new_mat = parts[part_id].get("material_id")
@@ -247,7 +394,8 @@ def compute_diff(before: dict, after: dict) -> dict[str, Any]:
     affected_items = sorted({entry["item_id"] for entry in affected_parts})
 
     return {
-        "has_changes": bool(track_changes or material_changes or item_changes),
+        "constraints": constraint_changes,
+        "has_changes": bool(track_changes or material_changes or item_changes or constraint_changes),
         "track_surfaces": track_changes,
         "materials": material_changes,
         "items": item_changes,
@@ -472,6 +620,7 @@ def solidify(
         "changes": {
             "track_surfaces": diff["track_surfaces"],
             "materials": diff["materials"],
+            "constraints": diff["constraints"],
             "items": diff["items"],
         },
         "affected_items": diff["affected_items"],

@@ -38,5 +38,5 @@
 
 - [预览壳与路由导航](./preview-shell-navigation.md) 覆盖统一 Web 预览壳、6 个 `case` 路由、未知路由回退目录、`duel_main` 的 `F1` 导航切换与 2D 冒烟自动截图。
 - [正式对局流程](./duel-main-flow.md) 覆盖 `?case=duel_main` 竖屏对局加载、玩家选物与 AI 阵容生成、两场无头对局及 `0.0` 容差双端回放。
-- [物理实验室与调参草稿](./physics-lab-and-tuning-draft.md) 覆盖 `?case=physics_lab` 与 9 个物理预设、同源 `/api/tuning-draft` 读写清理、跨源 `403` 拦截、草稿横幅与裸环境物理校准。
+- [物理实验室与调参草稿](./physics-lab-and-tuning-draft.md) 覆盖 `?case=physics_lab` 与 9 个物理预设、单物体验证模式与 13 类机械约束原型下拉菜单、同源 `/api/tuning-draft` 读写清理、跨源 `403` 拦截、草稿横幅与裸环境物理校准。
 - [物品图鉴与音效板](./items-showcase-and-audio.md) 覆盖 `items`（360×640 逻辑视口）、`items_tall`（390×844 逻辑视口）以及 25 页 GPU 自动翻页截图与字形排版巡检。

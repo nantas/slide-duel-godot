@@ -120,7 +120,7 @@ func set_tab(tab: String) -> void:
 
 
 func select_item(item_id: String, part_id: String = "") -> void:
-	var ids := DuelPhysicsCatalog.item_part_ids(item_id, _draft)
+	var ids := _item_part_ids(item_id)
 	if ids.is_empty():
 		return
 	_item_id = item_id
@@ -165,7 +165,10 @@ func create_material(new_id: String, new_label: String) -> bool:
 	var id := new_id.strip_edges()
 	var title := new_label.strip_edges()
 	var normalized_id := id.replace("_", "a")
-	if _read_only or id.is_empty() or not normalized_id.is_valid_ascii_identifier():
+	if (
+		_read_only or (_tab == ITEM and DuelConstraintPrototypes.is_prototype(_item_id))
+		or id.is_empty() or not normalized_id.is_valid_ascii_identifier()
+	):
 		return false
 	if title.is_empty() or DuelPhysicsCatalog.has_material(id, _draft):
 		return false
@@ -182,7 +185,10 @@ func create_material(new_id: String, new_label: String) -> bool:
 
 
 func set_part_material(material_id: String) -> void:
-	if _read_only or not DuelPhysicsCatalog.has_material(material_id, _draft):
+	if (
+		_read_only or DuelConstraintPrototypes.is_prototype(_item_id)
+		or not DuelPhysicsCatalog.has_material(material_id, _draft)
+	):
 		return
 	var part := _entry(ITEM, _draft)
 	if part.material_id != material_id:
@@ -448,13 +454,19 @@ func _build_numeric(parent: VBoxContainer, tab: String, field: String, rule: Arr
 func _refresh() -> void:
 	if not is_node_ready() or _part_id.is_empty():
 		return
+	var is_proto := DuelConstraintPrototypes.is_prototype(_item_id)
+	var item_locked := _read_only or is_proto
 	var part := _entry(ITEM, _draft)
 	var part_material := str(part.material_id)
 	var part_labels: Dictionary[String, String] = { }
-	var item: Dictionary = _draft.items[_item_id]
-	for id: String in item.parts:
-		var title := str(item.parts[id].get("label", id))
-		part_labels[id] = "主体" if item.parts.size() == 1 else "%s · %s" % [id, title]
+	if is_proto:
+		for pid: String in _item_part_ids(_item_id):
+			part_labels[pid] = "%s · %s" % [pid, "主件" if pid == "part_a" else "动件"]
+	else:
+		var item: Dictionary = _draft.items[_item_id]
+		for id: String in item.parts:
+			var title := str(item.parts[id].get("label", id))
+			part_labels[id] = "主体" if item.parts.size() == 1 else "%s · %s" % [id, title]
 	_fill_picker(_part_picker, part_labels, _part_id)
 	var materials: Dictionary[String, String] = { }
 	for id: String in DuelPhysicsCatalog.material_ids(true, _draft):
@@ -464,25 +476,42 @@ func _refresh() -> void:
 	_fill_picker(_part_material, materials, part_material)
 	_fill_picker(_material_picker, materials, _material_id)
 	_select_option(_surface_picker, _surface_id)
-	_item_badge.text = "仅影响：%s · %s" % [
-		item.get("label", _item_id),
-		"主体" if item.parts.size() == 1 else part.get("label", _part_id),
-	]
+	if is_proto:
+		var proto_item := DuelItems.get_item(_item_id)
+		var proto_spec := DuelAssembly.spec_for(proto_item, _draft)
+		var kinds := PackedStringArray()
+		for c: DuelConstraintSpec in proto_spec.constraints:
+			kinds.append(c.kind)
+		_item_badge.text = "约束原型：%s（%s）" % [proto_item.display_name, "+".join(kinds)]
+	else:
+		var item_dict: Dictionary = _draft.items[_item_id]
+		_item_badge.text = "仅影响：%s · %s" % [
+			item_dict.get("label", _item_id),
+			"主体" if item_dict.parts.size() == 1 else part.get("label", _part_id),
+		]
 	_share_badge.text = _shared_text(part_material)
 	_material_badge.text = _shared_text(_material_id)
 	_membrane.set_pressed_no_signal(part.has("membrane"))
-	_membrane.disabled = _read_only
+	_membrane.disabled = item_locked
 	_membrane_rows.visible = part.has("membrane")
-	_part_material.disabled = _read_only
+	_part_material.disabled = item_locked
 	_note.editable = not _read_only
 	_auto.disabled = _read_only
 	for button: Button in _patch_actions + _add_material_buttons:
 		button.disabled = _read_only
+	if not _add_material_buttons.is_empty():
+		_add_material_buttons[0].disabled = item_locked
 	for tab: String in _rows:
 		var current := _entry(tab, _draft)
 		var previous := _entry(tab, _saved)
 		for field: String in _rows[tab]:
-			_refresh_numeric(tab, field, current, previous)
+			_refresh_numeric(
+				tab,
+				field,
+				current,
+				previous,
+				item_locked if tab == ITEM else _read_only,
+			)
 	_refresh_geometry()
 	var material_id := _material_id if _tab == MATERIAL else part_material
 	_fingerprints.text = "物:%s  材:%s  环:%s" % [
@@ -497,6 +526,7 @@ func _refresh_numeric(
 	field: String,
 	current: Dictionary,
 	previous: Dictionary,
+	locked: bool = false,
 ) -> void:
 	var row: Dictionary = _rows[tab][field]
 	var value: Variant = _field_value(current, field)
@@ -507,9 +537,9 @@ func _refresh_numeric(
 	var dirty: bool = value != before and value != null
 	row.dirty.text = ("固化 %.3f" % float(before) if before != null else "新增") if dirty else ""
 	row.dirty.visible = dirty
-	row.reset.disabled = _read_only or not dirty or before == null
-	row.slider.editable = not _read_only
-	row.number.editable = not _read_only
+	row.reset.disabled = locked or not dirty or before == null
+	row.slider.editable = not locked
+	row.number.editable = not locked
 
 
 func _refresh_geometry() -> void:
@@ -526,7 +556,10 @@ func _refresh_geometry() -> void:
 
 
 func _set_value(tab: String, field: String, value: float, dragging: bool) -> void:
-	if _read_only or not is_finite(value) or not _rows[tab].has(field):
+	if (
+		_read_only or (tab == ITEM and DuelConstraintPrototypes.is_prototype(_item_id))
+		or not is_finite(value) or not _rows[tab].has(field)
+	):
 		return
 	var entry := _entry(tab, _draft)
 	if (
@@ -557,6 +590,8 @@ func _commit_slider_edit() -> void:
 
 
 func _toggle_membrane(enabled: bool) -> void:
+	if DuelConstraintPrototypes.is_prototype(_item_id):
+		return
 	var part := _entry(ITEM, _draft)
 	if enabled:
 		var previous := _entry(ITEM, _saved)
@@ -573,9 +608,34 @@ func _reset_field(tab: String, field: String) -> void:
 		_set_value(tab, field, float(value), false)
 
 
+func _item_part_ids(item_id: String) -> Array[String]:
+	if DuelConstraintPrototypes.is_prototype(item_id):
+		var result: Array[String] = []
+		var spec := DuelConstraintPrototypes.build_assembly(item_id, _draft)
+		for part: DuelAssembly.PartSpec in spec.parts:
+			result.append(part.id)
+		return result
+	return DuelPhysicsCatalog.item_part_ids(item_id, _draft)
+
+
 func _entry(tab: String, snapshot: Dictionary) -> Dictionary:
 	match tab:
 		ITEM:
+			if DuelConstraintPrototypes.is_prototype(_item_id):
+				var spec := DuelConstraintPrototypes.build_assembly(_item_id, snapshot)
+				var part := spec.part_by_id(_part_id)
+				if part == null and not spec.parts.is_empty():
+					part = spec.parts[0]
+				if part == null:
+					return { }
+				return {
+					"label": "主件" if part.id == "part_a" else "动件",
+					"material_id": part.material_id,
+					"mass": part.explicit_mass,
+					"gravity_scale": part.gravity_scale,
+					"air_drag_x": part.air_drag.x,
+					"air_drag_y": part.air_drag.y,
+				}
 			return snapshot.items[_item_id].parts.get(_part_id, { })
 		MATERIAL:
 			return snapshot.materials.get(_material_id, { })

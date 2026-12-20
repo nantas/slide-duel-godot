@@ -3,7 +3,7 @@ extends RefCounted
 
 const CATALOG_PATH := "res://entities/items/physics_catalog.json"
 const SCHEMA_PATH := "res://entities/items/physics_catalog.schema.json"
-const SCHEMA_VERSION := 1
+const SCHEMA_VERSION := 2
 
 static var _store := CatalogStore.new()
 static var _schema: Dictionary = { }
@@ -196,9 +196,25 @@ static func validate_snapshot(snapshot: Dictionary) -> String:
 	var required_surfaces := required_track_surfaces as Array
 	var track_fields: Array = schema.get("track_fields", [])
 	var material_fields: Array = schema.get("material_fields", [])
+	var item_fields: Array = schema.get("item_fields", [])
 	var part_fields: Array = schema.get("part_fields", [])
 	var membrane_fields: Array = schema.get("membrane_fields", [])
-	if (not version is int and not version is float) or float(version) != float(SCHEMA_VERSION):
+	var supported_versions: Variant = schema.get("supported_schema_versions")
+	if not supported_versions is Array or (supported_versions as Array).is_empty():
+		return "physics_catalog.schema.json 缺少非空 supported_schema_versions"
+	var version_allowed := false
+	if (
+		(version is int or version is float) and not (version is bool)
+		and is_finite(float(version)) and float(version) == floorf(float(version))
+	):
+		for allowed_v: Variant in supported_versions as Array:
+			if (
+				(allowed_v is int or allowed_v is float)
+				and not (allowed_v is bool) and int(allowed_v) == int(version)
+			):
+				version_allowed = true
+				break
+	if not version_allowed:
 		return "不支持的 schema_version：%s" % str(version)
 	var surfaces: Variant = snapshot.get("track_surfaces")
 	if not surfaces is Dictionary:
@@ -241,10 +257,26 @@ static func validate_snapshot(snapshot: Dictionary) -> String:
 		var item_entry: Variant = items_dict[item_key]
 		if not item_entry is Dictionary:
 			return "items.%s 必须是字典" % item_id
-		var parts: Variant = (item_entry as Dictionary).get("parts")
+		var item_dict := item_entry as Dictionary
+		if not item_fields.is_empty():
+			for key: Variant in item_dict:
+				if str(key) not in item_fields:
+					return "items.%s 包含不允许的字段 %s" % [item_id, str(key)]
+		var parts: Variant = item_dict.get("parts")
 		if not parts is Dictionary or (parts as Dictionary).is_empty():
 			return "items.%s.parts 必须为非空字典" % item_id
 		var parts_dict := parts as Dictionary
+		var scoring_policy := str(item_dict.get("scoring_policy", "leading_part"))
+		if scoring_policy not in ["leading_part", "part"]:
+			return "items.%s.scoring_policy 无效：%s" % [item_id, scoring_policy]
+		var scoring_part_id := str(item_dict.get("scoring_part_id", ""))
+		if scoring_policy == "part" and not parts_dict.has(scoring_part_id):
+			return "items.%s.scoring_part_id 引用未知部件" % item_id
+		if not scoring_part_id.is_empty() and not parts_dict.has(scoring_part_id):
+			return "items.%s.scoring_part_id 引用未知部件" % item_id
+		var motor_settle_policy := str(item_dict.get("motor_settle_policy", "coast_on_wrap"))
+		if motor_settle_policy not in ["coast_on_wrap", "hold_on_wrap"]:
+			return "items.%s.motor_settle_policy 无效：%s" % [item_id, motor_settle_policy]
 		for part_key: Variant in parts_dict:
 			var part_id := str(part_key)
 			var part_entry: Variant = parts_dict[part_key]
@@ -279,6 +311,18 @@ static func validate_snapshot(snapshot: Dictionary) -> String:
 					return ("items.%s.parts.%s.membrane.terminal 必须大于 0" % [item_id, part_id])
 				if not _is_non_negative_number(mem_dict.get("lift")):
 					return ("items.%s.parts.%s.membrane.lift 必须为非负有限数" % [item_id, part_id])
+		if item_dict.has("constraints") and not item_dict.get("constraints") is Array:
+			return "items.%s.constraints 必须为数组" % item_id
+		var constraints: Array = item_dict.get("constraints", [])
+		if not constraints.is_empty():
+			var constraint_error := _validate_item_constraints(
+				item_id,
+				constraints,
+				parts_dict.keys(),
+				schema,
+			)
+			if not constraint_error.is_empty():
+				return constraint_error
 	return ""
 
 
@@ -294,6 +338,7 @@ static func diff_snapshots(before: Dictionary, after: Dictionary) -> Dictionary:
 	var before_items := before.get("items", { }) as Dictionary
 	var after_items := after.get("items", { }) as Dictionary
 	var items_diff: Dictionary = { }
+	var constraints_diff: Dictionary = { }
 	var affected_item_set: Dictionary[String, bool] = { }
 	var affected_part_set: Dictionary[String, Dictionary] = { }
 
@@ -304,12 +349,50 @@ static func diff_snapshots(before: Dictionary, after: Dictionary) -> Dictionary:
 		var b_parts: Dictionary = b_item.get("parts", { })
 		var a_parts: Dictionary = a_item.get("parts", { })
 		var part_diff := _diff_section(b_parts, a_parts)
-		if not part_diff.is_empty() or not _entries_equal(b_item, a_item):
-			items_diff[item_id] = { "parts": part_diff }
+		var b_constraints: Array = b_item.get("constraints", [])
+		var a_constraints: Array = a_item.get("constraints", [])
+		var b_constraint_map: Dictionary = { }
+		var a_constraint_map: Dictionary = { }
+		for entry: Variant in b_constraints:
+			if entry is Dictionary:
+				b_constraint_map[str(entry.get("id", ""))] = entry
+		for entry: Variant in a_constraints:
+			if entry is Dictionary:
+				a_constraint_map[str(entry.get("id", ""))] = entry
+		var item_constraints_diff := _diff_section(b_constraint_map, a_constraint_map)
+		for cid: String in item_constraints_diff:
+			constraints_diff["%s:%s" % [item_id, cid]] = item_constraints_diff[cid]
+			var before_constraint: Variant = b_constraint_map.get(cid, { })
+			var after_constraint: Variant = a_constraint_map.get(cid, { })
+			for endpoint: String in ["part_a", "part_b"]:
+				for entry: Variant in [before_constraint, after_constraint]:
+					if entry is Dictionary and (entry as Dictionary).has(endpoint):
+						var pid := str((entry as Dictionary)[endpoint])
+						affected_item_set[item_id] = true
+						affected_part_set["%s:%s" % [item_id, pid]] = {
+							"item_id": item_id,
+							"part_id": pid,
+						}
+		var policy_changed := false
+		for policy_key: String in ["scoring_policy", "scoring_part_id", "motor_settle_policy"]:
+			if not _entries_equal(b_item.get(policy_key), a_item.get(policy_key)):
+				policy_changed = true
+				break
+		if (
+			not part_diff.is_empty() or not item_constraints_diff.is_empty()
+			or not _entries_equal(b_item, a_item)
+		):
+			items_diff[item_id] = { "parts": part_diff, "constraints": item_constraints_diff }
 			affected_item_set[item_id] = true
 			for part_id: String in part_diff:
 				var pkey := "%s:%s" % [item_id, part_id]
 				affected_part_set[pkey] = { "item_id": item_id, "part_id": part_id }
+			if policy_changed:
+				for part_id: String in _union_keys(b_parts, a_parts):
+					affected_part_set["%s:%s" % [item_id, part_id]] = {
+						"item_id": item_id,
+						"part_id": part_id,
+					}
 
 	for mat_id: String in mat_diff:
 		for ref: Dictionary in items_using_material(mat_id, after):
@@ -323,23 +406,54 @@ static func diff_snapshots(before: Dictionary, after: Dictionary) -> Dictionary:
 			affected_item_set[iid] = true
 			affected_part_set["%s:%s" % [iid, pid]] = { "item_id": iid, "part_id": pid }
 
-	var affected_items: Array[String] = []
+	var top_constraints_diff := _diff_section(
+		before.get("constraints", { }) as Dictionary,
+		after.get("constraints", { }) as Dictionary,
+	)
+	for constraint_id: String in top_constraints_diff:
+		constraints_diff[constraint_id] = top_constraints_diff[constraint_id]
+		var entry_before: Variant = (
+			before.get("constraints", { }) as Dictionary
+		).get(constraint_id, { })
+		var entry_after: Variant = (
+			after.get("constraints", { }) as Dictionary
+		).get(constraint_id, { })
+		for candidate_entry: Variant in [entry_before, entry_after]:
+			if not candidate_entry is Dictionary or (candidate_entry as Dictionary).is_empty():
+				continue
+			var c_dict := candidate_entry as Dictionary
+			var pa_id := str(c_dict.get("part_a", ""))
+			var pb_id := str(c_dict.get("part_b", ""))
+			if pa_id.is_empty() or pb_id.is_empty():
+				continue
+			for items_map: Dictionary in [before_items, after_items]:
+				for item_key: String in items_map:
+					var item_entry := items_map[item_key] as Dictionary
+					var parts := item_entry.get("parts", { }) as Dictionary
+					if parts.has(pa_id) and parts.has(pb_id):
+						affected_item_set[item_key] = true
+						for pid: String in [pa_id, pb_id]:
+							affected_part_set["%s:%s" % [item_key, pid]] = {
+								"item_id": item_key,
+								"part_id": pid,
+							}
+	var final_affected_items: Array[String] = []
 	for item_id: String in affected_item_set:
-		affected_items.append(item_id)
-	affected_items.sort()
-
-	var affected_parts: Array[Dictionary] = []
-	var part_keys := affected_part_set.keys()
-	part_keys.sort()
-	for key: String in part_keys:
-		affected_parts.append(affected_part_set[key])
+		final_affected_items.append(item_id)
+	final_affected_items.sort()
+	var final_affected_parts: Array[Dictionary] = []
+	var final_part_keys := affected_part_set.keys()
+	final_part_keys.sort()
+	for key: String in final_part_keys:
+		final_affected_parts.append(affected_part_set[key])
 
 	return {
 		"track_surfaces": track_diff,
 		"materials": mat_diff,
 		"items": items_diff,
-		"affected_items": affected_items,
-		"affected_parts": affected_parts,
+		"constraints": constraints_diff,
+		"affected_items": final_affected_items,
+		"affected_parts": final_affected_parts,
 	}
 
 
@@ -460,7 +574,97 @@ static func item_fingerprint(item_id: String, snapshot: Dictionary = { }) -> Str
 				joint.exclude_nodes_from_collision,
 			]
 		)
+	if spec.has_non_default_policies():
+		config.append(spec.canonical_policy_tuple())
+	if not spec.constraints.is_empty():
+		config.append("constraints:v1")
+		for constraint: DuelConstraintSpec in spec.constraints:
+			config.append(constraint.canonical_fingerprint_tuple())
 	return _sha256(config)
+
+
+static func _validate_item_constraints(
+	item_id: String,
+	constraints: Array,
+	part_ids: Array,
+	schema: Dictionary,
+) -> String:
+	var constraint_kinds: Array = schema.get("constraint_kinds", [])
+	var common_fields: Array = schema.get("constraint_common_fields", [])
+	var kind_fields: Dictionary = schema.get("constraint_kind_fields", { })
+	var frame_fields: Array = schema.get("frame_fields", [])
+	var actuator_fields: Array = schema.get("actuator_fields", [])
+	var visual_fields: Array = schema.get("visual_fields", [])
+	var seen_ids: Dictionary = { }
+	var parsed_specs: Array[DuelConstraintSpec] = []
+	for raw_constraint: Variant in constraints:
+		if not raw_constraint is Dictionary:
+			return "items.%s.constraints 必须由字典组成" % item_id
+		var constraint := raw_constraint as Dictionary
+		var constraint_id := str(constraint.get("id", ""))
+		if constraint_id.is_empty() or seen_ids.has(constraint_id):
+			return "items.%s.constraints id 必须非空且唯一" % item_id
+		seen_ids[constraint_id] = true
+		var constraint_kind := str(constraint.get("kind", ""))
+		if constraint_kind not in constraint_kinds:
+			return "items.%s.constraints.%s.kind 无效" % [item_id, constraint_id]
+		var allowed: Array = common_fields.duplicate()
+		allowed.append_array(kind_fields.get(constraint_kind, []))
+		for field: Variant in constraint.keys():
+			if str(field) not in allowed:
+				return "items.%s.constraints.%s 包含不允许字段 %s" % [item_id, constraint_id, str(field)]
+		if constraint.has("max_force") and constraint.has("max_torque"):
+			return "items.%s.constraints.%s 不能同时指定 max_force 与 max_torque" % [
+				item_id,
+				constraint_id,
+			]
+		for frame_key: String in ["frame_a", "frame_b"]:
+			if constraint.has(frame_key):
+				var fval: Variant = constraint[frame_key]
+				if not fval is Dictionary:
+					return "items.%s.constraints.%s.%s 必须是字典" % [item_id, constraint_id, frame_key]
+				for fkey: Variant in (fval as Dictionary):
+					if not frame_fields.is_empty() and str(fkey) not in frame_fields:
+						return "items.%s.constraints.%s.%s 包含不允许字段 %s" % [
+							item_id,
+							constraint_id,
+							frame_key,
+							str(fkey),
+						]
+		for act_key: String in ["linear_actuator", "angular_actuator"]:
+			if constraint.has(act_key):
+				var aval: Variant = constraint[act_key]
+				if not aval is Dictionary:
+					return "items.%s.constraints.%s.%s 必须是字典" % [item_id, constraint_id, act_key]
+				for akey: Variant in (aval as Dictionary):
+					if not actuator_fields.is_empty() and str(akey) not in actuator_fields:
+						return "items.%s.constraints.%s.%s 包含不允许字段 %s" % [
+							item_id,
+							constraint_id,
+							act_key,
+							str(akey),
+						]
+		if constraint.has("visual"):
+			var vval: Variant = constraint["visual"]
+			if not vval is Dictionary:
+				return "items.%s.constraints.%s.visual 必须是字典" % [item_id, constraint_id]
+			for vkey: Variant in (vval as Dictionary):
+				if not visual_fields.is_empty() and str(vkey) not in visual_fields:
+					return "items.%s.constraints.%s.visual 包含不允许字段 %s" % [
+						item_id,
+						constraint_id,
+						str(vkey),
+					]
+		for endpoint: String in ["part_a", "part_b"]:
+			if not constraint.has(endpoint) or str(constraint[endpoint]) not in part_ids:
+				return "items.%s.constraints.%s.%s 引用未知部件" % [item_id, constraint_id, endpoint]
+		if str(constraint.get("part_a", "")) == str(constraint.get("part_b", "")):
+			return "items.%s.constraints.%s 不能形成自环" % [item_id, constraint_id]
+		parsed_specs.append(DuelConstraintSpec.from_catalog_dict(constraint))
+	var spec_error := DuelConstraintSpec.validate_constraints(parsed_specs, part_ids)
+	if not spec_error.is_empty():
+		return "items.%s.constraints：%s" % [item_id, spec_error]
+	return ""
 
 
 static func _load_schema() -> Dictionary:

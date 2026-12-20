@@ -130,7 +130,32 @@ static func compare(expected: Dictionary, actual: Dictionary) -> Dictionary:
 			] + OBSERVATIONS:
 				if not a.has(key) or not b.has(key):
 					return _difference(step, lane, key, a.get(key), b.get(key))
-			var diff := _fields(step, lane, a, b)
+			var b_cmp: Dictionary = b
+			for collection_key: String in ["parts", "constraints"]:
+				var expected_has_collection: bool = (
+					record.get("final") is Array and lane < record.final.size()
+					and record.final[lane] is Dictionary
+					and (record.final[lane] as Dictionary).has(collection_key)
+				)
+				if (
+					not a.has(collection_key) and not expected_has_collection
+					and b.has(collection_key)
+				):
+					if b_cmp == b:
+						b_cmp = b.duplicate()
+					b_cmp.erase(collection_key)
+					continue
+				if a.has(collection_key) or b.has(collection_key):
+					var collection_diff := _compare_collection(
+						step,
+						lane,
+						collection_key,
+						a.get(collection_key, []),
+						b.get(collection_key, []),
+					)
+					if not collection_diff.is_empty():
+						return collection_diff
+			var diff := _fields(step, lane, a, b_cmp)
 			if not diff.is_empty():
 				return diff
 	var mismatch := record_difference(record, actual.record)
@@ -162,6 +187,9 @@ static func record_difference(source: Dictionary, actual: Dictionary) -> Diction
 			for key: String in OBSERVATIONS:
 				if not expected_lane.has(key):
 					lane.erase(key)
+			for key: String in ["parts", "constraints"]:
+				if not expected_lane.has(key):
+					lane.erase(key)
 		if not expected.has("engine_version"):
 			for key: String in ["engine_version", "physics_hz", "wall_hit_steps", "wrapped_up"]:
 				current.erase(key)
@@ -176,6 +204,14 @@ static func record_difference(source: Dictionary, actual: Dictionary) -> Diction
 		for lane: Dictionary in current.final:
 			for key: String in AGGREGATE_OBSERVATIONS:
 				lane.erase(key)
+	if current.get("final") is Array and expected.get("final") is Array:
+		for lane_index: int in mini(current.final.size(), expected.final.size()):
+			if current.final[lane_index] is Dictionary and expected.final[lane_index] is Dictionary:
+				var cur_lane: Dictionary = current.final[lane_index]
+				var exp_lane: Dictionary = expected.final[lane_index]
+				for key: String in ["parts", "constraints"]:
+					if not exp_lane.has(key):
+						cur_lane.erase(key)
 	var last := 0
 	if actual.has("stop_steps") and not actual.stop_steps.is_empty():
 		last = actual.stop_steps.max()
@@ -195,6 +231,33 @@ static func record_difference(source: Dictionary, actual: Dictionary) -> Diction
 			elif a[lane] != b[lane]:
 				return _difference(step, lane, field, a[lane], b[lane])
 	return _fields(last, -1, expected, current)
+
+
+static func _compare_collection(
+	step: int,
+	lane: int,
+	collection_key: String,
+	expected: Variant,
+	actual: Variant,
+) -> Dictionary:
+	if not expected is Array or not actual is Array or expected.size() != actual.size():
+		return _difference(step, lane, collection_key, expected, actual)
+	for index: int in expected.size():
+		var left: Variant = expected[index]
+		var right: Variant = actual[index]
+		if not left is Dictionary or not right is Dictionary:
+			if left != right:
+				return _difference(step, lane, collection_key, left, right)
+			continue
+		var item_id := str(left.get("id", left.get("part_id", index)))
+		var diff := _fields(step, lane, left, right)
+		if not diff.is_empty():
+			if collection_key == "constraints":
+				diff["constraint_id"] = item_id
+			elif collection_key == "parts":
+				diff["part_id"] = item_id
+			return diff
+	return { }
 
 
 static func _fields(step: int, lane: int, a: Dictionary, b: Dictionary) -> Dictionary:

@@ -290,3 +290,81 @@ class PhysicsSolidifyTest(unittest.TestCase):
                     atomic_write_group({first: "new first", second: "new second"})
             self.assertEqual(first.read_text(encoding="utf-8"), "old first")
             self.assertEqual(second.read_text(encoding="utf-8"), "old second")
+
+    def test_schema_v2_constraints_validation_and_endpoint_only_diff(self):
+        before_3part = copy.deepcopy(self.real_catalog)
+        before_3part["items"]["nunchaku"]["parts"]["ring_mid"] = copy.deepcopy(
+            before_3part["items"]["nunchaku"]["parts"]["stick_a"]
+        )
+        v2 = copy.deepcopy(before_3part)
+        v2["schema_version"] = 2
+        v2["items"]["nunchaku"]["scoring_policy"] = "part"
+        v2["items"]["nunchaku"]["scoring_part_id"] = "stick_a"
+        v2["items"]["nunchaku"]["constraints"] = [
+            {
+                "id": "link_a_b",
+                "kind": "hinge",
+                "part_a": "stick_a",
+                "part_b": "stick_b",
+                "limits_enabled": True,
+                "lower_angle": -0.5,
+                "upper_angle": 0.5,
+            }
+        ]
+        self.assertEqual(physics_solidify.validate_catalog(v2), [])
+
+        # Add constraint: only stick_a and stick_b (NOT ring_mid or other items) are affected
+        diff_add = physics_solidify.compute_diff(before_3part, v2)
+        self.assertEqual(diff_add["affected_items"], ["nunchaku"])
+        self.assertEqual(
+            diff_add["affected_parts"],
+            [
+                {"item_id": "nunchaku", "part_id": "stick_a", "reasons": ["constraint:link_a_b"]},
+                {"item_id": "nunchaku", "part_id": "stick_b", "reasons": ["constraint:link_a_b"]},
+            ],
+        )
+
+        # Remove constraint: endpoints from before snapshot are still attributed accurately
+        diff_remove = physics_solidify.compute_diff(v2, before_3part)
+        self.assertEqual(diff_remove["affected_items"], ["nunchaku"])
+        self.assertEqual(
+            diff_remove["affected_parts"],
+            [
+                {"item_id": "nunchaku", "part_id": "stick_a", "reasons": ["constraint:link_a_b"]},
+                {"item_id": "nunchaku", "part_id": "stick_b", "reasons": ["constraint:link_a_b"]},
+            ],
+        )
+
+        # Invalid field / self-loop / unknown scoring_part_id / nested & dual-ceiling errors
+        bad = copy.deepcopy(v2)
+        bad["items"]["nunchaku"]["scoring_part_id"] = "missing_part"
+        bad["items"]["nunchaku"]["motor_settle_policy"] = "bad_policy"
+        bad["items"]["nunchaku"]["constraints"][0]["unknown_field"] = 1
+        bad["items"]["nunchaku"]["constraints"][0]["part_b"] = "stick_a"
+        bad["items"]["nunchaku"]["constraints"][0]["frame_a"] = {"bogus": 1}
+        bad["items"]["nunchaku"]["constraints"][0]["angular_actuator"] = {
+            "type": "motor",
+            "motor_max_force": 10.0,
+            "motor_max_torque": 12.0,
+        }
+        errors = physics_solidify.validate_catalog(bad)
+        self.assertGreaterEqual(len(errors), 6)
+
+        # Legacy top-level constraint requires BOTH endpoints in the same item (no cross-item leak)
+        shared_before = copy.deepcopy(before_3part)
+        shared_before["items"]["hotdog"]["parts"]["stick_a"] = copy.deepcopy(
+            shared_before["items"]["hotdog"]["parts"]["bun"]
+        )
+        shared_after = copy.deepcopy(shared_before)
+        shared_after["constraints"] = {
+            "top_ab": {"id": "top_ab", "kind": "weld", "part_a": "stick_a", "part_b": "stick_b"}
+        }
+        diff_top = physics_solidify.compute_diff(shared_before, shared_after)
+        self.assertEqual(diff_top["affected_items"], ["nunchaku"])
+        self.assertEqual(
+            diff_top["affected_parts"],
+            [
+                {"item_id": "nunchaku", "part_id": "stick_a", "reasons": ["constraint:top_ab"]},
+                {"item_id": "nunchaku", "part_id": "stick_b", "reasons": ["constraint:top_ab"]},
+            ],
+        )

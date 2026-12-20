@@ -206,7 +206,7 @@ func create_item_model(spec: DuelItems.Item, preview := true) -> Node3D:
 	if model != null:
 		DuelVisuals.shade_model(model)
 		model.tree_exiting.connect(_release_model.bind(model), CONNECT_ONE_SHOT)
-	elif spec.id in DuelItems.SAMPLE_IDS:
+	elif spec.id in DuelItems.SAMPLE_IDS or spec.id in DuelItems.PROTOTYPE_IDS:
 		model = Node3D.new()
 		for part: DuelAssembly.PartSpec in DuelAssembly.spec_for(spec).parts:
 			var piece := _part_model(part)

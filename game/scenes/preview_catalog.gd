@@ -92,9 +92,10 @@ static func find_case(id: String) -> Dictionary:
 
 static func review_items(raw: String) -> PackedStringArray:
 	var result := PackedStringArray()
+	var allowed := DuelItems.IDS + DuelItems.SAMPLE_IDS + DuelItems.PROTOTYPE_IDS
 	for value: String in raw.split(",", false):
 		var id := value.strip_edges()
-		if id in DuelItems.IDS + DuelItems.SAMPLE_IDS and id not in result:
+		if id in allowed and id not in result:
 			result.append(id)
 	return result
 
