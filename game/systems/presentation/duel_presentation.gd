@@ -6,14 +6,69 @@ const SIDE := DuelMatch.Side
 
 
 static func vs_timeline(rematch: bool) -> Dictionary:
-	var timings := [1200, 250, 450, 200, 450] if rematch else [2200, 400, 550, 250, 600]
+	if rematch:
+		return {
+			"duration": 4.0,
+			"roll": 1200,
+			"hold": 250,
+			"move": 450,
+			"reveal_delay": 200,
+			"banner_delay": 250,
+			"fadeout": 450,
+			"shot2_at": 4.0,
+			"shot3_at": 4.0,
+			"shot4_at": 4.0,
+		}
 	return {
-		"duration": 4.0 if rematch else 8.0,
-		"roll": timings[0],
-		"hold": timings[1],
-		"move": timings[2],
-		"reveal_delay": timings[3],
-		"fadeout": timings[4],
+		"duration": 11.6,
+		"roll": 1500,
+		"hold": 300,
+		"move": 450,
+		"reveal_delay": 200,
+		"banner_delay": 350,
+		"fadeout": 400,
+		"shot2_at": 3.6,
+		"shot3_at": 6.0,
+		"shot4_at": 8.2,
+	}
+
+
+static func opening_shot(seconds: float, rematch: bool) -> Dictionary:
+	var timeline := vs_timeline(rematch)
+	var t := clampf(seconds, 0.0, float(timeline.duration))
+	if rematch or t < float(timeline.shot2_at):
+		var span := maxf(0.001, float(timeline.shot2_at))
+		return {
+			"index": 1,
+			"subtitle": "重力对决开始！",
+			"local_t": t,
+			"progress": clampf(t / span, 0.0, 1.0),
+		}
+	if t < float(timeline.shot3_at):
+		var start := float(timeline.shot2_at)
+		var span := maxf(0.001, float(timeline.shot3_at) - start)
+		return {
+			"index": 2,
+			"subtitle": "选择出战的物品",
+			"local_t": t - start,
+			"progress": clampf((t - start) / span, 0.0, 1.0),
+		}
+	if t < float(timeline.shot4_at):
+		var start := float(timeline.shot3_at)
+		var span := maxf(0.001, float(timeline.shot4_at) - start)
+		return {
+			"index": 3,
+			"subtitle": "从这里放入滑道",
+			"local_t": t - start,
+			"progress": clampf((t - start) / span, 0.0, 1.0),
+		}
+	var start := float(timeline.shot4_at)
+	var span := maxf(0.001, float(timeline.duration) - start)
+	return {
+		"index": 4,
+		"subtitle": "谁能滚到更远的位置就会获胜",
+		"local_t": t - start,
+		"progress": clampf((t - start) / span, 0.0, 1.0),
 	}
 
 

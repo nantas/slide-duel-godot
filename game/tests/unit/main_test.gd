@@ -275,7 +275,7 @@ func test_menu_rematch_and_return_keep_all_attempts_with_real_races() -> void:
 	assert_int(audio.count("goalLine")).is_equal(1)
 	game.act("mute")
 	assert_bool(game.audio.is_muted()).is_false()
-	game.hud.advance_time(8.0)
+	game.hud.advance_time(11.6)
 	await get_tree().process_frame
 	assert_int(audio.count("vsRoll")).is_equal(1)
 	assert_int(audio.count("vsSlam")).is_equal(1)
@@ -434,7 +434,7 @@ func test_fast_drag_keeps_pending_prop_clear_of_confirmation_card_and_home_indic
 		for id: String in game.snapshot().initial_pool.slice(0, 3):
 			var prop := game.table.body_for(id)
 			var start := _screen(game, prop.global_position)
-			var end := Vector2(screen) * Vector2(0.5, 0.85)
+			var end := Vector2(screen) * Vector2(0.5, 0.90)
 			_touch(game, 0, start, true)
 			for step: int in 20:
 				var next := start.lerp(end, float(step + 1) / 20)
@@ -468,10 +468,17 @@ func test_mouse_drag_across_trackball_stays_with_the_picked_item() -> void:
 	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
 	motion.position = game.trackball.get_global_rect().get_center()
 	game.get_viewport().push_input(motion, true)
+	assert_str(game.table.held).is_equal("rubber_ball")
+	assert_bool(game.hud.drop_zone.active).is_false()
+	var confirm_pos := Vector2(180, 580)
+	var motion_bottom := InputEventMouseMotion.new()
+	motion_bottom.button_mask = MOUSE_BUTTON_MASK_LEFT
+	motion_bottom.position = confirm_pos
+	game.get_viewport().push_input(motion_bottom, true)
 	assert_bool(game.hud.drop_zone.active).is_true()
 	var up := InputEventMouseButton.new()
 	up.button_index = MOUSE_BUTTON_LEFT
-	up.position = motion.position
+	up.position = confirm_pos
 	game.get_viewport().push_input(up, true)
 	assert_str(game.table.pending).is_equal("rubber_ball")
 	assert_int(game.snapshot().phase).is_equal(PHASE.CONFIRM)

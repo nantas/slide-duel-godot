@@ -13,9 +13,17 @@ const FLOOR_Y := DuelCameraRig.STAGE_FLOOR
 var environment := Environment.new()
 var _shadows: Dictionary[DuelBody, MeshInstance3D] = { }
 var _selected := ""
+var _selected_held := false
+var _hovered := ""
+var _ramp_active := false
+var _fx_clock := 0.0
 var _door_time := -1.0
 var _hinges: Array[Node3D] = []
 var _selection: MeshInstance3D
+var _selection_mat: Material
+var _selection_held_mat: Material
+var _hover_ring: MeshInstance3D
+var _ramp_highlight: MeshInstance3D
 var _winner: MeshInstance3D
 var _landing: MeshInstance3D
 var _line: MeshInstance3D
@@ -49,7 +57,11 @@ func _ready() -> void:
 	_build_stage()
 	_build_table(_bench, TABLE.x)
 	_build_table(self, -TABLE.x)
-	_selection = _ring(table, 0.145, 0.162, DuelVisuals.SKY)
+	_selection = _ring(table, 0.135, 0.158, DuelVisuals.SKY)
+	_selection_mat = _selection.material_override
+	_selection_held_mat = _paint(DuelVisuals.YELLOW)
+	_hover_ring = _ring(table, 0.138, 0.154, Color(DuelVisuals.SKY, 0.52))
+	_hover_ring.hide()
 	_winner = _ring(self, 0.14, 0.17, DuelVisuals.YELLOW)
 	_build_track()
 	_build_guide()
@@ -57,6 +69,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	_fx_clock += delta
 	if _door_time >= 0:
 		_door_time += delta
 		if _door_time - delta < DOOR_SECONDS:
@@ -73,11 +86,14 @@ func _process(delta: float) -> void:
 		var shadow := _shadows[body]
 		var point := body.position
 		if body.get_parent() == table:
-			shadow.position = Vector3(
-				point.x + 0.046,
-				DuelTabletopController.TOP + 0.002,
-				point.z + 0.044,
+			var surf_y := DuelTabletopController.surface_y(point.z)
+			var tilt := (
+				-DuelTabletopController.RAMP_ANGLE
+				if DuelTabletopController.is_on_ramp(point.z)
+				else 0.0
 			)
+			shadow.position = Vector3(point.x + 0.046, surf_y + 0.003, point.z + 0.044)
+			shadow.rotation = Vector3(tilt, 0.0, 0.0)
 			var size := body.item.dimensions
 			var axes := body.basis.transposed()
 			shadow.scale = Vector3(
@@ -90,7 +106,16 @@ func _process(delta: float) -> void:
 				and absf(point.z) < DuelTabletopController.HALF.z
 			)
 			if body.item.id == _selected:
-				_selection.position = Vector3(point.x, DuelTabletopController.TOP + 0.009, point.z)
+				var footprint := clampf(maxf(size.x, size.z) * 0.66, 0.11, 0.22) / 0.15
+				var pulse := 1.0 + (0.07 if _selected_held else 0.04) * sin(_fx_clock * 6.5)
+				_selection.position = Vector3(point.x, surf_y + 0.011, point.z)
+				_selection.rotation = Vector3(tilt, 0.0, 0.0)
+				_selection.scale = Vector3.ONE * (footprint * pulse)
+			if body.item.id == _hovered and _hovered != _selected:
+				var hover_scale := clampf(maxf(size.x, size.z) * 0.66, 0.11, 0.22) / 0.15
+				_hover_ring.position = Vector3(point.x, surf_y + 0.009, point.z)
+				_hover_ring.rotation = Vector3(tilt, 0.0, 0.0)
+				_hover_ring.scale = Vector3.ONE * hover_scale
 		else:
 			shadow.transform = _on_track(point, 0.009)
 			shadow.visible = point.y - shadow.position.y < 0.65
@@ -104,6 +129,37 @@ func show_menu() -> void:
 	_doors.show()
 	_open_doors(0)
 	table.hide()
+
+
+func show_opening(view: Dictionary, center := TABLE) -> void:
+	_clear_marks()
+	race.clear()
+	race.hide()
+	_rack.show()
+	_doors.show()
+	_open_doors(0)
+	table.position = Vector3(center.x, 0, center.z)
+	_bench.position = table.position - Vector3(TABLE.x, 0, TABLE.z)
+	table.show()
+	table.setup(
+		view.attempt,
+		view.initial_pool,
+		view.player_remaining,
+		view.history,
+		create_item_model,
+	)
+	for id: String in view.initial_pool:
+		var body := table.body_for(id)
+		if body != null:
+			body.freeze = true
+			body.linear_velocity = Vector3.ZERO
+			body.angular_velocity = Vector3.ZERO
+			_shadow(table, body)
+	select("")
+
+
+func set_opening_door_open(progress: float) -> void:
+	_open_doors(clampf(progress, 0.0, 1.0))
 
 
 func show_table(view: Dictionary, center := TABLE) -> void:
@@ -135,9 +191,26 @@ func show_table(view: Dictionary, center := TABLE) -> void:
 	select("")
 
 
-func select(chosen: String) -> void:
+func select(chosen: String, is_held := false) -> void:
 	_selected = chosen
+	_selected_held = is_held and not chosen.is_empty()
 	_selection.visible = not chosen.is_empty() and table.body_for(chosen) != null
+	if _selection.visible:
+		_selection.material_override = _selection_held_mat if _selected_held else _selection_mat
+	_sync_hover_ring()
+
+
+func set_hover(hovered: String) -> void:
+	if _hovered == hovered:
+		return
+	_hovered = hovered
+	_sync_hover_ring()
+
+
+func set_ramp_active(active: bool) -> void:
+	_ramp_active = active
+	if _ramp_highlight != null:
+		_ramp_highlight.visible = active and table.visible
 
 
 func show_launch(placement: Dictionary) -> AABB:
@@ -232,6 +305,14 @@ func create_item_model(spec: DuelItems.Item, preview := true) -> Node3D:
 	return model
 
 
+func _sync_hover_ring() -> void:
+	if _hover_ring == null:
+		return
+	_hover_ring.visible = (
+		not _hovered.is_empty() and _hovered != _selected and table.body_for(_hovered) != null
+	)
+
+
 func _prepare_launch() -> void:
 	_rack.show()
 	_doors.show()
@@ -246,6 +327,10 @@ func _clear_marks() -> void:
 	_clear_shadows()
 	_winner.hide()
 	_selection.hide()
+	_hovered = ""
+	if _hover_ring != null:
+		_hover_ring.hide()
+	set_ramp_active(false)
 	_show_guide(false)
 	_door_time = -1.0
 
@@ -332,36 +417,115 @@ func _build_table(parent: Node3D, x: float) -> void:
 	var half := DuelTabletopController.HALF
 	var rail := DuelTabletopController.RAIL
 	var rail_height := DuelTabletopController.RAIL_HEIGHT
+	var start_z := DuelTabletopController.START_LINE_Z
+	var ramp_len := DuelTabletopController.RAMP_LENGTH
+	var ramp_drop := DuelTabletopController.RAMP_DROP
+	var ramp_angle := DuelTabletopController.RAMP_ANGLE
+	var ramp_end_y := DuelTabletopController.RAMP_END_Y
+	var flat_depth := half.z - start_z
 	var inner_x := half.x * 2.0
 	var inner_z := half.z * 2.0
 	var outer_x := inner_x + rail * 2.0
 	var outer_z := inner_z + rail * 2.0
+	var rail_top := DuelTabletopController.TOP + rail_height
+	var base_bottom := ramp_end_y - 0.09
+	var side_wall_h := rail_top - base_bottom
+	var side_wall_y := (rail_top + base_bottom) * 0.5
 	var bench := Node3D.new()
 	parent.add_child(bench)
-	_box(bench, Vector3(outer_x, 0.09, outer_z), top - Vector3.UP * 0.05, FRAME)
-	_box(bench, Vector3(inner_x, 0.08, inner_z), top - Vector3.UP * 0.04, Color("283a63"))
+	# 水平候选物品区（靠玩家一侧，+Z）
+	_box(
+		bench,
+		Vector3(inner_x, 0.09, flat_depth),
+		Vector3(x, DuelTabletopController.TOP - 0.045, TABLE.z + (start_z + half.z) * 0.5),
+		Color("283a63"),
+	)
+	# 视觉起跑线（与平面齐平，不形成台阶）
+	_box(
+		bench,
+		Vector3(inner_x - 0.04, 0.004, 0.032),
+		Vector3(x, DuelTabletopController.TOP + 0.001, TABLE.z + start_z),
+		DuelVisuals.IVORY,
+	)
+	# 连续下倾试滑斜面（靠终点一侧，-Z，14° 坡度）
+	var ramp_basis := Basis(Vector3.RIGHT, -ramp_angle)
+	var ramp_slope_len := ramp_len / cos(ramp_angle)
+	var ramp_top_center := Vector3(
+		x,
+		DuelTabletopController.TOP - ramp_drop * 0.5,
+		TABLE.z + start_z - ramp_len * 0.5,
+	)
+	var ramp := _box(
+		bench,
+		Vector3(inner_x, 0.09, ramp_slope_len),
+		ramp_top_center - ramp_basis.y * 0.045,
+		Color("1c2e59"),
+	)
+	ramp.basis = ramp_basis
+	# 斜面方向标识条（沿斜面法向与切向偏移，箭头指向下坡终点 -Z）
+	for step_i: int in 3:
+		var frac := (step_i + 1.0) / 4.0
+		var z_local := start_z - ramp_len * frac
+		var y_local := DuelTabletopController.surface_y(z_local)
+		var stripe_pos := Vector3(x, y_local, TABLE.z + z_local) + ramp_basis.y * 0.008
+		for wing: float in [-1.0, 1.0]:
+			var chevron := _box(
+				bench,
+				Vector3(0.28, 0.006, 0.036),
+				stripe_pos + Vector3(wing * 0.10, 0.0, 0.0) + ramp_basis.z * 0.042,
+				Color("38bdf899"),
+			)
+			chevron.basis = ramp_basis * Basis(Vector3.UP, -wing * 0.46)
+	# 玩家桌面专属试滑高亮覆盖面（拖到斜面上方时激活）
+	if x < 0:
+		_ramp_highlight = _box(
+			bench,
+			Vector3(inner_x - 0.02, 0.006, ramp_slope_len - 0.02),
+			ramp_top_center + ramp_basis.y * 0.008,
+			Color("38bdf84a"),
+		)
+		_ramp_highlight.basis = ramp_basis
+		_ramp_highlight.hide()
+	# 底部托盘与黄色装饰腰线
+	_box(bench, Vector3(outer_x, 0.06, outer_z), Vector3(x, base_bottom + 0.03, TABLE.z), FRAME)
 	_box(
 		bench,
 		Vector3(outer_x - 0.02, 0.026, outer_z - 0.02),
-		top - Vector3.UP * 0.105,
+		Vector3(x, base_bottom - 0.015, TABLE.z),
 		DuelVisuals.YELLOW,
 	)
+	# 外围挡板：上沿统一齐平于 TOP + RAIL_HEIGHT，试滑终点侧内壁因地面更深而显得更高
 	for side: float in [-1.0, 1.0]:
 		_box(
 			bench,
-			Vector3(rail, rail_height, outer_z),
-			top + Vector3(side * (half.x + rail * 0.5), rail_height * 0.5, 0),
-			FRAME,
-		)
-		_box(
-			bench,
-			Vector3(inner_x, rail_height, rail),
-			top + Vector3(0, rail_height * 0.5, side * (half.z + rail * 0.5)),
+			Vector3(rail, side_wall_h, outer_z),
+			Vector3(x + side * (half.x + rail * 0.5), side_wall_y, TABLE.z),
 			FRAME,
 		)
 		for depth: float in [-(half.z - 0.07), half.z - 0.07]:
-			var foot := Vector3(x + side * (half.x - 0.06), 0.35, TABLE.z + depth)
-			_box(bench, Vector3(0.078, 0.70, 0.078), foot, FRAME)
+			var leg_h := base_bottom - 0.012
+			var foot := Vector3(x + side * (half.x - 0.06), 0.012 + leg_h * 0.5, TABLE.z + depth)
+			_box(bench, Vector3(0.078, leg_h, 0.078), foot, FRAME)
+	# 远端挡板（试滑终点墙，带黄色终点边条以强化纵深感）
+	_box(
+		bench,
+		Vector3(inner_x, side_wall_h, rail),
+		Vector3(x, side_wall_y, TABLE.z - (half.z + rail * 0.5)),
+		FRAME,
+	)
+	_box(
+		bench,
+		Vector3(inner_x - 0.02, 0.024, 0.008),
+		Vector3(x, ramp_end_y + 0.016, TABLE.z - half.z + 0.004),
+		Color("facc15aa"),
+	)
+	# 近端挡板（靠玩家侧，物理围栏保持 RAIL_HEIGHT，视觉裙板封实至桌底）
+	_box(
+		bench,
+		Vector3(inner_x, side_wall_h, rail),
+		Vector3(x, side_wall_y, TABLE.z + half.z + rail * 0.5),
+		FRAME,
+	)
 	_box(
 		bench,
 		Vector3(outer_x + 0.01, 0.002, outer_z + 0.02),
@@ -404,16 +568,28 @@ func _build_track() -> void:
 
 func _build_gate(gate: Node3D, center: float) -> void:
 	gate.position = Vector3(center, 0.014, 0.32)
+	# 黄色安全投放盒边框，强化独立准备区识别度
 	for side: float in [-1.0, 1.0]:
 		var x := side * DuelTrack.WIDTH / 2
 		var z := side * 0.36
 		_box(gate, Vector3(0.008, 0.25, 0.72), Vector3(x, 0.125, 0), GLASS)
 		_box(gate, Vector3(DuelTrack.WIDTH, 0.25, 0.008), Vector3(0, 0.125, z), GLASS)
 		for y: float in [0.0, 0.25]:
-			_box(gate, Vector3(0.016, 0.016, 0.72), Vector3(x, y, 0), ACRYLIC_EDGE)
-			_box(gate, Vector3(DuelTrack.WIDTH, 0.016, 0.016), Vector3(0, y, z), ACRYLIC_EDGE)
+			var edge_color := DuelVisuals.YELLOW if y > 0.1 else ACRYLIC_EDGE
+			_box(
+				gate,
+				Vector3(0.024 if y > 0.1 else 0.016, 0.024 if y > 0.1 else 0.016, 0.72),
+				Vector3(x, y, 0),
+				edge_color,
+			)
+			_box(
+				gate,
+				Vector3(DuelTrack.WIDTH, 0.024 if y > 0.1 else 0.016, 0.024 if y > 0.1 else 0.016),
+				Vector3(0, y, z),
+				edge_color,
+			)
 		for corner: float in [-0.36, 0.36]:
-			_box(gate, Vector3(0.016, 0.25, 0.016), Vector3(x, 0.125, corner), ACRYLIC_EDGE)
+			_box(gate, Vector3(0.022, 0.25, 0.022), Vector3(x, 0.125, corner), DuelVisuals.YELLOW)
 		var hinge := Node3D.new()
 		gate.add_child(hinge)
 		_hinges.append(hinge)

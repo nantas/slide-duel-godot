@@ -60,11 +60,20 @@ func test_vs_roll_stops_on_public_avatar_and_has_distinct_rematch_timing() -> vo
 		assert_int(reel.count(show.avatar_id)).is_equal(1)
 	for rematch: bool in [false, true]:
 		var t := SHOW.vs_timeline(rematch)
-		assert_float(t.duration).is_equal(4.0 if rematch else 8.0)
-		var first := [2200, 400, 550, 250, 600]
+		assert_float(t.duration).is_equal(4.0 if rematch else 11.6)
+		var first := [1500, 300, 450, 200, 400]
 		var replay := [1200, 250, 450, 200, 450]
 		var actual := [t.roll, t.hold, t.move, t.reveal_delay, t.fadeout]
 		assert_array(actual).is_equal(replay if rematch else first)
+	assert_int(SHOW.opening_shot(0.5, false).index).is_equal(1)
+	assert_str(SHOW.opening_shot(0.5, false).subtitle).is_equal("重力对决开始！")
+	assert_int(SHOW.opening_shot(4.2, false).index).is_equal(2)
+	assert_str(SHOW.opening_shot(4.2, false).subtitle).is_equal("选择出战的物品")
+	assert_int(SHOW.opening_shot(6.5, false).index).is_equal(3)
+	assert_str(SHOW.opening_shot(6.5, false).subtitle).is_equal("从这里放入滑道")
+	assert_int(SHOW.opening_shot(9.0, false).index).is_equal(4)
+	assert_str(SHOW.opening_shot(9.0, false).subtitle).is_equal("谁能滚到更远的位置就会获胜")
+	assert_int(SHOW.opening_shot(3.9, true).index).is_equal(1)
 
 
 func test_emotions_follow_public_events_and_exact_ties_clear_both_sides() -> void:
