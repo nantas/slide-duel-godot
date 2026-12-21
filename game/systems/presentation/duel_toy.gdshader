@@ -2,14 +2,21 @@ shader_type spatial;
 render_mode unshaded;
 
 uniform vec4 tint : source_color;
+uniform sampler2D palette : source_color, filter_linear, repeat_disable;
+uniform vec3 strip;
+uniform float roundness;
 uniform float gloss;
 uniform float shine;
 uniform bool striped;
 
 varying vec3 local_point;
+varying vec3 radial;
 
 void vertex() {
 	local_point = VERTEX;
+	radial = MODEL_NORMAL_MATRIX * VERTEX;
+	// 色带随物品旋转，室内光照保持世界方向。每个部件用自己的高度范围。
+	UV = vec2(strip.x, (strip.y - VERTEX.y) * strip.z);
 }
 
 // 色带随球体转动。远景中细边淡出，让主带继续交代朝向。
@@ -23,11 +30,15 @@ vec3 rubber_pattern(vec3 base) {
 }
 
 void fragment() {
-	vec3 base = tint.rgb;
+	vec3 base = strip.x > 0.0 ? texture(palette, UV).rgb : tint.rgb;
 	if (striped) {
 		base = rubber_pattern(base);
 	}
 	vec3 normal = normalize(mat3(INV_VIEW_MATRIX) * NORMAL);
+	// 主体朝外的面混入径向法线，保留剪影和接缝内壁。
+	vec3 curved = radial / max(length(radial), 0.00001);
+	float weight = roundness * smoothstep(0.15, 0.7, dot(curved, normal));
+	normal = normalize(mix(normal, curved, weight));
 	vec3 view = mat3(INV_VIEW_MATRIX) * VIEW;
 	vec3 key = normalize(vec3(-0.56, 0.84, 0.32));
 	float light = smoothstep(-0.56, 0.94, dot(normal, key));

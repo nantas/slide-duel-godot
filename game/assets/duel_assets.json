@@ -349,7 +349,7 @@
       "target": "assets/duel_local/models/rubber_ball.glb",
       "tool": "Blender",
       "version": "5.3.1",
-      "sha256": "d84b222d46752e0d9dcaa7f76e8f7564c00a25befb8939268daa587632bcee17",
+      "sha256": "15c87a3024d2c95c8aacc4236c9485b7881c1894485759858f2c078027a4520f",
       "license": "Project original. All rights reserved.",
       "provenance": "Original model created for this project during the nantas/slide-duel Three.js prototype. Remodeled in bpy for the toy collection with original overall bounds.",
       "dimensions": [
@@ -653,7 +653,7 @@
       "target": "assets/duel_local/models/penguin_tumbler.glb",
       "tool": "Blender",
       "version": "5.3.1",
-      "sha256": "49e2fa002011a5988ed0db37ccffcc1be49f1f9129b0e42a329cecf32189fd5f",
+      "sha256": "5584b9415a5715f9e13f2c0fecba0265795ef8d5353c5834773b77b2b2df0a0d",
       "license": "Project original. All rights reserved.",
       "provenance": "Original model created for this project during the nantas/slide-duel Three.js prototype. Remodeled in bpy for the toy collection with original overall bounds.",
       "dimensions": [
@@ -701,118 +701,118 @@
         "beak": {
           "material": "beak",
           "dimensions": [
-            0.04,
+            0.044,
             0.025,
-            0.0312
+            0.0285
           ],
           "center": [
             0.0,
-            0.0325,
-            0.0769
+            0.0295,
+            0.07825
           ]
         },
         "belly": {
           "material": "belly_white",
           "dimensions": [
-            0.126,
-            0.134,
-            0.05846
+            0.132,
+            0.135,
+            0.0565
           ],
           "center": [
             0.0,
-            0.019,
-            0.06323
+            0.0205,
+            0.06325
           ]
         },
         "body": {
           "material": "body_black",
           "dimensions": [
-            0.1638,
+            0.164,
             0.169,
-            0.17843
+            0.17747
           ],
           "center": [
             0.0,
             0.0355,
-            -0.00179
+            -0.00127
           ]
         },
         "eyes": {
           "material": "eye_black",
           "dimensions": [
-            0.02167,
-            0.02766,
-            0.01517
+            0.022,
+            0.02538,
+            0.0076
           ],
           "center": [
-            -0.029,
-            0.055,
-            0.0685
+            -0.027,
+            0.05511,
+            0.07385
           ]
         },
         "eyes_2": {
           "material": "eye_black",
           "dimensions": [
-            0.02167,
-            0.02766,
-            0.01517
+            0.022,
+            0.02538,
+            0.0076
           ],
           "center": [
-            0.029,
-            0.055,
-            0.0685
+            0.027,
+            0.05511,
+            0.07385
           ]
         },
         "fin": {
           "material": "fin_blue",
           "dimensions": [
-            0.059,
-            0.101,
-            0.059
+            0.061,
+            0.09,
+            0.076
           ],
           "center": [
-            -0.0805,
-            0.0085,
-            0.0045
+            -0.0795,
+            0.011,
+            0.015
           ]
         },
         "fin_2": {
           "material": "fin_blue",
           "dimensions": [
-            0.059,
-            0.101,
-            0.059
+            0.061,
+            0.09,
+            0.076
           ],
           "center": [
-            0.0805,
-            0.0085,
-            0.0045
+            0.0795,
+            0.011,
+            0.015
           ]
         },
         "highlights": {
           "material": "eye_highlight",
           "dimensions": [
-            0.00733,
-            0.0076,
-            0.00424
+            0.008,
+            0.00806,
+            0.00191
           ],
           "center": [
-            -0.03286,
-            0.059,
-            0.07262
+            -0.0295,
+            0.05861,
+            0.07662
           ]
         },
         "highlights_2": {
           "material": "eye_highlight",
           "dimensions": [
-            0.0076,
-            0.0076,
-            0.00546
+            0.008,
+            0.00806,
+            0.00191
           ],
           "center": [
-            0.029,
-            0.059,
-            0.07323
+            0.0245,
+            0.05861,
+            0.07662
           ]
         }
       }
@@ -823,7 +823,7 @@
       "target": "assets/duel_local/models/piggy_bank.glb",
       "tool": "Blender",
       "version": "5.3.1",
-      "sha256": "3681dbfe438ba9cf3cc5575bd7c310cb30bcba3bd3464dc3349d1621ee7ab820",
+      "sha256": "155c1cf43a5f2e38be408118d32e6e7ff8e03bff0234639e559fec8c32169141",
       "license": "Project original. All rights reserved.",
       "provenance": "Original model created for this project during the nantas/slide-duel Three.js prototype. Remodeled in bpy for the toy collection with original overall bounds.",
       "dimensions": [
@@ -845,235 +845,235 @@
         "cheeks": {
           "material": "cheek_pink",
           "dimensions": [
-            0.04428,
-            0.02016,
-            0.04158
+            0.03145,
+            0.01885,
+            0.02094
           ],
           "center": [
-            -0.06568,
-            -0.003,
-            0.06912
+            -0.07926,
+            -0.00517,
+            0.08857
           ]
         },
         "cheeks_2": {
           "material": "cheek_pink",
           "dimensions": [
-            0.04428,
-            0.02016,
-            0.04158
+            0.03145,
+            0.01885,
+            0.02094
           ],
           "center": [
-            0.06568,
-            -0.003,
-            0.06912
+            0.07926,
+            -0.00517,
+            0.08857
           ]
         },
         "details": {
           "material": "detail_dark",
           "dimensions": [
-            0.02637,
-            0.03286,
-            0.01906
+            0.028,
+            0.0321,
+            0.00862
           ],
           "center": [
-            -0.043,
-            0.028,
-            0.091
+            -0.048,
+            0.02414,
+            0.09935
           ]
         },
         "details_2": {
           "material": "detail_dark",
           "dimensions": [
-            0.02637,
-            0.03286,
-            0.01906
+            0.028,
+            0.0321,
+            0.00862
           ],
           "center": [
-            0.043,
-            0.028,
-            0.091
+            0.048,
+            0.02414,
+            0.09935
           ]
         },
         "details_3": {
           "material": "detail_dark",
           "dimensions": [
-            0.01489,
-            0.02263,
-            0.006
+            0.0179,
+            0.02578,
+            0.008
           ],
           "center": [
-            -0.019,
-            -0.018,
-            0.116
+            -0.02,
+            -0.02,
+            0.117
           ]
         },
         "details_4": {
           "material": "detail_dark",
           "dimensions": [
-            0.01489,
-            0.02263,
-            0.006
+            0.0179,
+            0.02578,
+            0.008
           ],
           "center": [
-            0.019,
-            -0.018,
-            0.116
+            0.02,
+            -0.02,
+            0.117
           ]
         },
         "details_5": {
           "material": "detail_dark",
           "dimensions": [
             0.018,
-            0.0225,
-            0.067
+            0.007,
+            0.065
           ],
           "center": [
             0.0,
-            0.08325,
-            -0.009
+            0.0845,
+            -0.003
           ]
         },
         "ear_fold": {
           "material": "ear_inner",
           "dimensions": [
-            0.0324,
-            0.02892,
-            0.02307
+            0.03515,
+            0.03166,
+            0.02333
           ],
           "center": [
-            -0.07719,
-            0.07332,
-            0.05385
+            -0.07887,
+            0.07256,
+            0.06615
           ]
         },
         "ear_fold_2": {
           "material": "ear_inner",
           "dimensions": [
-            0.0324,
-            0.02892,
-            0.02307
+            0.03515,
+            0.03166,
+            0.02333
           ],
           "center": [
-            0.07719,
-            0.07332,
-            0.05385
+            0.07887,
+            0.07256,
+            0.06615
           ]
         },
         "highlights": {
           "material": "eye_white",
           "dimensions": [
-            0.00893,
-            0.0092,
-            0.0051
+            0.0096,
+            0.00965,
+            0.00189
           ],
           "center": [
-            -0.04786,
-            0.033,
-            0.09655
+            -0.051,
+            0.02859,
+            0.10263
           ]
         },
         "highlights_2": {
           "material": "eye_white",
           "dimensions": [
-            0.0092,
-            0.0092,
-            0.00636
+            0.0096,
+            0.00965,
+            0.00189
           ],
           "center": [
-            0.042,
-            0.033,
-            0.09718
+            0.045,
+            0.02859,
+            0.10263
           ]
         },
         "hoof_1": {
           "material": "ear_inner",
           "dimensions": [
-            0.042,
+            0.04065,
             0.0125,
-            0.042
+            0.04065
           ],
           "center": [
-            -0.038,
+            -0.045,
             -0.09125,
-            0.033
+            0.043
           ]
         },
         "hoof_2": {
           "material": "ear_inner",
           "dimensions": [
-            0.042,
+            0.04065,
             0.0125,
-            0.042
+            0.04065
           ],
           "center": [
-            0.038,
+            0.045,
             -0.09125,
-            0.033
+            0.043
           ]
         },
         "hoof_3": {
           "material": "ear_inner",
           "dimensions": [
-            0.042,
+            0.04065,
             0.0125,
-            0.042
+            0.04065
           ],
           "center": [
-            -0.039,
+            -0.045,
             -0.09125,
-            -0.037
+            -0.043
           ]
         },
         "hoof_4": {
           "material": "ear_inner",
           "dimensions": [
-            0.042,
+            0.04065,
             0.0125,
-            0.042
+            0.04065
           ],
           "center": [
-            0.039,
+            0.045,
             -0.09125,
-            -0.037
+            -0.043
           ]
         },
         "shell": {
           "material": "body_pink",
           "dimensions": [
             0.236,
-            0.18253,
-            0.22599
+            0.18371,
+            0.22463
           ],
           "center": [
             0.0,
-            0.00526,
-            -0.01064
+            0.00685,
+            -0.01131
           ]
         },
         "slot_rim": {
           "material": "cheek_pink",
           "dimensions": [
             0.034,
-            0.02671,
-            0.082
+            0.005,
+            0.08
           ],
           "center": [
             0.0,
-            0.08535,
-            -0.009
+            0.0905,
+            -0.003
           ]
         },
         "snout": {
           "material": "snout_pink",
           "dimensions": [
             0.11,
-            0.0781,
-            0.045
+            0.074,
+            0.038
           ],
           "center": [
             0.0,
-            -0.018,
-            0.1015
+            -0.02,
+            0.105
           ]
         }
       }

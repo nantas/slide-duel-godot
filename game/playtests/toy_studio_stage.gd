@@ -206,7 +206,13 @@ func _follow() -> void:
 
 
 class StudioArena extends DuelArena:
-	var original := false
+	enum Finish {
+		GRADIENT,
+		ORIGINAL,
+		PLAIN,
+	}
+
+	var finish := Finish.GRADIENT
 	var _items: Dictionary[Node3D, DuelItems.Item] = { }
 	var _sources: Dictionary[MeshInstance3D, Material] = { }
 
@@ -229,7 +235,7 @@ class StudioArena extends DuelArena:
 
 
 	func switch_material() -> void:
-		original = not original
+		finish = (finish + 1) % Finish.size() as Finish
 		for model: Node3D in _items:
 			for mesh: MeshInstance3D in DuelItemModel.meshes(model):
 				mesh.material_override = null
@@ -238,10 +244,10 @@ class StudioArena extends DuelArena:
 
 
 	func _shade(model: Node3D) -> void:
-		if original:
+		if finish == Finish.ORIGINAL:
 			VisualPrimitives.shade_meshes(DuelItemModel.meshes(model), DuelVisuals.TOON_LUT)
 		else:
-			DuelVisuals.shade_model(model, _items[model].id)
+			DuelVisuals.shade_model(model, _items[model].id, finish == Finish.GRADIENT)
 
 
 	func _forget(model: Node3D) -> void:

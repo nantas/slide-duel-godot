@@ -4,7 +4,7 @@
 
 ## 资产与复验
 
-全部游戏资产随本仓 Git 跟踪，运行和测试不依赖外部仓库或恢复脚本。十三件基础物品、热狗、双截棍和[原型占位块](../game/shared/models/prototype_block.glb)共 16 个模型的唯一真源是 `scripts/blender/<id>.py` 中的语义 bpy 建模代码，由 Blender 5.3.1 无界面导出为 GLB。四张模型贴图、两张标题艺术字、三段音乐、四份 WOFF2 字体与 SIL OFL 许可原文都放在 `game/assets/duel_local/`，与 `.import` 设置一起提交。
+全部游戏资产随本仓 Git 跟踪，运行和测试不依赖外部仓库或恢复脚本。十三件基础物品、热狗、双截棍和[原型占位块](../game/shared/models/prototype_block.glb)共 16 个模型的唯一真源是 `scripts/blender/<id>.py` 中的语义 bpy 建模代码，由 Blender 5.3.1 无界面导出为 GLB。四张局部纹理、一张共享渐变色板、两张标题艺术字、三段音乐、四份 WOFF2 字体与 SIL OFL 许可原文都放在 `game/assets/duel_local/`，与 `.import` 设置一起提交。
 
 ```bash
 just import
@@ -25,7 +25,15 @@ just preview
 | 企鹅 | 深色背景与侧倾瞬间 | 腹部留出大块亮面，深色鳍与身体分离，塑料底座随摇摆转向 |
 | 橡胶球 | 贴地跟拍与双轨远景 | 宽而弱的高光与偏心双色带共同表现旋转，远处细边淡出，主带保留 |
 
-[材质入口](../game/systems/presentation/duel_visuals.gd)按物品 ID 选择表面参数。[玩具着色器](../game/systems/presentation/duel_toy.gdshader)保留 GLB 原色和分面法线，以固定方向的暖光、冷色补光和轮廓提亮塑形。球带在物品自身坐标中计算，随刚体旋转。其余物品沿用原有分档明暗和局部贴图。新增材质时先确认贴图、透明表面和部件契约，当前三件样品都使用纯色不透明表面。
+小猪用宽腮、较平的正脸和短削角分开鼻口与侧腹。企鹅用收窄的上身和金色扣圈区分身体与底座。球体从正八面体细分，每条棱分四段，六个极点保持原直径。[玩具着色器](../game/systems/presentation/duel_toy.gdshader)对躯干、腹部和球体混入少量径向法线，保留外轮廓、鼻口、鳍和扣圈的转折。球带随刚体转动，主光和补光采用世界方向。
+
+### 渐变色板
+
+[色板](../game/assets/duel_local/textures/toy_palette.png)是项目自绘的 96×128 PNG。参考 [Kenney Food Kit](https://kenney.nl/assets/food-kit) 中面包和杯子的竖向取色方式。每条色带宽 8 像素，从上到下绘制亮部、主色、过渡色和暗部。小猪由蜜桃粉过渡到玫红，企鹅腹部从奶白过渡到暖杏，橡胶球从金橙过渡到朱红。阴影端同时调整色相和明度。
+
+- [材质入口](../game/systems/presentation/duel_visuals.gd)的 `STRIPS` 按图片从左至右排列 GLB 材质名。新增一列时保持等宽并同步更新顺序，眼睛高光等未登记的部件保留纯色。其余物品继续使用原有分档明暗与局部纹理。
+- 顶点着色器将 U 固定到列中心，按部件局部包围盒把顶部映射到 V=0、底部映射到 V=1。企鹅的喙与扣圈共用颜色，分别用足整条色带。取色跟随物品翻转，使用线性过滤并禁用重复。GLB 自身 UV 保留给离线工具。
+- 摄影棚内用 `M` 切换「渐变色带」「原材质」「纯色柔光」。比较渐变与纯色时保持造型、光照与法线一致。原材质使用四档明暗，像素化由 `P` 独立控制。观察球体翻滚时，确认色带、外轮廓和地面影子能分别说明旋转、形状和离地高度。
 
 [接触影](../game/systems/presentation/duel_contact_shadow.gdshader)贴合桌面或赛道，随离地高度缩小。正式对局的 [3D 视口](../game/systems/presentation/duel_pixel_viewport.gd)默认每个逻辑像素采样一次，分屏前向上补齐偶数行。降低分辨率时按整数步长放大，HUD、触摸射线和测距投影沿用同一比例换算。
 
@@ -38,7 +46,8 @@ just preview
 | 内容 | 来源与处理 | 分发边界 |
 | --- | --- | --- |
 | 十六个 3D 模型 | 十三件基础物品原创作于本项目 Three.js 原型阶段，已迁移至 `scripts/blender/` 下的语义 bpy 建模代码。小猪、企鹅和橡胶球在原有包围盒内重塑了外形与部件。热狗、双截棍和原型占位块同样由 bpy 源生成。Blender 5.3.1 导出到 `game/assets/duel_local/models/` 与 `game/shared/models/` | 项目自有资产，随工程提交。Blender 仅在开发时离线运行，游戏不链接该工具 |
-| 四张模型贴图 | 原创作于本项目 Three.js 原型阶段（`sponge-pores.png`、`mic-grille.png`、`plunger-wood.png`、`poop-plush.png`），已迁入 `game/assets/duel_local/textures/` 随模型维护 | 项目自有资产，随工程提交 |
+| 玩具渐变色板 | 项目自绘的十二列色带，使用部件局部高度取色 | 项目自有资产，随工程提交 |
+| 四张局部纹理 | 原创作于本项目 Three.js 原型阶段（`sponge-pores.png`、`mic-grille.png`、`plunger-wood.png`、`poop-plush.png`），已迁入 `game/assets/duel_local/textures/` 随模型维护 | 项目自有资产，随工程提交 |
 | 两张标题艺术字 | 项目作者原创，`game/assets/duel_local/ui/title_zh.webp` 与 `goal_title_zh.webp` | 项目自有资产，随工程提交 |
 | 字体 | `public/fonts/` 的 Fredoka 和 Rubik，各有 Latin 与 Latin Extended 两份 WOFF2。Copyright 2016 The Fredoka Project Authors 和 Copyright 2015 The Rubik Project Authors | SIL OFL 1.1，四份 WOFF2 与许可原文 `game/assets/duel_local/fonts/ofl.txt` 随工程提交 |
 | 头像表情 | [Lisa Wischofsky 的 Adventurer Neutral](https://www.figma.com/community/file/1184595184137881796)，取自公开的 [DiceBear Styles 11.2.0](https://www.npmjs.com/package/@dicebear/styles/v/11.2.0)。选取两组眉眼和八种口型，缩放、分层、加色环和汗滴或星芒 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，[改编图集](../game/assets/ui/adventurer_neutral.svg)保留署名。无需运行 DiceBear |
@@ -69,7 +78,7 @@ just preview
 
 十三件物品的 bpy 源用布尔切割消除部件重叠，相连的同材质部件合并，左右分离的闭壳拆成独立部件（企鹅眼睛与高光、小猪耳褶与面部细节、毛绒玩具五官），并为各部件展开 UV。拆分后的首件取 `-X` 侧并保留原名，后续部件从 `_2` 起编号。导出时把变换烘焙进顶点，展示场景由[模型审计](../game/playtests/items_audit.gd)逐件核对清单登记、累计变换为单位阵、UV 与法线完整、材质与贴图匹配以及包围盒精度。模型各轴相对规格允许偏差 4 mm，视觉中心相对各子碰撞包围盒并集中心允许偏差 6 mm。
 
-四张贴图都采用局部三平面投影和最近邻过滤。海绵整件铺贴，格宽 0.14 m。其余按 GLB 材质名绑定，麦克风网罩 `grille`、搋子木柄 `handle`、毛绒本体 `plush_pink` 的格宽分别为 0.045 m、0.14 m 和 0.11 m。其他表面保留原有配色。
+四张局部纹理都采用局部三平面投影和最近邻过滤。海绵整件铺贴，格宽 0.14 m。其余按 GLB 材质名绑定，麦克风网罩 `grille`、搋子木柄 `handle`、毛绒本体 `plush_pink` 的格宽分别为 0.045 m、0.14 m 和 0.11 m。其他表面保留原有配色。
 
 `Collider.mass_weight` 是子碰撞体的正权重，默认值为 1。`Item.collider_mass(part)` 按各权重占比分配总质量。`Collider.local_transform()` 按 XYZ 欧拉角旋转后叠加局部偏移，角度以弧度计。`Item.center_of_mass` 是质心相对计分点的独立偏移。
 

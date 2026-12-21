@@ -34,6 +34,30 @@ const EMOTIONS := [
 const MUSIC := ["champion_now", "victory_lap", "game_over"]
 const TOON_LUT := [72, 150, 214, 255]
 const TOY_SHADER := preload("res://systems/presentation/duel_toy.gdshader")
+const PALETTE := preload("res://assets/duel_local/textures/toy_palette.png")
+# 从左至右，每列取中线。眼睛高光等未登记的部件保留 GLB 纯色。
+const STRIPS := [
+	"body_pink",
+	"snout_pink",
+	"cheek_pink",
+	"ear_inner",
+	"detail_dark",
+	"body_black",
+	"fin_blue",
+	"belly_white",
+	"base_blue",
+	"beak",
+	"rubber",
+	"eye_black",
+]
+# 主体略微柔化高光过渡。耳朵、喙、金边等硬转角保留原法线。
+const ROUNDNESS := {
+	"body_pink": 0.32,
+	"body_black": 0.40,
+	"belly_white": 0.40,
+	"base_blue": 0.36,
+	"rubber": 0.54,
+}
 const SHADOW_SHADER := preload("res://systems/presentation/duel_contact_shadow.gdshader")
 # x 为高光强度，y 为高光指数。陶瓷反光集中，橡胶反光宽而弱。
 const FINISHES := {
@@ -67,28 +91,39 @@ static func toon_material(
 	return VisualPrimitives.toon_material(color, texture, tile)
 
 
-static func shade_model(root: Node3D, id: String) -> void:
+static func shade_model(root: Node3D, id: String, use_palette := true) -> void:
 	var meshes := DuelItemModel.meshes(root)
 	if not FINISHES.has(id):
 		VisualPrimitives.shade_meshes(meshes, TOON_LUT)
 		return
 	var finish: Vector2 = FINISHES[id]
-	# 三件展示模型的每个部件只有一个纯色表面。同色部件共用实例，不改 GLB 原材质。
-	var paints: Dictionary[Color, ShaderMaterial] = { }
+	# 同一材质可能用于不同高度的部件，例如企鹅的喙和配重扣圈。
+	var paints: Dictionary[Array, ShaderMaterial] = { }
 	for mesh: MeshInstance3D in meshes:
 		var source := mesh.get_active_material(0) as StandardMaterial3D
 		if source == null:
 			continue
 		var tint := source.albedo_color
-		if not paints.has(tint):
+		var strip := Vector3.ZERO
+		var surface := mesh.mesh.surface_get_material(0).resource_name
+		var slot := STRIPS.find(surface)
+		if use_palette and slot >= 0:
+			var box := mesh.mesh.get_aabb()
+			var u := (slot + 0.5) / STRIPS.size()
+			strip = Vector3(u, box.end.y, 1.0 / maxf(box.size.y, 0.0001))
+		var key := [surface, strip]
+		if not paints.has(key):
 			var paint := ShaderMaterial.new()
 			paint.shader = TOY_SHADER
+			paint.set_shader_parameter("palette", PALETTE)
+			paint.set_shader_parameter("strip", strip)
+			paint.set_shader_parameter("roundness", ROUNDNESS.get(surface, 0.0))
 			paint.set_shader_parameter("tint", tint)
 			paint.set_shader_parameter("gloss", finish.x)
 			paint.set_shader_parameter("shine", finish.y)
 			paint.set_shader_parameter("striped", id == "rubber_ball")
-			paints[tint] = paint
-		mesh.set_surface_override_material(0, paints[tint])
+			paints[key] = paint
+		mesh.set_surface_override_material(0, paints[key])
 
 
 static func contact_shadow(diameter: float) -> MeshInstance3D:

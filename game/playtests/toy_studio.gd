@@ -89,7 +89,11 @@ func configure(params: Dictionary) -> void:
 		shot.mode = mode
 	shot.pixel = str(params.get("pixel", "")) == "1"
 	shot.dark = str(params.get("bg", "")) == "dark"
-	shot.arena.original = str(params.get("material", "")) == "original"
+	match str(params.get("material", "")):
+		"original":
+			shot.arena.finish = STAGE.StudioArena.Finish.ORIGINAL
+		"plain":
+			shot.arena.finish = STAGE.StudioArena.Finish.PLAIN
 
 
 func _sync_window() -> void:
@@ -167,7 +171,7 @@ func _refresh() -> void:
 	_buttons.reset.text = "再滑一次" if stage.mode == "slide" else "复位"
 	_buttons.spin.visible = stage.mode == "solo"
 	_buttons.pixel.text = "粗像素" if stage.pixel else "清晰"
-	_buttons.material.text = "原材质" if stage.arena.original else "新材质"
+	_buttons.material.text = ["渐变色带", "原材质", "纯色柔光"][stage.arena.finish]
 	_buttons.bg.text = "暗背景" if stage.dark else "亮背景"
 	_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	match stage.mode:

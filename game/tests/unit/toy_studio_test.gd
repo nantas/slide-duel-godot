@@ -2,6 +2,7 @@ extends GdUnitTestSuite
 
 const SHELL := preload("res://scenes/preview_shell.tscn")
 const STUDIO := preload("res://playtests/toy_studio.gd")
+const FINISH := STUDIO.STAGE.StudioArena.Finish
 
 
 func test_portrait_turntable_drag_reset_and_comparison_controls() -> void:
@@ -47,12 +48,22 @@ func test_portrait_turntable_drag_reset_and_comparison_controls() -> void:
 		_press(key)
 	assert_bool(model.transform.is_equal_approx(turned)).is_true()
 	assert_int(stage.pixels.pixel_scale).is_equal(2)
-	assert_bool(stage.dark and stage.arena.original).is_true()
+	assert_bool(stage.dark and stage.arena.finish == FINISH.ORIGINAL).is_true()
 	assert_bool(mesh.get_active_material(0) == material).is_false()
 	_tap(studio.get_node("Reset"))
 	var reset := stage.display.get_child(0) as Node3D
 	assert_bool(reset.transform.is_equal_approx(initial)).is_true()
-	assert_bool(stage.dark and stage.arena.original and stage.pixel).is_true()
+	assert_bool(stage.dark and stage.arena.finish == FINISH.ORIGINAL and stage.pixel).is_true()
+	_press(KEY_M)
+	assert_int(stage.arena.finish).is_equal(FINISH.PLAIN)
+	var shell_mesh := reset.get_node("shell") as MeshInstance3D
+	var plain := shell_mesh.get_active_material(0) as ShaderMaterial
+	assert_vector(plain.get_shader_parameter("strip")).is_equal(Vector3.ZERO)
+	_press(KEY_M)
+	assert_int(stage.arena.finish).is_equal(FINISH.GRADIENT)
+	var graded := shell_mesh.get_active_material(0) as ShaderMaterial
+	assert_object(graded.shader).is_same(plain.shader)
+	assert_float(graded.get_shader_parameter("strip").x).is_greater(0.0)
 	shell.launch("")
 	window.size = previous
 
@@ -66,7 +77,7 @@ func test_group_and_table_show_the_three_real_models() -> void:
 	var studio := shell.active_case as STUDIO
 	var stage := studio.stage
 	assert_str(stage.item_id).is_equal("rubber_ball")
-	assert_bool(stage.dark and stage.arena.original and stage.pixel).is_true()
+	assert_bool(stage.dark and stage.arena.finish == FINISH.ORIGINAL and stage.pixel).is_true()
 	assert_int(stage.display.get_child_count()).is_equal(3)
 	for model: Node3D in stage.display.get_children():
 		assert_bool(DuelItemModel.meshes(model).is_empty()).is_false()

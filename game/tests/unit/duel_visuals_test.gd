@@ -42,6 +42,28 @@ func test_toy_finishes_preserve_source_colors_and_only_mark_the_ball() -> void:
 	assert_float(gloss[1]).is_greater(gloss[2])
 
 
+func test_palette_uses_each_parts_height_and_preserves_eye_highlights() -> void:
+	var item := DuelItems.get_item("penguin_tumbler")
+	var model := auto_free(DuelItemModel.create(item)) as Node3D
+	DuelVisuals.shade_model(model, item.id)
+	var column := -1.0
+	for part: String in ["beak", "base_rim", "highlights"]:
+		var mesh := model.get_node(NodePath(part)) as MeshInstance3D
+		var paint := mesh.get_active_material(0) as ShaderMaterial
+		var strip: Vector3 = paint.get_shader_parameter("strip")
+		if part == "highlights":
+			assert_vector(strip).is_equal(Vector3.ZERO)
+			continue
+		assert_object(paint.get_shader_parameter("palette")).is_same(DuelVisuals.PALETTE)
+		assert_float(strip.x).is_between(0.001, 0.999)
+		if column > 0:
+			assert_float(strip.x).is_equal(column)
+		column = strip.x
+		var box := mesh.mesh.get_aabb()
+		assert_float((strip.y - box.end.y) * strip.z).is_equal_approx(0.0, 0.0001)
+		assert_float((strip.y - box.position.y) * strip.z).is_equal_approx(1.0, 0.0001)
+
+
 func test_zero_uv_scale_is_safe_and_missing_font_falls_back() -> void:
 	var mesh := MeshInstance3D.new()
 	auto_free(mesh)
