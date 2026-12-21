@@ -21,6 +21,7 @@ var _winrate_table: Dictionary = { }
 var _trackball_slot: Control
 var _pending_rect := Rect2()
 var _tip := 0
+var _drag_zone := ""
 var _can_start := false
 var _stage := -1
 var _view: Dictionary = { }
@@ -53,6 +54,7 @@ func bind(
 	trackball_slot: Control,
 	pending_rect: Rect2,
 	tip: int,
+	drag_zone: String = "",
 ) -> void:
 	_content = content
 	_body = body
@@ -72,6 +74,7 @@ func bind(
 	_trackball_slot = trackball_slot
 	_pending_rect = pending_rect
 	_tip = tip
+	_drag_zone = drag_zone
 	portraits.clear()
 
 
@@ -181,10 +184,16 @@ func scoreboard() -> void:
 
 func intro() -> void:
 	var middle := _safe.get_center().x
-	var goal_y := _safe.end.y - 120
-	var center := (goal_y + _safe.position.y) * 0.5
-	_panel(Rect2(Vector2.ZERO, _content.size), Color(UI.INK, 0.68), 0)
-	var reel := _panel(Rect2(middle - 48, center - 48, 96, 96), UI.ORANGE, 48)
+	var banner_y := _safe.end.y - 96
+	var center := (banner_y + _safe.position.y) * 0.5
+	var shot1 := Control.new()
+	_place(shot1, Rect2(Vector2.ZERO, _content.size))
+	shot1.name = "Shot1"
+	# 镜头 1 采用纯 UI 不透明底板，不透出桌面、准备区或赛道场景。
+	_panel(Rect2(Vector2.ZERO, _content.size), UI.INK, 0, shot1)
+	_panel(Rect2(0, _safe.position.y + 8, _content.size.x, 4), Color(UI.SKY, 0.35), 0, shot1)
+	_panel(Rect2(0, _safe.end.y - 12, _content.size.x, 4), Color(UI.ORANGE, 0.35), 0, shot1)
+	var reel := _panel(Rect2(middle - 48, center - 48, 96, 96), UI.ORANGE, 48, shot1)
 	reel.name = "Reel"
 	reel.clip_contents = true
 	reel.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
@@ -197,11 +206,12 @@ func intro() -> void:
 			_row(0, 32),
 			22,
 			UI.ORANGE,
+			shot1,
 		)
 		nameplate.name = "Matching" if matching else "Opponent"
 		SKIN.shadow(nameplate)
 	var entrance := Control.new()
-	_place(entrance, Rect2(middle - 130, center - 46, 260, 222))
+	_place(entrance, Rect2(middle - 130, center - 46, 260, 222), shot1)
 	entrance.name = "Versus"
 	entrance.pivot_offset = Vector2(130, 46)
 	SKIN.shadow(_label("VS", Rect2(0, 0, 260, 46), 36, UI.YELLOW, entrance))
@@ -214,21 +224,26 @@ func intro() -> void:
 	player.position = Vector2(82, 94)
 	entrance.add_child(player)
 	SKIN.shadow(_label("玩家", Rect2(0, 192, 260, 30), 22, UI.SKY, entrance))
-	var goal := Control.new()
-	var width := minf(_layout.column.size.x, 284)
-	_place(goal, _centered(width, goal_y, 120))
-	goal.name = "Goal"
-	_art(UI.GOAL, "游戏目标", Rect2(0, 0, width, 28), goal)
-	var rules := ["选择一个物品，放上滑道", "谁的物品滑得更远就赢得一分", "先取得%s分获胜！所有物品只能出场一次" % wins]
-	for i: int in 3:
-		var y := 36 + 29 * i
-		var index := Rect2(0, y + 2, 20, 20)
-		_panel(index, UI.INDIGO, 10, goal, UI.INK)
-		_label(str(i + 1), index, 12, UI.YELLOW, goal)
-		var rule := _label(rules[i], Rect2(28, y, width - 28, 24), 14, Color.WHITE, goal)
-		rule.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		rule.add_theme_constant_override("outline_size", 4)
-		rule.add_theme_color_override("font_outline_color", UI.INK)
+	var banner_w := minf(_layout.column.size.x, 288)
+	var banner := _panel(_centered(banner_w, banner_y, 54), UI.INDIGO, 16, shot1, UI.YELLOW, 2)
+	banner.name = "StartBanner"
+	banner.pivot_offset = banner.size * 0.5
+	SKIN.shadow(_label("重力对决开始！", Rect2(Vector2.ZERO, banner.size), 22, UI.YELLOW, banner))
+	# 镜头 2-4 底部单句字幕卡，每段镜头只承载一条行动信息。
+	var cap_w := minf(_layout.column.size.x, 324)
+	var caption := _panel(
+		_centered(cap_w, _safe.end.y - 72, 52),
+		Color(UI.INK, 0.90),
+		16,
+		null,
+		UI.YELLOW,
+		2,
+	)
+	caption.name = "OpeningCaption"
+	caption.visible = false
+	var sub := _label("", Rect2(12, 0, cap_w - 24, 52), 18, UI.YELLOW, caption)
+	sub.name = "OpeningSubtitle"
+	SKIN.shadow(sub)
 
 
 func tabletop() -> void:
@@ -261,13 +276,15 @@ func tabletop() -> void:
 		var badge := Rect2(round_rect.end.x + 6, round_rect.position.y - 1, width, 26)
 		_bar(badge, UI.SKY, UI.INDIGO)
 		_label(title, badge, 12, Color.WHITE).name = "ItemTip"
+		if _drag_zone == "ramp":
+			var hint_w := _text_width("松手试滑", 12) + 18
+			var hint_rect := Rect2(badge.end.x + 6, badge.position.y, hint_w, 26)
+			_bar(hint_rect, UI.SKY, Color(UI.BLUE, 0.90))
+			_label("松手试滑", hint_rect, 12, Color.WHITE).name = "RampHint"
 
 
 func used_strip() -> void:
 	var rect: Rect2 = _layout.history
-	if _content.size.x < 1200:
-		rect.position.y = _trackball_slot.position.y + 4
-		rect.size.x = _trackball_slot.position.x - 8 - rect.position.x
 	_bar(rect)
 	var caption := Rect2(rect.position, Vector2(56, rect.size.y))
 	_label("已出场", caption, 12, UI.MUTED)
@@ -467,8 +484,11 @@ func update_intro(
 	var lock: float = timeline.roll
 	var move: float = lock + timeline.hold
 	var reveal: float = move + timeline.reveal_delay
-	var end: float = timeline.duration * 1000
-	var reel := _content.get_node("Reel") as Control
+	var banner_at: float = reveal + float(timeline.get("banner_delay", 300))
+	var shot2_ms: float = float(timeline.get("shot2_at", timeline.duration)) * 1000.0
+	var end: float = float(timeline.duration) * 1000.0
+	var shot1 := _content.get_node("Shot1") as Control
+	var reel := shot1.get_node("Reel") as Control
 	var count := reel.get_child_count()
 	var progress := clampf(ms / lock, 0, 1)
 	var index := (count - 1) * (1.0 - pow(1.0 - progress, 2.0))
@@ -478,22 +498,43 @@ func update_intro(
 			slot.modulate.a = maxf(0, 1.0 - absf(i - progress * (count - 1)))
 		else:
 			slot.position.y = (i - index) * 96
-	var middle := (_safe.end.y - 120 + _safe.position.y) * 0.5
+	var middle := (_safe.end.y - 96 + _safe.position.y) * 0.5
 	var shift := (
 		1.0
 		if reduced_motion
 		else 1.0 - pow(1.0 - clampf((ms - move) / timeline.move, 0, 1), 4)
 	)
-	reel.position.y = lerpf(middle - 48, middle - 188, shift)
+	reel.position.y = lerpf(middle - 48, middle - 178, shift)
 	for key: String in ["Opponent", "Matching"]:
-		var nameplate := _content.get_node(key) as Label
+		var nameplate := shot1.get_node(key) as Label
 		nameplate.position.y = reel.position.y + 100
 		nameplate.visible = (ms >= lock) == (key == "Opponent")
-	var versus := _content.get_node("Versus") as Control
+	var versus := shot1.get_node("Versus") as Control
 	versus.visible = ms >= reveal
-	var enter := 1.0 if reduced_motion else smoothstep(reveal, reveal + 380, ms)
+	var enter := 1.0 if reduced_motion else smoothstep(reveal, reveal + 320, ms)
 	versus.modulate.a = enter
 	versus.scale = Vector2.ONE * lerpf(0.92, 1.0, enter)
+	var banner := shot1.get_node("StartBanner") as Control
+	banner.visible = ms >= banner_at
+	var banner_enter := 1.0 if reduced_motion else smoothstep(banner_at, banner_at + 260, ms)
+	banner.modulate.a = banner_enter
+	banner.scale = Vector2.ONE * lerpf(0.90, 1.0, banner_enter)
+	var shot := CUES.opening_shot(clock, _view.get("is_rematch", false))
+	var caption := _content.get_node("OpeningCaption") as Control
+	var subtitle := caption.get_node("OpeningSubtitle") as Label
+	if int(shot.index) == 1:
+		shot1.visible = true
+		if shot2_ms < end:
+			shot1.modulate.a = 1.0 - smoothstep(shot2_ms - 220.0, shot2_ms, ms)
+		else:
+			shot1.modulate.a = 1.0
+		caption.visible = false
+	else:
+		shot1.visible = false
+		caption.visible = true
+		subtitle.text = str(shot.subtitle)
+		var local_ms := float(shot.local_t) * 1000.0
+		caption.modulate.a = 1.0 if reduced_motion else smoothstep(0.0, 220.0, local_ms)
 	_content.modulate.a = 1.0 - smoothstep(end - timeline.fadeout, end, ms)
 	if ms >= lock and not roll_sent:
 		roll_sent = true

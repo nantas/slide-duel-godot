@@ -27,8 +27,8 @@ static func layout(size: Vector2, insets: Vector4 = Vector4.ZERO) -> Dictionary:
 	var left := floorf(safe.get_center().x - width * 0.5)
 	var right := left + width
 	var wide := size.x >= 1200
-	var bottom := minf(end.y - 20, roundf(size.y * (0.94 if size.y <= 700 else 0.88)) - 20)
 	var dock_right := minf(right, size.x - 22)
+	var mid_y := clampf(roundf(size.y * 0.46) - 48.0, start.y + 190.0, end.y - 116.0)
 	var inset := maxf(0, 16 - start.x)
 	var column := Rect2(
 		left + inset,
@@ -47,7 +47,7 @@ static func layout(size: Vector2, insets: Vector4 = Vector4.ZERO) -> Dictionary:
 		"header": Rect2(left, start.y, width, 64),
 		"mute": Rect2(start.x, start.y + 72, TOUCH, TOUCH),
 		"menu_mute": Rect2(end.x - TOUCH, start.y, TOUCH, TOUCH),
-		"trackball": Rect2(dock_right - 96, bottom - 96, 96, 96),
+		"trackball": Rect2(dock_right - 96, mid_y, 96, 96),
 		"tutorial": tutorial,
 		"history": history,
 	}

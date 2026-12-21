@@ -149,7 +149,10 @@ func _play_matches() -> bool:
 		if rematch and (opening.nickname == matches[0].nickname or not _changed(pool, previous)):
 			return false
 		previous = pool
-		if not await _wait_for(PHASE.TABLETOP, 540) or not _opening_audio_clean():
+		var opening_limit := ceili(
+			(DuelPresentation.vs_timeline(rematch).duration + 1.5) * DuelRace.HZ
+		)
+		if not await _wait_for(PHASE.TABLETOP, opening_limit) or not _opening_audio_clean():
 			return false
 		for attempt: int in 12:
 			if not await _attempt():

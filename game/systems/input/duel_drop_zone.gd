@@ -1,8 +1,8 @@
 class_name DuelDropZone
 extends Control
 
-const START := 0.60
-const CONFIRM := 0.80
+const START := 0.72
+const CONFIRM := 0.87
 const UI := preload("res://systems/presentation/duel_visuals.gd")
 
 var bottom_inset := 0.0:
@@ -24,7 +24,7 @@ func _init() -> void:
 
 
 func _draw() -> void:
-	var height := size.y * lerpf(0.16, 0.34, activation)
+	var height := size.y * lerpf(0.11, 0.22, activation)
 	var top := size.y - height
 	if active:
 		_band(top, top + 0.42 * height, 0.0, 0.55)
@@ -72,10 +72,10 @@ func _prompt(bottom: float, ink: Color) -> void:
 	)
 	draw_string(
 		_font,
-		Vector2(0, bottom - 18),
-		"拖到这里选中",
+		Vector2(0, bottom - 16),
+		"松手确认出战" if active else "拖到底部确认出战",
 		HORIZONTAL_ALIGNMENT_CENTER,
 		size.x,
-		20,
+		18,
 		ink,
 	)

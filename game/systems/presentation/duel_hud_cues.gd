@@ -27,6 +27,10 @@ static func vs_timeline(is_rematch: bool) -> Dictionary:
 	return DuelPresentation.vs_timeline(is_rematch)
 
 
+static func opening_shot(seconds: float, is_rematch: bool) -> Dictionary:
+	return DuelPresentation.opening_shot(seconds, is_rematch)
+
+
 static func countdown_tick(seconds: float) -> int:
 	return ceili(maxf(seconds, 0.0))
 

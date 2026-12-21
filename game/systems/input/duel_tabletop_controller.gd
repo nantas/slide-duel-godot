@@ -6,10 +6,18 @@ signal drag_confirm(item_id: String, orientation: Quaternion)
 signal tabletop_contact(item_id: String, surface_kind: String, delta_v: float, source_kind: String)
 signal tabletop_reset(item_id: String, reason: String)
 signal drag_ratio_changed(ratio: float)
+signal drag_zone_changed(zone: String)
 signal dropped(item_id: String)
 
 const TOP := 0.78
 const HALF := Vector3(0.74, 0, 0.92)
+const START_LINE_Z := 0.14
+const RAMP_ANGLE_DEG := 14.5
+const RAMP_ANGLE := deg_to_rad(RAMP_ANGLE_DEG)
+const RAMP_SLOPE := tan(RAMP_ANGLE)
+const RAMP_LENGTH := START_LINE_Z + HALF.z
+const RAMP_DROP := RAMP_LENGTH * RAMP_SLOPE
+const RAMP_END_Y := TOP - RAMP_DROP
 const RAIL := 0.05
 const RAIL_HEIGHT := 0.07
 const OUTER_HALF := Vector3(HALF.x + RAIL, 0, HALF.z + RAIL)
@@ -41,6 +49,7 @@ var _drag_id := DuelPointerDedup.NONE
 var _offset: Vector3
 var _target: Vector3
 var _ratio := -1.0
+var _drag_zone := ""
 var _spinning := false
 var _lift_once := false
 var _clock := 0.0
@@ -48,11 +57,29 @@ var _last_move := -1.0
 var _trail: Array[Vector3] = []
 
 
+static func is_on_ramp(local_z: float) -> bool:
+	return local_z < START_LINE_Z
+
+
+static func surface_y(local_z: float) -> float:
+	if local_z >= START_LINE_Z:
+		return TOP
+	var run := clampf(START_LINE_Z - local_z, 0.0, RAMP_LENGTH)
+	return TOP - run * RAMP_SLOPE
+
+
+static func surface_normal(local_z: float) -> Vector3:
+	if local_z < START_LINE_Z:
+		return Vector3(0.0, cos(RAMP_ANGLE), -sin(RAMP_ANGLE))
+	return Vector3.UP
+
+
 static func slot(index: int) -> Vector3:
-	var x := -0.35 if index % 2 == 0 else 0.35
 	@warning_ignore("integer_division")
-	var row := index / 2
-	var z := -0.54 + row * 0.50
+	var row := index / 3
+	var col := index % 3
+	var x := (-0.28 if row == 0 else -0.42) + col * 0.35
+	var z := 0.34 if row == 0 else 0.62
 	return Vector3(x, TOP, z)
 
 
@@ -100,20 +127,44 @@ static func drag_velocity(
 func _ready() -> void:
 	var width := HALF.x * 2.0
 	var depth := HALF.z * 2.0
+	var flat_depth := HALF.z - START_LINE_Z
+	var deck_thickness := 0.09
 	var guard_thick := 0.12
-	var guard_height := 0.24
-	_surface("table", Vector3(width, 0.09, depth), Vector3(0, TOP - 0.045, 0))
-	# 左右与后侧围栏加厚加高并保持内壁对齐桌面边界，防止快甩飞出；前侧保持实体低沿便于拖入选区。
+	var guard_top := TOP + 0.24
+	var guard_bottom := RAMP_END_Y - deck_thickness
+	var guard_height := guard_top - guard_bottom
+	var guard_center_y := (guard_top + guard_bottom) * 0.5
+	_surface(
+		"table",
+		Vector3(width, deck_thickness, flat_depth),
+		Vector3(0, TOP - deck_thickness * 0.5, (START_LINE_Z + HALF.z) * 0.5),
+	)
+	var ramp_basis := Basis(Vector3.RIGHT, -RAMP_ANGLE)
+	var ramp_top_center := Vector3(0.0, TOP - RAMP_DROP * 0.5, START_LINE_Z - RAMP_LENGTH * 0.5)
+	var deck_surface := (
+		DuelPhysicsCatalog.track_surface("deck")
+		if DuelPhysicsCatalog.has_track_surface("deck")
+		else DuelTrack.DECK_SURFACE
+	)
+	_surface(
+		"table",
+		Vector3(width, deck_thickness, RAMP_LENGTH / cos(RAMP_ANGLE)),
+		ramp_top_center - ramp_basis.y * (deck_thickness * 0.5),
+		ramp_basis,
+		deck_surface.x,
+		deck_surface.y,
+	)
+	# 左右与后侧围栏加厚加高并延伸至斜面底端以下，防止快甩或试滑飞出；前侧保持实体低沿便于拖入选区。
 	for side: float in [-1.0, 1.0]:
 		_surface(
 			"rail",
 			Vector3(guard_thick, guard_height, depth + 2.0 * guard_thick),
-			Vector3(side * (HALF.x + guard_thick * 0.5), TOP + guard_height * 0.5, 0),
+			Vector3(side * (HALF.x + guard_thick * 0.5), guard_center_y, 0),
 		)
 	_surface(
 		"rail",
 		Vector3(width, guard_height, guard_thick),
-		Vector3(0, TOP + guard_height * 0.5, -(HALF.z + guard_thick * 0.5)),
+		Vector3(0, guard_center_y, -(HALF.z + guard_thick * 0.5)),
 	)
 	_surface(
 		"rail",
@@ -128,7 +179,7 @@ func _physics_process(dt: float) -> void:
 		var id := prop.item.id
 		if pending == id:
 			continue
-		if prop.position.y < TOP - 0.20:
+		if prop.position.y < surface_y(prop.position.z) - 0.20:
 			if selected == id:
 				cancel()
 			_reset(prop, "fall_reset")
@@ -158,6 +209,7 @@ func setup(
 ) -> void:
 	clear()
 	_set_ratio(0.0)
+	_set_drag_zone("")
 	_attempt = attempt
 	for index: int in initial_pool.size():
 		var id := initial_pool[index]
@@ -251,7 +303,15 @@ func cancel_confirmation() -> bool:
 	pending = ""
 	_reset(prop, "cancel_reset")
 	_set_ratio(0.0)
+	_set_drag_zone("")
 	return true
+
+
+func hovered_item(camera: Camera3D, pixel: Vector2) -> String:
+	if not pending.is_empty() or not held.is_empty():
+		return ""
+	var prop := _pick(camera, pixel)
+	return prop.item.id if prop != null else ""
 
 
 # 和相机共用 Viewport 像素坐标。只有原生抬手可提交确认。
@@ -262,7 +322,7 @@ func handle_input(event: InputEvent, camera: Camera3D) -> bool:
 	match _pointer.feed(event):
 		DuelPointerDedup.Action.DOWN:
 			var prop := _pick(camera, event.position)
-			var point: Variant = DuelPointerDedup.plane_point(camera, event.position, TOP)
+			var point: Variant = _surface_point(camera, event.position)
 			if prop == null or point == null:
 				cancel()
 				return false
@@ -274,22 +334,29 @@ func handle_input(event: InputEvent, camera: Camera3D) -> bool:
 			prop.arm_contacts()
 			prop.sleeping = false
 			_target = prop.position
-			_offset = prop.position - to_local(point)
+			_offset = prop.position - (point as Vector3)
 			_clear_trail()
 			_record_target(_target)
 			pickup.emit(held)
 			_set_ratio(0.0)
+			_update_drag_zone(0.0)
 		DuelPointerDedup.Action.MOVE:
-			_set_ratio(event.position.y / camera.get_viewport().get_visible_rect().size.y)
-			var point: Variant = DuelPointerDedup.plane_point(camera, event.position, TOP)
+			var move_ratio: float = event.position.y / camera \
+					.get_viewport() \
+					.get_visible_rect() \
+					.size \
+					.y
+			_set_ratio(move_ratio)
+			var point: Variant = _surface_point(camera, event.position)
 			if point != null:
-				_target = to_local(point) + _offset
+				_target = (point as Vector3) + _offset
 				_record_target(_target)
+			_update_drag_zone(move_ratio)
 		DuelPointerDedup.Action.UP:
 			var ratio: float = event.position.y / camera.get_viewport().get_visible_rect().size.y
-			var point: Variant = DuelPointerDedup.plane_point(camera, event.position, TOP)
+			var point: Variant = _surface_point(camera, event.position)
 			if point != null:
-				var end_target := to_local(point) + _offset
+				var end_target: Vector3 = (point as Vector3) + _offset
 				if _clock > _last_move and end_target.distance_squared_to(_target) > 1e-6:
 					_target = end_target
 					_record_target(_target)
@@ -347,15 +414,36 @@ func _pick(camera: Camera3D, pixel: Vector2) -> Prop:
 	return nearest
 
 
-func _surface(kind: String, dimensions: Vector3, point: Vector3) -> void:
+func _surface_point(camera: Camera3D, pixel: Vector2) -> Variant:
+	var ray_origin := to_local(camera.project_ray_origin(pixel))
+	var ray_dir := global_transform.basis.inverse() * camera.project_ray_normal(pixel)
+	var flat_hit: Variant = Plane(Vector3.UP, TOP).intersects_ray(ray_origin, ray_dir)
+	if flat_hit != null and (flat_hit as Vector3).z >= START_LINE_Z:
+		return flat_hit
+	var ramp_plane := Plane(surface_normal(START_LINE_Z - 0.1), Vector3(0.0, TOP, START_LINE_Z))
+	var ramp_hit: Variant = ramp_plane.intersects_ray(ray_origin, ray_dir)
+	if ramp_hit != null and (ramp_hit as Vector3).z < START_LINE_Z:
+		return ramp_hit
+	return flat_hit
+
+
+func _surface(
+	kind: String,
+	dimensions: Vector3,
+	point: Vector3,
+	orientation := Basis.IDENTITY,
+	friction := 0.5,
+	bounce := 0.12,
+) -> void:
 	var body := StaticBody3D.new()
 	body.collision_layer = TABLE_LAYER
 	body.collision_mask = PROP_LAYER
 	body.set_meta("tabletop_surface", kind)
 	body.position = point
+	body.basis = orientation
 	var material := PhysicsMaterial.new()
-	material.friction = 0.5
-	material.bounce = 0.12
+	material.friction = friction
+	material.bounce = bounce
 	body.physics_material_override = material
 	var collision := CollisionShape3D.new()
 	var box := BoxShape3D.new()
@@ -370,12 +458,32 @@ func _set_ratio(ratio: float) -> void:
 	drag_ratio_changed.emit(ratio)
 
 
+func _set_drag_zone(zone: String) -> void:
+	if _drag_zone == zone:
+		return
+	_drag_zone = zone
+	drag_zone_changed.emit(zone)
+
+
+func _update_drag_zone(ratio: float) -> void:
+	if held.is_empty():
+		_set_drag_zone("")
+		return
+	if ratio >= DuelDropZone.START:
+		_set_drag_zone("confirm")
+	elif is_on_ramp(_target.z):
+		_set_drag_zone("ramp")
+	else:
+		_set_drag_zone("table")
+
+
 func _release(confirm: bool) -> void:
 	var prop := _props[held]
 	var id := held
 	held = ""
 	_drag_id = DuelPointerDedup.NONE
-	if not prop.is_inside_tree() or prop.position.y < TOP - 0.20:
+	_set_drag_zone("")
+	if not prop.is_inside_tree() or prop.position.y < surface_y(prop.position.z) - 0.20:
 		_clear_trail()
 		_set_ratio(0.0)
 		dropped.emit(id)
@@ -498,7 +606,7 @@ func _follow(prop: Prop, dt: float) -> void:
 	elif held == prop.item.id and not rotating:
 		var track := _pointer_velocity(TRACK_WINDOW, TRACK_STALE)
 		pointer_velocity = Vector3(track.x, 0.0, track.y)
-	target.y = TOP + half.y + lift
+	target.y = maxf(surface_y(point.z), surface_y(target.z)) + half.y + lift
 	prop.linear_velocity = drag_velocity(
 		point,
 		target,
