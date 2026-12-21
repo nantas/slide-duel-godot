@@ -6,7 +6,7 @@
 
 ### 环境准备
 
-1. 安装 Godot 4.8、`just` 1.58+、Git、Bash 和 Python 3.9+。格式检查和提交校验还需要 `gdscript-formatter` 和 `cog`，原型 3D 建模需要 `sculta` 0.4.6+（npm 包 `sculta-3d`）。Sculta 不在 `PATH` 时，用 `SCULTA_BIN` 指定可执行文件。Web 预览还需要同版本的 Godot Web 导出模板。
+1. 安装 Godot 4.8、`just` 1.58+、Git、Bash 和 Python 3.9+。格式检查和提交校验还需要 `gdscript-formatter` 和 `cog`，导出 3D 模型需要 Blender 5.3.1。`blender` 不是该版本时，用 `BLENDER_BIN` 指定可执行文件。Web 预览还需要同版本的 Godot Web 导出模板。
 2. 在仓库根目录运行 `just init`，检查工具并启用 Git hooks。
 3. 运行 `just import` 建立本地资源和脚本类缓存，或用 Godot 编辑器打开 [game/project.godot](game/project.godot)。
 
@@ -19,11 +19,11 @@
 - `just check affected` 根据 Git 暂存区的改动运行相关检查。
 - `just check architecture` 校验五层单向依赖、场景边界、类名和资源路径门禁。
 - `just check blender` 校验 Blender 碰撞体与产物清单。
-- `just check all` 运行素材校验、Sculta 源文件校验、格式检查、lint、架构、Blender、Markdown 正文标点、Python 工具回归和 Godot 单测。
+- `just check all` 运行 Blender 模型校验、格式检查、lint、Markdown 正文标点、架构、Python 工具回归和 Godot 单测。
 
-原型阶段的 3D 占位模型用 Sculta 编写。`just assets sculta <源文件>` 把 `.sculta` 编译为 `.glb`，`just check sculta` 校验全部源文件。流程见[原型 3D 建模](workflows/prototype-3d.md)。
+全部 3D 模型以 `scripts/blender/<id>.py` 的 bpy 代码为唯一真源。`just assets blender <id>` 用 Blender 5.3.1 导出单件，`just assets blender-all` 全量导出，`just check blender` 无需 Blender 即可校验清单与 GLB。流程见[3D 模型建模](workflows/blender-models.md)。
 
-拆分资产仓的项目用 `just assets` 查看恢复、切换与校验命令。更多开发命令、worktree 和 CI 用法见 [开发工作流](WORKFLOW.md)。
+更多开发命令、worktree 和 CI 用法见 [开发工作流](WORKFLOW.md)。
 
 ### Pi 开发模式
 
@@ -31,7 +31,7 @@
 
 ## 运行游戏
 
-在仓库根目录运行 `just play`，或用 Godot 编辑器打开 `game/project.godot` 并按 F5。默认显示[对局菜单](game/scenes/main.tscn)。按 F1 可以打开或收起开发导航，运行 `just play -- --case=hub` 可直接进入测试目录。完整美术与音频需要按[物品和素材说明](docs/duel-assets.md)恢复本地资源。
+在仓库根目录运行 `just play`，或用 Godot 编辑器打开 `game/project.godot` 并按 F5。默认显示[对局菜单](game/scenes/main.tscn)。按 F1 可以打开或收起开发导航，运行 `just play -- --case=hub` 可直接进入测试目录。全部模型、贴图、艺术字、字体与音乐随工程提供，详见[物品和素材说明](docs/duel-assets.md)。
 
 ## 体验测试（Playtest）
 

@@ -1,4 +1,7 @@
-"""对实际导出的 GLB 做单点破坏，从 CLI 检验诊断和写入保护。无需安装 Blender。"""
+"""对实际导出的 GLB 做单点破坏，从 CLI 检验诊断和写入保护。无需安装 Blender。
+
+热狗代表带刚体与碰撞契约的 assembly 模型，马克杯代表顶点已烘焙的单材质 display 模型。
+"""
 
 from __future__ import annotations
 
@@ -24,7 +27,8 @@ class BlenderExportTest(unittest.TestCase):
         self.root = Path(folder.name)
         for name in ('scripts/blender_export.py', 'scripts/blender/_export_lib.py', 'scripts/blender/hotdog.py',
                      'game/assets/duel_assets.json', 'game/assets/duel_local/models/hotdog.glb',
-                     'scripts/blender/nunchaku.py', 'game/assets/duel_local/models/nunchaku.glb'):
+                     'scripts/blender/nunchaku.py', 'game/assets/duel_local/models/nunchaku.glb',
+                     'scripts/blender/mug.py', 'game/assets/duel_local/models/mug.glb'):
             target = self.root / name
             target.parent.mkdir(exist_ok=True, parents=True)
             shutil.copyfile(ROOT / name, target)
@@ -35,7 +39,7 @@ class BlenderExportTest(unittest.TestCase):
     def load_model(self, item):
         self.item = item
         self.spec = self.data['blender_models'][item]
-        self.glb = self.manifest.parent / self.spec['target']
+        self.glb = self.root / 'game' / self.spec['target']
         raw = self.glb.read_bytes()
         end = 20 + struct.unpack_from('<I', raw, 12)[0]
         self.doc = json.loads(raw[20:end])
@@ -215,4 +219,56 @@ class BlenderExportTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn('hotdog', result.stderr)
         self.assertEqual(self.glb.read_bytes(), original)
-        self.assertEqual(set(self.glb.parent.iterdir()), {self.glb, self.glb.with_name('nunchaku.glb')})
+        self.assertEqual(set(self.glb.parent.iterdir()),
+                         {self.glb, self.glb.with_name('nunchaku.glb'), self.glb.with_name('mug.glb')})
+
+    def test_display_model_without_blender(self):
+        self.load_model('mug')
+        result = self.run_cli('check', 'mug')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout.split('：', 1)[1])
+        self.assertEqual(report, {'parts': 2, 'sha256': hashlib.sha256(self.glb.read_bytes()).hexdigest()})
+
+    def test_display_model_rejects_contract_drift(self):
+        self.load_model('mug')
+        handle = self.spec['parts']['handle']
+        for key, value, reason in [('material', 'glaze', '材质不符'), ('dimensions', [0.0753, 0.1, 0.032], '尺寸'),
+                                   ('center', [0.1234, 0, 0], '中心')]:
+            with self.subTest(key=key):
+                old = handle[key]
+                handle[key] = value
+                self.reject(reason)
+                handle[key] = old
+        handle['mass'] = 0.1
+        self.reject('刚体字段')
+        del handle['mass']
+        self.spec['kind'] = 'prop'
+        self.reject('kind')
+
+    def test_display_model_requires_uv_normals_and_baked_vertices(self):
+        self.load_model('mug')
+        node = self.doc['nodes'][0]
+        attributes = self.doc['meshes'][node['mesh']]['primitives'][0]['attributes']
+        uv = attributes.pop('TEXCOORD_0')
+        self.save_glb()
+        self.reject('UV 或法线')
+        attributes['TEXCOORD_0'] = uv
+        node['translation'] = [0, 0.001, 0]
+        self.save_glb()
+        self.reject('顶点已烘焙')
+
+    def test_display_model_requires_closed_single_shell(self):
+        self.load_model('mug')
+        primitive = self.doc['meshes'][self.doc['nodes'][0]['mesh']]['primitives'][0]
+        indices = self.doc['accessors'][primitive['indices']]
+        indices['count'] -= 3
+        self.save_glb()
+        self.reject('封闭流形')
+        indices['count'] += 3
+        view = self.doc['bufferViews'][indices['bufferView']]
+        start = 8 + view.get('byteOffset', 0) + indices.get('byteOffset', 0)  # 跳过 BIN 块头。
+        code = {5121: 'B', 5123: 'H', 5125: 'I'}[indices['componentType']]
+        first = struct.unpack_from(f'<3{code}', self.payload, start)
+        struct.pack_into(f'<3{code}', self.payload, start, first[0], first[0], first[2])
+        self.save_glb()
+        self.reject('退化三角形')

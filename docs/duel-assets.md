@@ -2,42 +2,38 @@
 
 [物品目录](../game/entities/items/duel_items.gd)提供十三件物品的米制规格、碰撞描述和投放姿态。[模型加载器](../game/entities/items/duel_item_model.gd)按同一 ID 实例化受检 GLB。[DuelVisuals](../game/systems/presentation/duel_visuals.gd)提供标题、字体、头像和语义色。[展示场景](../game/playtests/items_playtest.tscn)用真实模型和声音展示十个 HUD 画面，独立于游戏入口。
 
-## 恢复与复验
+## 资产与复验
 
-公开检出可以直接运行 `just import` 和 `just check all`。无素材时，单测仍会核对十三件规格、13 个基准姿态、208 个实战姿态、正式开局资格、加载器、缺引用、错位与音色。`just check sculta` 只检查本地存在的源文件。完整展示还需要有权读取原型仓库 `nantas/slide-duel` 的本地检出及 Sculta 0.4.6。
+全部游戏资产随本仓 Git 跟踪，运行和测试不依赖外部仓库或恢复脚本。十三件基础物品、热狗、双截棍和[原型占位块](../game/shared/models/prototype_block.glb)共 16 个模型的唯一真源是 `scripts/blender/<id>.py` 中的语义 bpy 建模代码，由 Blender 5.3.1 无界面导出为 GLB。四张模型贴图、两张标题艺术字、三段音乐、四份 WOFF2 字体与 SIL OFL 许可原文都放在 `game/assets/duel_local/`，与 `.import` 设置一起提交。
 
 ```bash
-export GODOT_ASSETS_DIR=/path/to/slide-duel
-python3 -B scripts/restore_duel.py sync
-python3 -B scripts/restore_duel.py verify
 just import
-just check sculta
+just check blender
 just check unit
 just preview
 ```
 
-[恢复脚本](../scripts/restore_duel.py)复用 [Git 提取和写入保护](../scripts/assets.py)。原型的文件分布在 `assets/`、`public/` 和 `src/`，没有 `dist/<版本>` 交付包，因此使用[独立清单](../game/assets/duel_assets.json)。脚本按完整提交读取 Git 对象，不切换上游分支。它在临时目录核对 40 项原件，适配十三份源文件，再调用与 `just assets sculta` 相同的严格编译入口。26 项派生文件也必须匹配清单中的 SHA-256。全部核对通过后才写入 `game/assets/duel_local/`。重复恢复保留匹配的文件，遇到本地差异时停止。先查明差异并保留本地改动，再重试。
-
-`sync` 和 `verify` 都先检查仓库标识、提交、Sculta 版本和每项资源的来源路径，包括原始 Sculta → 同名适配源 → 同名 GLB 的依赖。校验不访问网络或 Git 远端。恢复后，`verify` 应核对 66 项，`just check sculta` 应包含 `duel_local/models/` 下的十三件模型。`items` 启动时再次比对文件哈希并[检查实际导入结果](../game/playtests/items_audit.gd)。缺原件、缺引用、缺材质、尺寸或中心超差时，场景输出具体路径或物品 ID 并以非零状态退出。若文件哈希正确但未导入，重跑 `just import`。
+[模型清单](../game/assets/duel_assets.json)为每个模型登记 bpy 源、GLB 路径、Blender 版本、许可、来源、SHA-256 和部件契约。`just check blender` 只用 Python 标准库复核清单和 GLB，无需安装 Blender。修改模型时编辑 bpy 源，运行 `just assets blender <id>` 导出，流程见[3D 模型建模](../workflows/blender-models.md)。`items` 启动时[核对随仓资源与十三件模型的导入结果](../game/playtests/items_audit.gd)，包括艺术字、音乐、字体与许可、模型清单登记和 SHA-256、部件与材质、UV 与法线以及包围盒。缺文件、缺引用、缺材质、尺寸或中心超差时，场景输出具体路径或物品 ID 并以非零状态退出。若文件存在但未导入，重跑 `just import`。
 
 ## 来源与分发
 
-清单锁定 `nantas/slide-duel` 的 `3973f50ede0c45dc0dcf444151996e0b8c0b59ae`。物品规格取自该提交的 `assets/catalog.json`、`src/physics/items.ts` 和 `docs/slide-duel/原型GDD.md` §4、§9、§11。原八件清单锁定 `9fdbc3038c9379163694734bdc62ceec24108315`，其中 43 项文件的路径与哈希均保留。恢复脚本仍可读取旧清单，当前展示场景需要完整的十三件清单。
+本项目最初以 Three.js 立项（`nantas/slide-duel`，同属本项目自有仓库），转向 Godot 引擎后，全部美术、字体与音乐已迁入本仓随工程维护。物品规格源自 `nantas/slide-duel` 提交 `3973f50ede0c45dc0dcf444151996e0b8c0b59ae` 的 `assets/catalog.json`、`src/physics/items.ts` 和 `docs/slide-duel/原型GDD.md` §4、§9、§11。
 
 | 内容 | 来源与处理 | 分发边界 |
 | --- | --- | --- |
-| 十三件模型 | `assets/sculta/` 和 `public/models/` 原件保存在 `originals/` 下，扩展名加 `.raw`。`models/` 包含适配后的源和重新编译的 GLB | 原件和派生物缺公开分发授权，仅本地使用。Sculta 按 GPL-3.0-or-later 离线运行，游戏不链接该工具 |
-| 四张贴图和两张艺术字 | `public/textures/` 下的 `sponge-pores.png`、`mic-grille.png`、`plunger-wood.png`、`poop-plush.png`，以及 `src/assets/ui/` 的 `title-zh.webp` 和 `goal-title-zh.webp` | 原型未附公开分发许可，仅本地使用 |
-| 字体 | `public/fonts/` 的 Fredoka 和 Rubik，各有 Latin 与 Latin Extended 两份 WOFF2。Copyright 2016 The Fredoka Project Authors 和 Copyright 2015 The Rubik Project Authors | SIL OFL 1.1，原文随 `fonts/ofl.txt` 恢复。四份 WOFF2 和许可保留在本地 |
+| 十六个 3D 模型 | 十三件基础物品原创作于本项目 Three.js 原型阶段，已按相同部件、材质和包围盒重写为 `scripts/blender/` 下的语义 bpy 建模代码。热狗、双截棍和原型占位块同样由 bpy 源生成。Blender 5.3.1 导出到 `game/assets/duel_local/models/` 与 `game/shared/models/` | 项目自有资产，随工程提交。Blender 仅在开发时离线运行，游戏不链接该工具 |
+| 四张模型贴图 | 原创作于本项目 Three.js 原型阶段（`sponge-pores.png`、`mic-grille.png`、`plunger-wood.png`、`poop-plush.png`），已迁入 `game/assets/duel_local/textures/` 随模型维护 | 项目自有资产，随工程提交 |
+| 两张标题艺术字 | 项目作者原创，`game/assets/duel_local/ui/title_zh.webp` 与 `goal_title_zh.webp` | 项目自有资产，随工程提交 |
+| 字体 | `public/fonts/` 的 Fredoka 和 Rubik，各有 Latin 与 Latin Extended 两份 WOFF2。Copyright 2016 The Fredoka Project Authors 和 Copyright 2015 The Rubik Project Authors | SIL OFL 1.1，四份 WOFF2 与许可原文 `game/assets/duel_local/fonts/ofl.txt` 随工程提交 |
 | 头像表情 | [Lisa Wischofsky 的 Adventurer Neutral](https://www.figma.com/community/file/1184595184137881796)，取自公开的 [DiceBear Styles 11.2.0](https://www.npmjs.com/package/@dicebear/styles/v/11.2.0)。选取两组眉眼和八种口型，缩放、分层、加色环和汗滴或星芒 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，[改编图集](../game/assets/ui/adventurer_neutral.svg)保留署名。无需运行 DiceBear |
 | 控件和音色 | [图标](../game/assets/ui/duel_controls.svg)由路径绘制。[试听器](../game/systems/audio/duel_sounds.gd)在 Godot 合成十五件物品的撞击和滑行音色，试听页另提供七个流程提示音 | 随工程提供。Kenney 的 CC0 素材仅作风格参考 |
-| 三段音乐 | `public/audio/` 的 `champion-now.mp3`、`victory-lap.mp3` 和 `game-over.mp3` | 缺曲目作者和分发许可记录。仅供有权使用者本地试听 |
+| 三段音乐 | 项目作者原创，`game/assets/duel_local/audio/` 的 `champion_now.mp3`、`victory_lap.mp3` 和 `game_over.mp3` | 项目自有资产，随工程提交 |
 
-模型、音频、贴图、字体和艺术字的 `.import` 设置随工程提交。WOFF2 使用 Godot 的 Keep File，在主线程通过 `FontFile.data` 读取并检查字形。这样能避开 Godot 并行导入字体时观察到的崩溃。界面中文使用随工程提供的 Noto Sans SC 子集，缺文件时才回退到苹方、思源黑体或微软雅黑。受限原件、派生物及包含它们的截图或录音留在本地，公开记录可引用命令、退出码和检查摘要。
+模型、音频、贴图、字体和艺术字的 `.import` 设置随工程提交。WOFF2 使用 Godot 的 Keep File，在主线程通过 `FontFile.data` 读取并检查字形。这样能避开 Godot 并行导入字体时观察到的崩溃。界面中文使用随工程提供的 Noto Sans SC 子集，缺文件时才回退到苹方、思源黑体或微软雅黑。
 
 ## 模型与姿态
 
-`DuelItems.get_item(id)` 返回物品规格。长度以米计，质量以千克计，`1u` 对应 0.25 m。Sculta 的 `(x, y, z)` 映射到 Godot 的 `(x, z, -y)`，局部 `+Y` 朝上。所有计分锚点都在局部原点。杯柄朝 `+X`，订书机前端朝 `+Z`。杯子和纸团的包围盒中心偏离原点，切勿按视觉中心重新定位计分点。
+`DuelItems.get_item(id)` 返回物品规格。长度以米计，质量以千克计，`1u` 对应 0.25 m。bpy 建模坐标 `(x, y, z)`（Z 朝上）映射到 Godot 的 `(x, z, -y)`，局部 `+Y` 朝上。所有计分锚点都在局部原点。杯柄朝 `+X`，订书机前端朝 `+Z`。杯子和纸团的包围盒中心偏离原点，切勿按视觉中心重新定位计分点。
 
 | ID | 物品与外观 | 规格 `X×Y×Z`（mm） | 材质 ID | 碰撞描述 |
 | --- | --- | --- | --- | --- |
@@ -55,7 +51,7 @@ just preview
 | `piggy_bank` | 小猪存钱罐，折耳和卷尾 | 236×196×248 | `piggy_ceramic` | 四个球、横向猪鼻圆柱、四个蹄柱和两个旋转耳盒 |
 | `poop_plush` | 粉色便便毛绒玩具，蓝色笑脸 | 236×215×220 | `plush_fabric` | 五个底垫球、两层圆柱和尖顶球 |
 
-书本和气球等原八件的资产处理方式不变。离线适配从被遮挡件减去重叠体积，合并企鹅同材质的双鳍与躯干，按独立闭壳拆分企鹅的眼睛和高光、小猪的耳褶和面部细节、毛绒玩具的五官，再为各零件展开 UV。拆分后的首件保留原名，后续零件从 `_2` 起编号。展示场景按[拆分和合并关系](../game/playtests/items_audit.gd)核对名称、数量和材质。重新编译的模型把变换烘焙进顶点，导入后逐件核对累计变换和实际顶点。原始 GLB 与导入模型的包围盒两端偏差各不超过 0.1 mm。模型各轴相对规格允许偏差 4 mm，视觉中心相对各子碰撞包围盒并集中心允许偏差 6 mm。
+十三件物品的 bpy 源用布尔切割消除部件重叠，同材质部件合并（企鹅双鳍与躯干合并），左右分离的闭壳拆成独立部件（企鹅眼睛与高光、小猪耳褶与面部细节、毛绒玩具五官），并为各部件展开 UV。拆分后的首件取 `-X` 侧并保留原名，后续部件从 `_2` 起编号。导出时把变换烘焙进顶点，展示场景由[模型审计](../game/playtests/items_audit.gd)逐件核对清单登记、累计变换为单位阵、UV 与法线完整、材质与贴图匹配以及包围盒精度。模型各轴相对规格允许偏差 4 mm，视觉中心相对各子碰撞包围盒并集中心允许偏差 6 mm。
 
 四张贴图都采用局部三平面投影和最近邻过滤。海绵整件铺贴，格宽 0.14 m。其余按 GLB 材质名绑定，麦克风网罩 `grille`、搋子木柄 `handle`、毛绒本体 `plush_pink` 的格宽分别为 0.045 m、0.14 m 和 0.11 m。其他表面保留原有配色。
 

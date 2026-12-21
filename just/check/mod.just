@@ -71,21 +71,7 @@ pre-commit ARG="":
     @case "${1:-}" in -h|--help) exec just help check pre-commit ;; '') ;; *) echo 'Usage: just check pre-commit' >&2; exit 2 ;; esac; \
       exec python3 -B just/check/run-affected-checks.py --pre-commit
 
-# 校验已落地的锁定素材。
-assets ARG="":
-    @case "${1:-}" in -h|--help) exec just help check assets ;; '') ;; *) printf '未知参数：%s。\n请查看 `just help check assets`。\n' "$1" >&2; exit 2 ;; esac; \
-      if [[ -e game/assets/assets.lock.json || -L game/assets/assets.lock.json ]]; then exec just assets verify; fi; \
-      echo "No asset lock. Skipping asset verification."
-
-[doc("只读校验 .sculta 原型模型。省略路径时扫描 game/ 下的全部源文件。")]
-[metadata("usage", "[PATHS...]")]
-[metadata("argument", "[PATHS...]", ".sculta 文件或目录，默认扫描 game/ 下除 addons、.godot 和 reports 外的全部源文件。")]
-[metadata("example", "just check sculta game/shared/models")]
-sculta *ARGS:
-    @case "$#:${1:-}" in 1:-h|1:--help) exec just help check sculta ;; esac; \
-      exec python3 -B scripts/sculta.py check "$@"
-
-[doc("只读核对 Blender 模型源、清单、GLB 与初始装配间隙，无需安装 Blender。")]
+[doc("只读核对 Blender 模型源、清单、GLB、展示部件封闭性与初始装配间隙，无需安装 Blender。")]
 [metadata("usage", "[ID]")]
 [metadata("argument", "[ID]", "模型 ID，省略时检查所有登记的 Blender 模型。")]
 [metadata("example", "just check blender hotdog")]
@@ -107,7 +93,7 @@ solidify *ARGS:
     @case "$#:${1:-}" in 1:-h|1:--help) exec just help check solidify ;; esac; \
       exec python3 -B scripts/physics_solidify.py "$@"
 
-# 运行全部素材、Sculta、Blender、格式、lint、标点、工具测试和单测。
+# 运行全部 Blender 模型、格式、lint、标点、架构、工具测试和单测。
 all ARG="":
     @case "${1:-}" in -h|--help) exec just help check all ;; '') ;; *) echo 'Usage: just check all' >&2; exit 2 ;; esac; \
-      just check assets && just check sculta && just check blender && just check fmt && just check lint && just check punctuation && just check architecture && just check scripts && exec just check unit
+      just check blender && just check fmt && just check lint && just check punctuation && just check architecture && just check scripts && exec just check unit

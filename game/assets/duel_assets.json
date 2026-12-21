@@ -1,427 +1,1423 @@
 {
-  "repository": "nantas/slide-duel",
-  "commit": "3973f50ede0c45dc0dcf444151996e0b8c0b59ae",
-  "sculta": "0.4.6",
   "blender_models": {
+    "sponge": {
+      "kind": "display",
+      "source": "scripts/blender/sponge.py",
+      "target": "assets/duel_local/models/sponge.glb",
+      "tool": "Blender",
+      "version": "5.3.1",
+      "sha256": "0f3c8248d8f93928c6f9b05362a52cc361a2aa7ecab33d31ec01cafa1bb93ae0",
+      "license": "Project original. All rights reserved.",
+      "provenance": "Original model created for this project during the nantas/slide-duel Three.js prototype; rebuilt as semantic bpy modeling code with the same parts, materials and bounds.",
+      "dimensions": [
+        0.22,
+        0.09,
+        0.15
+      ],
+      "center": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "anchor": [
+        0,
+        0,
+        0
+      ],
+      "parts": {
+        "body": {
+          "material": "sponge",
+          "dimensions": [
+            0.22,
+            0.09,
+            0.15
+          ],
+          "center": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    "stapler": {
+      "kind": "display",
+      "source": "scripts/blender/stapler.py",
+      "target": "assets/duel_local/models/stapler.glb",
+      "tool": "Blender",
+      "version": "5.3.1",
+      "sha256": "a7160f9a35b5c9692675ec12faa7db4190d80f529c31b567c1738d15d6ffe76d",
+      "license": "Project original. All rights reserved.",
+      "provenance": "Original model created for this project during the nantas/slide-duel Three.js prototype; rebuilt as semantic bpy modeling code with the same parts, materials and bounds.",
+      "dimensions": [
+        0.09,
+        0.11,
+        0.28
+      ],
+      "center": [
+        0.0,
+        -0.001,
+        0.0
+      ],
+      "anchor": [
+        0,
+        0,
+        0
+      ],
+      "parts": {
+        "anvil": {
+          "material": "anvil",
+          "dimensions": [
+            0.052,
+            0.006,
+            0.078
+          ],
+          "center": [
+            0.0,
+            -0.026,
+            0.084
+          ]
+        },
+        "arm_lower": {
+          "material": "arm_lower",
+          "dimensions": [
+            0.074,
+            0.04434,
+            0.23251
+          ],
+          "center": [
+            0.0,
+            0.021,
+            0.008
+          ]
+        },
+        "arm_upper": {
+          "material": "arm_upper",
+          "dimensions": [
+            0.064,
+            0.02845,
+            0.20391
+          ],
+          "center": [
+            0.0,
+            0.03977,
+            0.01795
+          ]
+        },
+        "base": {
+          "material": "base",
+          "dimensions": [
+            0.09,
+            0.021,
+            0.28
+          ],
+          "center": [
+            0.0,
+            -0.0395,
+            0.0
+          ]
+        },
+        "channel": {
+          "material": "channel",
+          "dimensions": [
+            0.054,
+            0.02867,
+            0.16811
+          ],
+          "center": [
+            0.0,
+            0.003,
+            0.02706
+          ]
+        },
+        "hinge_block": {
+          "material": "hinge_block",
+          "dimensions": [
+            0.064,
+            0.041,
+            0.062
+          ],
+          "center": [
+            0.0,
+            -0.0085,
+            -0.088
+          ]
+        },
+        "hinge_pin": {
+          "material": "hinge_pin",
+          "dimensions": [
+            0.068,
+            0.014,
+            0.014
+          ],
+          "center": [
+            0.0,
+            -0.014,
+            -0.094
+          ]
+        },
+        "jaw_core": {
+          "material": "jaw_core",
+          "dimensions": [
+            0.04197,
+            0.01989,
+            0.032
+          ],
+          "center": [
+            0.0,
+            0.00776,
+            0.10055
+          ]
+        },
+        "jaw_left": {
+          "material": "jaw",
+          "dimensions": [
+            0.018,
+            0.02172,
+            0.03726
+          ],
+          "center": [
+            -0.015,
+            0.0075,
+            0.104
+          ]
+        },
+        "jaw_right": {
+          "material": "jaw",
+          "dimensions": [
+            0.018,
+            0.02172,
+            0.03726
+          ],
+          "center": [
+            0.015,
+            0.0075,
+            0.104
+          ]
+        },
+        "pad": {
+          "material": "rubber_pad",
+          "dimensions": [
+            0.08,
+            0.006,
+            0.264
+          ],
+          "center": [
+            0.0,
+            -0.053,
+            0.0
+          ]
+        }
+      }
+    },
+    "balloon": {
+      "kind": "display",
+      "source": "scripts/blender/balloon.py",
+      "target": "assets/duel_local/models/balloon.glb",
+      "tool": "Blender",
+      "version": "5.3.1",
+      "sha256": "c43398ccc5a69e6f4d384899fee282f8868734490cb33e03c99ac6c4d53feb20",
+      "license": "Project original. All rights reserved.",
+      "provenance": "Original model created for this project during the nantas/slide-duel Three.js prototype; rebuilt as semantic bpy modeling code with the same parts, materials and bounds.",
+      "dimensions": [
+        0.33,
+        0.36,
+        0.33
+      ],
+      "center": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "anchor": [
+        0,
+        0,
+        0
+      ],
+      "parts": {
+        "balloon": {
+          "material": "balloon",
+          "dimensions": [
+            0.33,
+            0.36,
+            0.33
+          ],
+          "center": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    "mug": {
+      "kind": "display",
+      "source": "scripts/blender/mug.py",
+      "target": "assets/duel_local/models/mug.glb",
+      "tool": "Blender",
+      "version": "5.3.1",
+      "sha256": "362bdc301a4042fa35869c2157e2da6cc9083f1607d62c53cb3f4c565ba3106a",
+      "license": "Project original. All rights reserved.",
+      "provenance": "Original model created for this project during the nantas/slide-duel Three.js prototype; rebuilt as semantic bpy modeling code with the same parts, materials and bounds.",
+      "dimensions": [
+        0.245,
+        0.189,
+        0.171
+      ],
+      "center": [
+        0.037,
+        0.0,
+        0.0
+      ],
+      "anchor": [
+        0,
+        0,
+        0
+      ],
+      "parts": {
+        "body": {
+          "material": "cream",
+          "dimensions": [
+            0.171,
+            0.189,
+            0.171
+          ],
+          "center": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "handle": {
+          "material": "cream",
+          "dimensions": [
+            0.07829,
+            0.1,
+            0.032
+          ],
+          "center": [
+            0.12036,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    "soap": {
+      "kind": "display",
+      "source": "scripts/blender/soap.py",
+      "target": "assets/duel_local/models/soap.glb",
+      "tool": "Blender",
+      "version": "5.3.1",
+      "sha256": "c49bfbdf2e7537f3bd911df3c315f2ecc4f5cfdb4de5c52ebc39c17a5c919ab2",
+      "license": "Project original. All rights reserved.",
+      "provenance": "Original model created for this project during the nantas/slide-duel Three.js prototype; rebuilt as semantic bpy modeling code with the same parts, materials and bounds.",
+      "dimensions": [
+        0.187,
+        0.07,
+        0.128
+      ],
+      "center": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "anchor": [
+        0,
+        0,
+        0
+      ],
+      "parts": {
+        "soap": {
+          "material": "soap",
+          "dimensions": [
+            0.187,
+            0.07,
+            0.128
+          ],
+          "center": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    "rubber_ball": {
+      "kind": "display",
+      "source": "scripts/blender/rubber_ball.py",
+      "target": "assets/duel_local/models/rubber_ball.glb",
+      "tool": "Blender",
+      "version": "5.3.1",
+      "sha256": "eac15586cf3c19e4e35140ec18811f384be0a00f07cb88a1b0eb495655b4c75b",
+      "license": "Project original. All rights reserved.",
+      "provenance": "Original model created for this project during the nantas/slide-duel Three.js prototype; rebuilt as semantic bpy modeling code with the same parts, materials and bounds.",
+      "dimensions": [
+        0.163,
+        0.163,
+        0.163
+      ],
+      "center": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "anchor": [
+        0,
+        0,
+        0
+      ],
+      "parts": {
+        "ball": {
+          "material": "rubber",
+          "dimensions": [
+            0.163,
+            0.163,
+            0.163
+          ],
+          "center": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    "paper_ball": {
+      "kind": "display",
+      "source": "scripts/blender/paper_ball.py",
+      "target": "assets/duel_local/models/paper_ball.glb",
+      "tool": "Blender",
+      "version": "5.3.1",
+      "sha256": "51e5bafc730e1a14094ff040594a1e746e4f4f4a88e72a49aaba8ebea9dbf31d",
+      "license": "Project original. All rights reserved.",
+      "provenance": "Original model created for this project during the nantas/slide-duel Three.js prototype; rebuilt as semantic bpy modeling code with the same parts, materials and bounds.",
+      "dimensions": [
+        0.175,
+        0.166,
+        0.17
+      ],
+      "center": [
+        0.0115,
+        0.0092,
+        -0.0092
+      ],
+      "anchor": [
+        0,
+        0,
+        0
+      ],
+      "parts": {
+        "paper_ball": {
+          "material": "paper",
+          "dimensions": [
+            0.175,
+            0.166,
+            0.17
+          ],
+          "center": [
+            0.0115,
+            0.0092,
+            -0.0092
+          ]
+        }
+      }
+    },
+    "book": {
+      "kind": "display",
+      "source": "scripts/blender/book.py",
+      "target": "assets/duel_local/models/book.glb",
+      "tool": "Blender",
+      "version": "5.3.1",
+      "sha256": "b9f1eed8d2cc8c1407d2d5e880c9cee6dbcfe82061123d508d5c4b39205efc14",
+      "license": "Project original. All rights reserved.",
+      "provenance": "Original model created for this project during the nantas/slide-duel Three.js prototype; rebuilt as semantic bpy modeling code with the same parts, materials and bounds.",
+      "dimensions": [
+        0.24,
+        0.048,
+        0.336
+      ],
+      "center": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "anchor": [
+        0,
+        0,
+        0
+      ],
+      "parts": {
+        "bookmark": {
+          "material": "bookmark",
+          "dimensions": [
+            0.048,
+            0.005,
+            0.03
+          ],
+          "center": [
+            0.096,
+            -0.001,
+            0.075
+          ]
+        },
+        "cover": {
+          "material": "cover",
+          "dimensions": [
+            0.222,
+            0.046,
+            0.336
+          ],
+          "center": [
+            -0.009,
+            -0.001,
+            0.0
+          ]
+        },
+        "pages": {
+          "material": "pages",
+          "dimensions": [
+            0.192,
+            0.03,
+            0.32
+          ],
+          "center": [
+            -0.002,
+            -0.001,
+            0.0
+          ]
+        },
+        "star": {
+          "material": "star",
+          "dimensions": [
+            0.1275,
+            0.002,
+            0.1275
+          ],
+          "center": [
+            -0.002,
+            0.023,
+            0.0
+          ]
+        }
+      }
+    },
+    "microphone": {
+      "kind": "display",
+      "source": "scripts/blender/microphone.py",
+      "target": "assets/duel_local/models/microphone.glb",
+      "tool": "Blender",
+      "version": "5.3.1",
+      "sha256": "4d744b0c0db9b355c469c565cc9f437870efa82ea5444f3d7bfb09bf33fee46c",
+      "license": "Project original. All rights reserved.",
+      "provenance": "Original model created for this project during the nantas/slide-duel Three.js prototype; rebuilt as semantic bpy modeling code with the same parts, materials and bounds.",
+      "dimensions": [
+        0.096,
+        0.31,
+        0.096
+      ],
+      "center": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "anchor": [
+        0,
+        0,
+        0
+      ],
+      "parts": {
+        "band": {
+          "material": "band",
+          "dimensions": [
+            0.096,
+            0.011,
+            0.096
+          ],
+          "center": [
+            0.0,
+            0.1095,
+            0.0
+          ]
+        },
+        "base_cap": {
+          "material": "base_cap",
+          "dimensions": [
+            0.038,
+            0.016,
+            0.038
+          ],
+          "center": [
+            0.0,
+            -0.147,
+            0.0
+          ]
+        },
+        "collar": {
+          "material": "collar",
+          "dimensions": [
+            0.076,
+            0.018,
+            0.076
+          ],
+          "center": [
+            0.0,
+            0.068,
+            0.0
+          ]
+        },
+        "grille": {
+          "material": "grille",
+          "dimensions": [
+            0.092,
+            0.07909,
+            0.092
+          ],
+          "center": [
+            0.0,
+            0.11545,
+            0.0
+          ]
+        },
+        "handle": {
+          "material": "handle",
+          "dimensions": [
+            0.052,
+            0.19976,
+            0.052
+          ],
+          "center": [
+            0.0,
+            -0.04077,
+            0.0
+          ]
+        }
+      }
+    },
+    "plunger": {
+      "kind": "display",
+      "source": "scripts/blender/plunger.py",
+      "target": "assets/duel_local/models/plunger.glb",
+      "tool": "Blender",
+      "version": "5.3.1",
+      "sha256": "bd860fd7789b296eeb4e132c53ec9a5529f0c4b73c99dcbb165f7478ca2a3c9e",
+      "license": "Project original. All rights reserved.",
+      "provenance": "Original model created for this project during the nantas/slide-duel Three.js prototype; rebuilt as semantic bpy modeling code with the same parts, materials and bounds.",
+      "dimensions": [
+        0.19,
+        0.42,
+        0.19
+      ],
+      "center": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "anchor": [
+        0,
+        0,
+        0
+      ],
+      "parts": {
+        "handle": {
+          "material": "handle",
+          "dimensions": [
+            0.034,
+            0.305,
+            0.034
+          ],
+          "center": [
+            0.0,
+            0.0575,
+            0.0
+          ]
+        },
+        "rubber_cup": {
+          "material": "rubber_cup",
+          "dimensions": [
+            0.19,
+            0.115,
+            0.19
+          ],
+          "center": [
+            0.0,
+            -0.1525,
+            0.0
+          ]
+        }
+      }
+    },
+    "penguin_tumbler": {
+      "kind": "display",
+      "source": "scripts/blender/penguin_tumbler.py",
+      "target": "assets/duel_local/models/penguin_tumbler.glb",
+      "tool": "Blender",
+      "version": "5.3.1",
+      "sha256": "6c75b71fa0c1faaa736b9b1510961bd24deabeee3eff2d3ed31b47ca623f82bb",
+      "license": "Project original. All rights reserved.",
+      "provenance": "Original model created for this project during the nantas/slide-duel Three.js prototype; rebuilt as semantic bpy modeling code with the same parts, materials and bounds.",
+      "dimensions": [
+        0.22,
+        0.24,
+        0.185
+      ],
+      "center": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "anchor": [
+        0,
+        0,
+        0
+      ],
+      "parts": {
+        "base_blue": {
+          "material": "base_blue",
+          "dimensions": [
+            0.162,
+            0.067,
+            0.185
+          ],
+          "center": [
+            0.0,
+            -0.0865,
+            0.0
+          ]
+        },
+        "beak": {
+          "material": "beak",
+          "dimensions": [
+            0.034,
+            0.024,
+            0.02686
+          ],
+          "center": [
+            0.0,
+            0.034,
+            0.079
+          ]
+        },
+        "belly": {
+          "material": "belly_white",
+          "dimensions": [
+            0.15,
+            0.139,
+            0.0825
+          ],
+          "center": [
+            0.0,
+            0.0165,
+            0.05125
+          ]
+        },
+        "body": {
+          "material": "body_black",
+          "dimensions": [
+            0.22,
+            0.173,
+            0.16214
+          ],
+          "center": [
+            0.0,
+            0.0335,
+            -0.00993
+          ]
+        },
+        "eyes": {
+          "material": "eye_black",
+          "dimensions": [
+            0.01983,
+            0.02984,
+            0.01415
+          ],
+          "center": [
+            -0.028,
+            0.059,
+            0.066
+          ]
+        },
+        "eyes_2": {
+          "material": "eye_black",
+          "dimensions": [
+            0.01983,
+            0.02984,
+            0.01415
+          ],
+          "center": [
+            0.028,
+            0.059,
+            0.066
+          ]
+        },
+        "highlights": {
+          "material": "eye_highlight",
+          "dimensions": [
+            0.0052,
+            0.0052,
+            0.0052
+          ],
+          "center": [
+            -0.028,
+            0.065,
+            0.0716
+          ]
+        },
+        "highlights_2": {
+          "material": "eye_highlight",
+          "dimensions": [
+            0.0052,
+            0.0052,
+            0.0052
+          ],
+          "center": [
+            0.028,
+            0.065,
+            0.0716
+          ]
+        }
+      }
+    },
+    "piggy_bank": {
+      "kind": "display",
+      "source": "scripts/blender/piggy_bank.py",
+      "target": "assets/duel_local/models/piggy_bank.glb",
+      "tool": "Blender",
+      "version": "5.3.1",
+      "sha256": "258145c1038db9c5f3fd9e4144160e88dc34822fe573368de29805d41e7b3350",
+      "license": "Project original. All rights reserved.",
+      "provenance": "Original model created for this project during the nantas/slide-duel Three.js prototype; rebuilt as semantic bpy modeling code with the same parts, materials and bounds.",
+      "dimensions": [
+        0.236,
+        0.19621,
+        0.24763
+      ],
+      "center": [
+        0.0,
+        0.0006,
+        0.00018
+      ],
+      "anchor": [
+        0,
+        0,
+        0
+      ],
+      "parts": {
+        "cheeks": {
+          "material": "cheek_pink",
+          "dimensions": [
+            0.03911,
+            0.025,
+            0.03622
+          ],
+          "center": [
+            -0.06842,
+            -0.006,
+            0.06469
+          ]
+        },
+        "cheeks_2": {
+          "material": "cheek_pink",
+          "dimensions": [
+            0.03911,
+            0.025,
+            0.03622
+          ],
+          "center": [
+            0.06842,
+            -0.006,
+            0.06469
+          ]
+        },
+        "details": {
+          "material": "detail_dark",
+          "dimensions": [
+            0.04092,
+            0.033,
+            0.06232
+          ],
+          "center": [
+            -0.0299,
+            0.0325,
+            0.06764
+          ]
+        },
+        "details_2": {
+          "material": "detail_dark",
+          "dimensions": [
+            0.04092,
+            0.033,
+            0.06232
+          ],
+          "center": [
+            0.0299,
+            0.0325,
+            0.06764
+          ]
+        },
+        "details_3": {
+          "material": "detail_dark",
+          "dimensions": [
+            0.013,
+            0.024,
+            0.004
+          ],
+          "center": [
+            -0.0205,
+            -0.025,
+            0.122
+          ]
+        },
+        "details_4": {
+          "material": "detail_dark",
+          "dimensions": [
+            0.013,
+            0.024,
+            0.004
+          ],
+          "center": [
+            0.0205,
+            -0.025,
+            0.122
+          ]
+        },
+        "details_5": {
+          "material": "detail_dark",
+          "dimensions": [
+            0.026,
+            0.02071,
+            0.068
+          ],
+          "center": [
+            0.0,
+            0.08835,
+            -0.022
+          ]
+        },
+        "ear_fold": {
+          "material": "ear_inner",
+          "dimensions": [
+            0.049,
+            0.032,
+            0.0418
+          ],
+          "center": [
+            -0.0725,
+            0.07,
+            0.0489
+          ]
+        },
+        "ear_fold_2": {
+          "material": "ear_inner",
+          "dimensions": [
+            0.049,
+            0.032,
+            0.0418
+          ],
+          "center": [
+            0.0725,
+            0.07,
+            0.0489
+          ]
+        },
+        "highlights": {
+          "material": "eye_white",
+          "dimensions": [
+            0.02678,
+            0.006,
+            0.05403
+          ],
+          "center": [
+            -0.03118,
+            0.039,
+            0.06612
+          ]
+        },
+        "highlights_2": {
+          "material": "eye_white",
+          "dimensions": [
+            0.02678,
+            0.006,
+            0.05403
+          ],
+          "center": [
+            0.03118,
+            0.039,
+            0.06612
+          ]
+        },
+        "shell": {
+          "material": "body_pink",
+          "dimensions": [
+            0.236,
+            0.19365,
+            0.22596
+          ],
+          "center": [
+            0.0,
+            -0.00067,
+            -0.01065
+          ]
+        },
+        "snout": {
+          "material": "snout_pink",
+          "dimensions": [
+            0.114,
+            0.0798,
+            0.046
+          ],
+          "center": [
+            0.0,
+            -0.024,
+            0.0995
+          ]
+        }
+      }
+    },
+    "poop_plush": {
+      "kind": "display",
+      "source": "scripts/blender/poop_plush.py",
+      "target": "assets/duel_local/models/poop_plush.glb",
+      "tool": "Blender",
+      "version": "5.3.1",
+      "sha256": "1157325af3ae723bf8fc492f0392111dc3629b2b8b5f95331ce9fa017ef3c522",
+      "license": "Project original. All rights reserved.",
+      "provenance": "Original model created for this project during the nantas/slide-duel Three.js prototype; rebuilt as semantic bpy modeling code with the same parts, materials and bounds.",
+      "dimensions": [
+        0.236,
+        0.215,
+        0.22
+      ],
+      "center": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "anchor": [
+        0,
+        0,
+        0
+      ],
+      "parts": {
+        "body": {
+          "material": "plush_pink",
+          "dimensions": [
+            0.236,
+            0.215,
+            0.22
+          ],
+          "center": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "cheeks": {
+          "material": "cheek_mint",
+          "dimensions": [
+            0.01691,
+            0.0101,
+            0.01328
+          ],
+          "center": [
+            -0.0415,
+            0.013,
+            0.0668
+          ]
+        },
+        "cheeks_2": {
+          "material": "cheek_mint",
+          "dimensions": [
+            0.01691,
+            0.0101,
+            0.01328
+          ],
+          "center": [
+            0.0415,
+            0.013,
+            0.0668
+          ]
+        },
+        "face": {
+          "material": "face_blue",
+          "dimensions": [
+            0.084,
+            0.0485,
+            0.06501
+          ],
+          "center": [
+            0.0,
+            -0.01125,
+            0.05751
+          ]
+        },
+        "face_2": {
+          "material": "face_blue",
+          "dimensions": [
+            0.01096,
+            0.01024,
+            0.00864
+          ],
+          "center": [
+            -0.017,
+            0.018,
+            0.0705
+          ]
+        },
+        "face_3": {
+          "material": "face_blue",
+          "dimensions": [
+            0.01096,
+            0.01024,
+            0.00864
+          ],
+          "center": [
+            0.017,
+            0.018,
+            0.0705
+          ]
+        },
+        "smile": {
+          "material": "mouth_white",
+          "dimensions": [
+            0.067,
+            0.0305,
+            0.06738
+          ],
+          "center": [
+            0.0,
+            -0.01325,
+            0.05869
+          ]
+        }
+      }
+    },
     "hotdog": {
+      "kind": "assembly",
       "source": "scripts/blender/hotdog.py",
-      "target": "duel_local/models/hotdog.glb",
+      "target": "assets/duel_local/models/hotdog.glb",
       "tool": "Blender",
       "version": "5.3.1",
       "sha256": "811f55e4fdeba314124874decec28cefa753777b20da509310c63944c6da1ee1",
       "license": "Project original. All rights reserved.",
       "provenance": "Original procedural mesh. Physics reference: nantas/slide-duel@eceabcda3d5e0512a2367f8a704bc647da2994a6 src/physics/items.ts, capsule per #40.",
-      "dimensions": [0.18, 0.072, 0.084],
-      "center": [0, 0, 0],
-      "anchor": [0, 0, 0],
+      "dimensions": [
+        0.18,
+        0.072,
+        0.084
+      ],
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "anchor": [
+        0,
+        0,
+        0
+      ],
       "clearance": 0.0025,
       "expected_collider_shapes": {
-        "bun": ["box", "box", "box"],
-        "sausage": ["capsule"]
+        "bun": [
+          "box",
+          "box",
+          "box"
+        ],
+        "sausage": [
+          "capsule"
+        ]
       },
       "required_visual_parts": [],
       "parts": {
         "bun": {
-          "position": [0, -0.009, 0],
-          "dimensions": [0.164, 0.054, 0.084],
+          "position": [
+            0,
+            -0.009,
+            0
+          ],
+          "dimensions": [
+            0.164,
+            0.054,
+            0.084
+          ],
           "mass": 0.06,
-          "materials": ["crust", "crumb"],
+          "materials": [
+            "crust",
+            "crumb"
+          ],
           "colliders": [
-            {"shape": "box", "offset": [0, -0.018, 0], "size": [0.162, 0.018, 0.07]},
-            {"shape": "box", "offset": [0, 0.0045, -0.03325], "size": [0.164, 0.045, 0.0175]},
-            {"shape": "box", "offset": [0, 0.0045, 0.03325], "size": [0.164, 0.045, 0.0175]}
+            {
+              "shape": "box",
+              "offset": [
+                0,
+                -0.018,
+                0
+              ],
+              "size": [
+                0.162,
+                0.018,
+                0.07
+              ]
+            },
+            {
+              "shape": "box",
+              "offset": [
+                0,
+                0.0045,
+                -0.03325
+              ],
+              "size": [
+                0.164,
+                0.045,
+                0.0175
+              ]
+            },
+            {
+              "shape": "box",
+              "offset": [
+                0,
+                0.0045,
+                0.03325
+              ],
+              "size": [
+                0.164,
+                0.045,
+                0.0175
+              ]
+            }
           ]
         },
         "sausage": {
-          "position": [0, 0.0065, 0],
-          "dimensions": [0.18, 0.0515, 0.044],
-          "visual_overhang": [0, 0.0075, 0],
+          "position": [
+            0,
+            0.0065,
+            0
+          ],
+          "dimensions": [
+            0.18,
+            0.0515,
+            0.044
+          ],
+          "visual_overhang": [
+            0,
+            0.0075,
+            0
+          ],
           "mass": 0.08,
-          "materials": ["frankfurter", "mustard"],
+          "materials": [
+            "frankfurter",
+            "mustard"
+          ],
           "colliders": [
-            {"shape": "capsule", "offset": [0, 0, 0], "axis": "x", "radius": 0.022, "height": 0.18}
+            {
+              "shape": "capsule",
+              "offset": [
+                0,
+                0,
+                0
+              ],
+              "axis": "x",
+              "radius": 0.022,
+              "height": 0.18
+            }
           ]
         }
       }
     },
     "nunchaku": {
+      "kind": "assembly",
       "source": "scripts/blender/nunchaku.py",
-      "target": "duel_local/models/nunchaku.glb",
+      "target": "assets/duel_local/models/nunchaku.glb",
       "tool": "Blender",
       "version": "5.3.1",
       "sha256": "015edee76b993bb4f04fecb1b318de962dd9d43ee46a7dcdc62159de8341d0a3",
       "license": "Project original. All rights reserved.",
       "provenance": "Ported from nantas/slide-duel@eceabcda3d5e0512a2367f8a704bc647da2994a6 assets/blender/nunchaku.py and src/physics/items.ts.",
-      "dimensions": [0.218, 0.300, 0.062],
-      "center": [0, 0, 0],
-      "anchor": [0, 0, 0],
+      "dimensions": [
+        0.218,
+        0.3,
+        0.062
+      ],
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "anchor": [
+        0,
+        0,
+        0
+      ],
       "clearance": 0.094,
       "expected_collider_shapes": {
-        "stick_a": ["box", "ball"],
-        "stick_b": ["box", "ball"]
+        "stick_a": [
+          "box",
+          "ball"
+        ],
+        "stick_b": [
+          "box",
+          "ball"
+        ]
       },
-      "required_visual_parts": ["chain_link"],
+      "required_visual_parts": [
+        "chain_link"
+      ],
       "parts": {
         "stick_a": {
-          "position": [-0.078, -0.016, 0],
-          "dimensions": [0.062, 0.300, 0.062],
+          "position": [
+            -0.078,
+            -0.016,
+            0
+          ],
+          "dimensions": [
+            0.062,
+            0.3,
+            0.062
+          ],
           "mass": 0.5,
-          "materials": ["Honey wood", "Walnut bands", "Silver caps"],
+          "materials": [
+            "Honey wood",
+            "Walnut bands",
+            "Silver caps"
+          ],
           "colliders": [
-            {"shape": "box", "offset": [0, 0, 0], "size": [0.062, 0.268, 0.062]},
-            {"shape": "ball", "offset": [0, 0.150, 0], "radius": 0.016}
+            {
+              "shape": "box",
+              "offset": [
+                0,
+                0,
+                0
+              ],
+              "size": [
+                0.062,
+                0.268,
+                0.062
+              ]
+            },
+            {
+              "shape": "ball",
+              "offset": [
+                0,
+                0.15,
+                0
+              ],
+              "radius": 0.016
+            }
           ]
         },
         "stick_b": {
-          "position": [0.078, -0.016, 0],
-          "dimensions": [0.062, 0.300, 0.062],
+          "position": [
+            0.078,
+            -0.016,
+            0
+          ],
+          "dimensions": [
+            0.062,
+            0.3,
+            0.062
+          ],
           "mass": 0.5,
-          "materials": ["Honey wood", "Walnut bands", "Silver caps"],
+          "materials": [
+            "Honey wood",
+            "Walnut bands",
+            "Silver caps"
+          ],
           "colliders": [
-            {"shape": "box", "offset": [0, 0, 0], "size": [0.062, 0.268, 0.062]},
-            {"shape": "ball", "offset": [0, 0.150, 0], "radius": 0.016}
+            {
+              "shape": "box",
+              "offset": [
+                0,
+                0,
+                0
+              ],
+              "size": [
+                0.062,
+                0.268,
+                0.062
+              ]
+            },
+            {
+              "shape": "ball",
+              "offset": [
+                0,
+                0.15,
+                0
+              ],
+              "radius": 0.016
+            }
           ]
         }
       },
       "visual_parts": {
         "chain_link": {
-          "position": [0, 0.134, 0],
-          "dimensions": [0.040, 0.029, 0.009],
-          "materials": ["Link steel"]
+          "position": [
+            0,
+            0.134,
+            0
+          ],
+          "dimensions": [
+            0.04,
+            0.029,
+            0.009
+          ],
+          "materials": [
+            "Link steel"
+          ]
+        }
+      }
+    },
+    "prototype_block": {
+      "kind": "display",
+      "source": "scripts/blender/prototype_block.py",
+      "target": "shared/models/prototype_block.glb",
+      "tool": "Blender",
+      "version": "5.3.1",
+      "sha256": "9db13cd20ec97e22f5c3ccc8a33d66b1a6cf5deaa8a72e4f727ac48b60674cde",
+      "license": "Project original. All rights reserved.",
+      "provenance": "Original generic placeholder block for this project template.",
+      "dimensions": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "center": [
+        0.0,
+        0.25,
+        0.0
+      ],
+      "anchor": [
+        0,
+        0,
+        0
+      ],
+      "parts": {
+        "base": {
+          "material": "base",
+          "dimensions": [
+            0.5,
+            0.4,
+            0.5
+          ],
+          "center": [
+            0.0,
+            0.2,
+            0.0
+          ]
+        },
+        "top_cap": {
+          "material": "top_cap",
+          "dimensions": [
+            0.3,
+            0.1,
+            0.3
+          ],
+          "center": [
+            0.0,
+            0.45,
+            0.0
+          ]
         }
       }
     }
-  },
-  "files": [
-    {
-      "source": "assets/sculta/sponge.sculta",
-      "target": "duel_local/originals/sponge.sculta.raw",
-      "sha256": "ef0b06bb365ad4387f4073391579efd3ccfa2fccf1fd78a6b2e473f620e946d6"
-    },
-    {
-      "source": "public/models/sponge.glb",
-      "target": "duel_local/originals/sponge.glb.raw",
-      "sha256": "72a8b39edcbe42dcd721f808ef745c91d1e483607ff17097f8aa19766abe1281"
-    },
-    {
-      "source": "duel_local/originals/sponge.sculta.raw",
-      "target": "duel_local/models/sponge.sculta",
-      "sha256": "932096fa1d0dad9ef1ba6599ac03f7ac4cbca258a1a29cf1a85ca2323f3d4d26"
-    },
-    {
-      "source": "duel_local/models/sponge.sculta",
-      "target": "duel_local/models/sponge.glb",
-      "sha256": "584697d4907c61d84b7b7a0f6bfa5e301c79b1d37accd17c7b19761da4b22321"
-    },
-    {
-      "source": "assets/sculta/stapler.sculta",
-      "target": "duel_local/originals/stapler.sculta.raw",
-      "sha256": "3b8a03dcd983555be47ec3ac92da474df913a366dd78b685dfae21b0136419b6"
-    },
-    {
-      "source": "public/models/stapler.glb",
-      "target": "duel_local/originals/stapler.glb.raw",
-      "sha256": "7c6187c2c4953fcd4a6177e403549bc4d2f9d4e15d0337f7caf129da1dc0d220"
-    },
-    {
-      "source": "duel_local/originals/stapler.sculta.raw",
-      "target": "duel_local/models/stapler.sculta",
-      "sha256": "935518335739e62e845bd55394356c70e84cc51448bc5d4fb161104445f31388"
-    },
-    {
-      "source": "duel_local/models/stapler.sculta",
-      "target": "duel_local/models/stapler.glb",
-      "sha256": "65f00d480d16fcd6ae79344f6318f207b4534c6380abbfdf9bcb33a1270f4de2"
-    },
-    {
-      "source": "assets/sculta/balloon.sculta",
-      "target": "duel_local/originals/balloon.sculta.raw",
-      "sha256": "7373f7411a3e6288cbb2a92d6994e0e55cfdb4885c0d0e0e46a17fa18de067bc"
-    },
-    {
-      "source": "public/models/balloon.glb",
-      "target": "duel_local/originals/balloon.glb.raw",
-      "sha256": "e5d2e8caf719c14ba8a687f8baca198500591da79c8af8c59da6788f03cd3152"
-    },
-    {
-      "source": "duel_local/originals/balloon.sculta.raw",
-      "target": "duel_local/models/balloon.sculta",
-      "sha256": "8f613fba72e8e5dded9f0b0133698b6905392a2c7f0bdc21f57814cb01bd8a4b"
-    },
-    {
-      "source": "duel_local/models/balloon.sculta",
-      "target": "duel_local/models/balloon.glb",
-      "sha256": "421097615af8aea629212cbe1687d6568c0d2c84e89c8e818dd7ad182cb1b184"
-    },
-    {
-      "source": "assets/sculta/mug.sculta",
-      "target": "duel_local/originals/mug.sculta.raw",
-      "sha256": "9b5b3d976308564045a383a0eff4e340da6ff7476f3a99c12d2ba73a993aba06"
-    },
-    {
-      "source": "public/models/mug.glb",
-      "target": "duel_local/originals/mug.glb.raw",
-      "sha256": "0efc200fc864ed3c47c9569a38635bad41c18957036cbf31240a286c9e92d7f0"
-    },
-    {
-      "source": "duel_local/originals/mug.sculta.raw",
-      "target": "duel_local/models/mug.sculta",
-      "sha256": "10434c0cba1792ab0bec2e0051caff030a2f97ab72bf4008ee497eaa2d39ab2b"
-    },
-    {
-      "source": "duel_local/models/mug.sculta",
-      "target": "duel_local/models/mug.glb",
-      "sha256": "324e558f8553a6aa0f7b53b3d1354d3ad9f30f134eabcc826b3cb388b8f7ddf5"
-    },
-    {
-      "source": "assets/sculta/soap.sculta",
-      "target": "duel_local/originals/soap.sculta.raw",
-      "sha256": "1e1a71741c8e523e03186fd7783ec033515e09b67eb441c8622aa66a773ebcb4"
-    },
-    {
-      "source": "public/models/soap.glb",
-      "target": "duel_local/originals/soap.glb.raw",
-      "sha256": "37bf10f24dbf6ea5eb1577fc5b82315e85717d7054b5103b9513c27772908154"
-    },
-    {
-      "source": "duel_local/originals/soap.sculta.raw",
-      "target": "duel_local/models/soap.sculta",
-      "sha256": "ddc59b5211c1cda6ca7368343e0492d4fdd5a6ba1d716cf30abe5fd282656a5c"
-    },
-    {
-      "source": "duel_local/models/soap.sculta",
-      "target": "duel_local/models/soap.glb",
-      "sha256": "e1f9b4a98df2f0025d1519c3b202bb2b579e3495034110cd4b068a488c59bbc2"
-    },
-    {
-      "source": "assets/sculta/rubber_ball.sculta",
-      "target": "duel_local/originals/rubber_ball.sculta.raw",
-      "sha256": "58268c966bf8bb8be7fc52e3daeafc7011bc59d78f0981f64ff7748d4d885c7d"
-    },
-    {
-      "source": "public/models/rubber_ball.glb",
-      "target": "duel_local/originals/rubber_ball.glb.raw",
-      "sha256": "e248686a23eb701242196297931ed9794ff9c8637cb8dc6f2b4882b2bb682aff"
-    },
-    {
-      "source": "duel_local/originals/rubber_ball.sculta.raw",
-      "target": "duel_local/models/rubber_ball.sculta",
-      "sha256": "24aa3270e7c99cf95780ffe72d38ba0f3a6d21f2826344bab34a02736e8b0744"
-    },
-    {
-      "source": "duel_local/models/rubber_ball.sculta",
-      "target": "duel_local/models/rubber_ball.glb",
-      "sha256": "28701694286338a3f5f06a0c8ad7839957a58a6dd7203350433c5804fd366721"
-    },
-    {
-      "source": "assets/sculta/paper_ball.sculta",
-      "target": "duel_local/originals/paper_ball.sculta.raw",
-      "sha256": "d3ca083b7c99734691772d11a5041ed9d43147a21d0e33f4f274ed40398b12e7"
-    },
-    {
-      "source": "public/models/paper_ball.glb",
-      "target": "duel_local/originals/paper_ball.glb.raw",
-      "sha256": "ec2b0af8da934861843d254f4380032dd36fb0888b8c7d21059bacbc3a506f7b"
-    },
-    {
-      "source": "duel_local/originals/paper_ball.sculta.raw",
-      "target": "duel_local/models/paper_ball.sculta",
-      "sha256": "57fb3f64b47f42eaf18fb9a843d638060a84daaa336fe91416fc437a8a2edf12"
-    },
-    {
-      "source": "duel_local/models/paper_ball.sculta",
-      "target": "duel_local/models/paper_ball.glb",
-      "sha256": "418a263b44e8466f989f8e760fc54260658334da207a7441a7ef1c0f9ad67f9c"
-    },
-    {
-      "source": "assets/sculta/book.sculta",
-      "target": "duel_local/originals/book.sculta.raw",
-      "sha256": "eb3436766104efc635091da7ce987e0dd909c884dd010d9ba6eed62d36ced910"
-    },
-    {
-      "source": "public/models/book.glb",
-      "target": "duel_local/originals/book.glb.raw",
-      "sha256": "de06b777ab8077934b2aeed49ffff99709be7b59ad2a13716e7311e5aecee3c6"
-    },
-    {
-      "source": "duel_local/originals/book.sculta.raw",
-      "target": "duel_local/models/book.sculta",
-      "sha256": "229a6481e1ef8fb807a2c7f74bc6f26f476ed9ba473efe7115f9ed09d7285d3d"
-    },
-    {
-      "source": "duel_local/models/book.sculta",
-      "target": "duel_local/models/book.glb",
-      "sha256": "0c7c305a10a480f1186e6fb70192de9334934debd5fe6cd0dd683444661905de"
-    },
-    {
-      "source": "assets/sculta/microphone.sculta",
-      "target": "duel_local/originals/microphone.sculta.raw",
-      "sha256": "39202cefc45222fa29d9e18ff3fd2f24fae85b1bdfba083e52c46b0150865e47"
-    },
-    {
-      "source": "public/models/microphone.glb",
-      "target": "duel_local/originals/microphone.glb.raw",
-      "sha256": "4ff07ed7c459428dd449702b5dcd1808e4cba8f4a3c66cdeb1ebdea279445b56"
-    },
-    {
-      "source": "duel_local/originals/microphone.sculta.raw",
-      "target": "duel_local/models/microphone.sculta",
-      "sha256": "5f08a5b5725afda5fa47104dcda9483cec20f4271777c499dd41fc779ae4b5c5"
-    },
-    {
-      "source": "duel_local/models/microphone.sculta",
-      "target": "duel_local/models/microphone.glb",
-      "sha256": "e947ce393e65a4ea6f43aa5423fe2046f3088efe97657815d6d30e73d36130d1"
-    },
-    {
-      "source": "assets/sculta/plunger.sculta",
-      "target": "duel_local/originals/plunger.sculta.raw",
-      "sha256": "0d7f103d34c207f830348bcc5b4bda52248550d410c89907334a36659e972d9a"
-    },
-    {
-      "source": "public/models/plunger.glb",
-      "target": "duel_local/originals/plunger.glb.raw",
-      "sha256": "4a06980bbe72a1927f1d58b3d11e0469eb876b843423d8aa6c9444bc23147fa8"
-    },
-    {
-      "source": "duel_local/originals/plunger.sculta.raw",
-      "target": "duel_local/models/plunger.sculta",
-      "sha256": "32d9c0c07b9d54edd8aaf10ceffc2b5ed27cb1a8a36ce5090108dc540c2be9f5"
-    },
-    {
-      "source": "duel_local/models/plunger.sculta",
-      "target": "duel_local/models/plunger.glb",
-      "sha256": "99613f7504f3ac43d209338d9ab92cbb33de2945f2dd6a3fc015958da1784bdc"
-    },
-    {
-      "source": "assets/sculta/penguin_tumbler.sculta",
-      "target": "duel_local/originals/penguin_tumbler.sculta.raw",
-      "sha256": "c50c295ead9b57297aa580ee696ae943049d9ff45d4b450fd22969fe7f82c617"
-    },
-    {
-      "source": "public/models/penguin_tumbler.glb",
-      "target": "duel_local/originals/penguin_tumbler.glb.raw",
-      "sha256": "7b3b23914fcea0e66798de63e8705a5fde9a8bf586515641e1f4c53b5617eb7f"
-    },
-    {
-      "source": "duel_local/originals/penguin_tumbler.sculta.raw",
-      "target": "duel_local/models/penguin_tumbler.sculta",
-      "sha256": "6ddbdcdb6f53190fba999ca2baca2a78f195ce6a677fbf8a36cd3f18f8a62250"
-    },
-    {
-      "source": "duel_local/models/penguin_tumbler.sculta",
-      "target": "duel_local/models/penguin_tumbler.glb",
-      "sha256": "f43b4c5a5d207e339a5ed2bb3a187d8a76e06d499161953675165ae23a1f892d"
-    },
-    {
-      "source": "assets/sculta/piggy_bank.sculta",
-      "target": "duel_local/originals/piggy_bank.sculta.raw",
-      "sha256": "e3b02b56efffb2d1f8269ed754fcfd1df7c3d0cb4de319df523d7c61cff0917d"
-    },
-    {
-      "source": "public/models/piggy_bank.glb",
-      "target": "duel_local/originals/piggy_bank.glb.raw",
-      "sha256": "839c2c60f83ca39019ed386afd778ecf53ead44e38987ff3f6487106efa939e2"
-    },
-    {
-      "source": "duel_local/originals/piggy_bank.sculta.raw",
-      "target": "duel_local/models/piggy_bank.sculta",
-      "sha256": "9a71c5629628939baa82818de06209e9497f3cbbb98048fd1cad012dd31437e9"
-    },
-    {
-      "source": "duel_local/models/piggy_bank.sculta",
-      "target": "duel_local/models/piggy_bank.glb",
-      "sha256": "40c02fdd32cd608441c969b4a4c98a41aa3910d05ccdb9c16a686f3e88200b9e"
-    },
-    {
-      "source": "assets/sculta/poop_plush.sculta",
-      "target": "duel_local/originals/poop_plush.sculta.raw",
-      "sha256": "c5a7eb0085ea35d9448cd1e9d651bd17a2d23bcdf8c498427f7c76d546c3fbdb"
-    },
-    {
-      "source": "public/models/poop_plush.glb",
-      "target": "duel_local/originals/poop_plush.glb.raw",
-      "sha256": "61a7430a21cabceedd46a186f39af67b828a1e1941abb43cfe2e9aa1a96045e2"
-    },
-    {
-      "source": "duel_local/originals/poop_plush.sculta.raw",
-      "target": "duel_local/models/poop_plush.sculta",
-      "sha256": "7d37a0ef8d7c88734201757d7e26bab32fefd5187b256396687b619adf920a73"
-    },
-    {
-      "source": "duel_local/models/poop_plush.sculta",
-      "target": "duel_local/models/poop_plush.glb",
-      "sha256": "90d13c6b41ce43d5a0232c8062cc60cf689172ec1a5b7eb963c2a518ba455166"
-    },
-    {
-      "source": "public/textures/mic-grille.png",
-      "target": "duel_local/textures/mic_grille.png",
-      "sha256": "df1efa1627ee5712e1bd60b861b89f267e6d44646e0a6ca7f062561c72c6f2fa"
-    },
-    {
-      "source": "public/textures/plunger-wood.png",
-      "target": "duel_local/textures/plunger_wood.png",
-      "sha256": "1f1ca09aa6989988029ac1b6c82660f0d396fcc8cd12db9fed29f4d294e0a121"
-    },
-    {
-      "source": "public/textures/poop-plush.png",
-      "target": "duel_local/textures/poop_plush.png",
-      "sha256": "f3051598032e0f259f0b2c7540ece60bedd7be405d805785ea7fa8561a18a963"
-    },
-    {
-      "source": "public/textures/sponge-pores.png",
-      "target": "duel_local/textures/sponge_pores.png",
-      "sha256": "922e0ccc59f5978f969f6d4ee55093272306b52cdaee37c29415070bdf8e8097"
-    },
-    {
-      "source": "public/fonts/OFL.txt",
-      "target": "duel_local/fonts/ofl.txt",
-      "sha256": "48dcc20503bb8c41642f30107d6399aebc0bc9c99c10334264c7a0b75bcf8033"
-    },
-    {
-      "source": "src/assets/ui/title-zh.webp",
-      "target": "duel_local/ui/title_zh.webp",
-      "sha256": "d658d6a840a3ead55fedc2b93489989188e6654a72df8ef249ddf8e678cefc26"
-    },
-    {
-      "source": "src/assets/ui/goal-title-zh.webp",
-      "target": "duel_local/ui/goal_title_zh.webp",
-      "sha256": "71d94a837821a1c586efe4bd995de4ca0000f94d717cf0a963fd15b6d071a425"
-    },
-    {
-      "source": "public/fonts/fredoka-latin.woff2",
-      "target": "duel_local/fonts/fredoka_latin.woff2",
-      "sha256": "27d49d7c8362279bf81267c615481f4be9548d7568d58889aeb1a6395dd6c070"
-    },
-    {
-      "source": "public/fonts/fredoka-latin-ext.woff2",
-      "target": "duel_local/fonts/fredoka_latin_ext.woff2",
-      "sha256": "337681f6b85d3ea22d9dd48c593d32a3a2588755a76ad9e3a4c64d014db51db1"
-    },
-    {
-      "source": "public/fonts/rubik-latin.woff2",
-      "target": "duel_local/fonts/rubik_latin.woff2",
-      "sha256": "99ec7ccb40cf143f977c893649deece6cc2dcc7c0ff82ebf84b6584090f207ea"
-    },
-    {
-      "source": "public/fonts/rubik-latin-ext.woff2",
-      "target": "duel_local/fonts/rubik_latin_ext.woff2",
-      "sha256": "b11446f4d0b897435488492cdc6cd612f33748e2b010ac79eff74ea861cf8970"
-    },
-    {
-      "source": "public/audio/champion-now.mp3",
-      "target": "duel_local/audio/champion_now.mp3",
-      "sha256": "81057bf2e8f2d0699dfb9cb5ea7de7f55490c865cfaf3c2884aca7bfee82c7ff"
-    },
-    {
-      "source": "public/audio/game-over.mp3",
-      "target": "duel_local/audio/game_over.mp3",
-      "sha256": "6139ab36b4cef6e33781a660105c80ba811a48b30246fc935253027bfebe222e"
-    },
-    {
-      "source": "public/audio/victory-lap.mp3",
-      "target": "duel_local/audio/victory_lap.mp3",
-      "sha256": "a9179b85b2bb5566aa40608ed0dfbce6b46328a4aac31cc7fa42b7abd5207bcc"
-    }
-  ]
+  }
 }

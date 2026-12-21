@@ -4,8 +4,8 @@
 
 ## 命令分组
 
-- `assets` 负责有独立资产仓时的原件同步、锁切换和导入，以及把 Sculta 原型模型编译为 glTF。同步命令读取本地资产仓的 Git 对象。[资产规范](assets.md#同步交付包)、[原型 3D 占位模型](assets.md#原型-3d-占位模型sculta)
-- `check` 负责项目检查。`just check assets` 在项目有资产锁时校验原件，`just check sculta` 校验 Sculta 源文件，`just check unit-review` 输出固定版本的单测差异。
+- `assets` 负责用 Blender 5.3.1 从 bpy 真源导出 3D 模型。[3D 模型](assets.md#3d-模型blender-bpy)
+- `check` 负责项目检查。`just check blender` 校验模型清单与 GLB，`just check unit-review` 输出固定版本的单测差异。
 - `lab` 负责 Playtest、有窗口的单测和验收媒体对比。`wt` 负责创建、查询及安全移除检出。
 
 ## 帮助格式
