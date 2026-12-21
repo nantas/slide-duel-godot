@@ -275,8 +275,29 @@ func test_menu_rematch_and_return_keep_all_attempts_with_real_races() -> void:
 	assert_int(audio.count("goalLine")).is_equal(1)
 	game.act("mute")
 	assert_bool(game.audio.is_muted()).is_false()
-	game.hud.advance_time(11.6)
+	var film := game.arena.film
+	assert_int(game.race.state).is_equal(DuelRace.State.EMPTY)
+	assert_int(film.result.winner).is_equal(DuelTrack.Side.PLAYER)
+	assert_float(film.result.player.s).is_equal_approx(23.79770, 0.00001)
+	assert_float(film.result.ai.s).is_equal_approx(19.47110, 0.00001)
+	assert_float(film.pose(110, 0).origin.z).is_less(film.pose(110, 1).origin.z)
+	assert_float(film.pose(134, 0).origin.z).is_greater(film.pose(134, 1).origin.z)
+	assert_float(DuelOpeningFilm.step_at(156)).is_less(459.0)
+	assert_float(DuelOpeningFilm.step_at(157)).is_equal(459.0)
+	for elapsed: float in [4.0, 3.4, 1.5, 0.5, 1.8, 2.8, 2.0]:
+		game.hud.advance_time(elapsed)
+		game.level.update_camera(opening, elapsed, false)
+		assert_bool(game.snapshot() == opening).is_true()
+		assert_bool(game.session_records.is_empty()).is_true()
+		assert_bool(game.table.visible).is_false()
+		assert_bool(game.arena.warmup.visible).is_equal(game.hud.opening_time() < 8.3)
+	game.hud.advance_time(1.0)
 	await get_tree().process_frame
+	assert_object(game.arena.film).is_null()
+	assert_bool(game.table.visible).is_true()
+	assert_str(game.table.selected).is_empty()
+	for id: String in opening.initial_pool:
+		assert_object(game.table.body_for(id)).is_not_null()
 	assert_int(audio.count("vsRoll")).is_equal(1)
 	assert_int(audio.count("vsSlam")).is_equal(1)
 	var expected: Array[Dictionary] = []

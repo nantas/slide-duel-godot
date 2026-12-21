@@ -105,19 +105,83 @@ func test_vs_shows_pure_ui_banner_then_opening_captions_and_sends_each_cue_once(
 			hud.advance_time(1.20)
 			assert_bool(_node(hud, "Shot1").visible).is_false()
 			assert_bool(_node(hud, "OpeningCaption").visible).is_true()
-			assert_str(_node(hud, "OpeningSubtitle").text).is_equal("选择出战的物品")
+			assert_str(_node(hud, "OpeningSubtitle").text).is_equal("选择你的出战英雄！")
+			hud.advance_time(4.30)
+			assert_str(_node(hud, "OpeningSubtitle").text).is_equal("通过坡道加速，一鼓作气冲锋")
 			hud.advance_time(2.20)
-			assert_str(_node(hud, "OpeningSubtitle").text).is_equal("从这里放入滑道")
-			hud.advance_time(2.20)
-			assert_str(_node(hud, "OpeningSubtitle").text).is_equal("谁能滚到更远的位置就会获胜")
+			assert_bool(_node(hud, "OpeningCaption").visible).is_true()
+			hud.advance_time(4.6)
+			assert_str(_node(hud, "OpeningSubtitle").text).is_equal("谁能停在更远的位置就是赢家")
 			assert_bool(_text(hud).contains("挡板")).is_false()
 		hud.advance_time(5.0)
-		assert_array(events).is_equal(["goal_line", "vs_roll", "vs_slam", "advance"])
+		var expected := ["goal_line", "vs_roll", "vs_slam"]
+		if not replay:
+			expected.append_array(
+				[
+					"piggy_bank",
+					"piggy_bank",
+					"penguin_tumbler",
+					"plunger",
+					"soap",
+					"stapler",
+					"stapler",
+					"startle",
+					"lift",
+					"gate",
+					"startle",
+					"drop",
+					"rush",
+					"rubber_ball",
+					"rubber_ball",
+					"demo_win",
+					"rubber_ball",
+					"rubber_ball",
+				]
+			)
+		expected.append("advance")
+		assert_array(events).is_equal(expected)
 		for round_index: int in 3:
 			game.advance()
 			_race(game)
 			game.settle(31, 25)
 		assert_bool(game.rematch()).is_true()
+
+
+func test_opening_subtitles_hold_across_cuts_and_carry_into_play_without_blocking() -> void:
+	for size: Vector2 in [Vector2(360, 640), Vector2(390, 844)]:
+		for reduced: bool in [false, true]:
+			var hud := _hud(size)
+			hud.reduced_motion = reduced
+			var game := _game()
+			game.start_match()
+			hud.present(game.snapshot())
+			var caption := _node(hud, "OpeningCaption") as Control
+			var sub := _node(hud, "OpeningSubtitle") as Label
+			for time: float in [4.0, 8.7, 9.1, 12.5, 14.2, 15.0, 16.1]:
+				hud.seek_opening(time)
+				assert_bool(caption.visible).is_true()
+				assert_float(caption.modulate.a).is_equal(1.0)
+				var font := sub.get_theme_font("font")
+				var px := sub.get_theme_font_size("font_size")
+				var bounds := font.get_multiline_string_size(
+					sub.text,
+					HORIZONTAL_ALIGNMENT_LEFT,
+					-1,
+					px,
+				)
+				assert_float(bounds.x).is_less_equal(sub.size.x)
+				assert_float(bounds.y).is_less_equal(sub.size.y)
+			var invitation := "选出你看好的英雄，一鼓作气取得三胜吧！"
+			assert_str(sub.text.replace("\n", "")).is_equal(invitation)
+			assert_int(sub.get_line_count()).is_equal(2)
+			assert_bool(game.advance()).is_true()
+			hud.present(game.snapshot())
+			var tip := _node(hud, "Tip") as Label
+			assert_str(tip.text.replace("\n", "")).is_equal(invitation)
+			assert_int(tip.mouse_filter).is_equal(Control.MOUSE_FILTER_IGNORE)
+			assert_str(_node(hud, "TipStep").text).is_equal("向上拖动试试")
+			hud.advance_time(2.6)
+			assert_str(tip.text).is_equal("向上拖动试试")
 
 
 func test_exact_sixty_hz_cutoffs_and_button_signals() -> void:
@@ -151,15 +215,41 @@ func test_exact_sixty_hz_cutoffs_and_button_signals() -> void:
 	events.clear()
 	game.start_match()
 	hud.present(game.snapshot())
-	for step: int in 696:
+	for step: int in 1020:
 		hud.advance_time(DuelRace.STEP)
 		if step == 89:
 			assert_array(events).is_equal(["goal_line", "vs_roll"])
 		if step == 119:
 			assert_array(events).is_equal(["goal_line", "vs_roll", "vs_slam"])
-		if step == 694:
-			assert_int(events.size()).is_equal(3)
-	assert_array(events).is_equal(["goal_line", "vs_roll", "vs_slam", "advance"])
+		if step == 1018:
+			assert_int(events.size()).is_equal(21)
+			assert_bool("advance" in events).is_false()
+	assert_array(events).is_equal(
+		[
+			"goal_line",
+			"vs_roll",
+			"vs_slam",
+			"piggy_bank",
+			"piggy_bank",
+			"penguin_tumbler",
+			"plunger",
+			"soap",
+			"stapler",
+			"stapler",
+			"startle",
+			"lift",
+			"gate",
+			"startle",
+			"drop",
+			"rush",
+			"rubber_ball",
+			"rubber_ball",
+			"demo_win",
+			"rubber_ball",
+			"rubber_ball",
+			"advance",
+		]
+	)
 	events.clear()
 	game.advance()
 	hud.present(game.snapshot())
@@ -382,69 +472,95 @@ func test_portrait_overview_and_opening_chain_run_continuously() -> void:
 					DuelTrack.STOP_SIZE,
 				)
 				assert_bool(camera.is_position_in_frustum(stop.get_endpoint(i))).is_true()
-		# 验证开场镜头 2 为更近的双段快扫（前半左→右、后半右→左），保持候选区在下、斜面在上。
 		assert_bool(game.start_match()).is_true()
-		var aspect := size.aspect()
-		var s2a_start := DuelCameraRig.opening_camera(3.75, aspect, DuelArena.TABLE, false, false)
-		var s2a_end := DuelCameraRig.opening_camera(4.70, aspect, DuelArena.TABLE, false, false)
-		var s2b_start := DuelCameraRig.opening_camera(4.90, aspect, DuelArena.TABLE, false, false)
-		var s2b_end := DuelCameraRig.opening_camera(5.90, aspect, DuelArena.TABLE, false, false)
-		assert_float((s2a_end.transform as Transform3D).origin.x).is_greater(
-			(s2a_start.transform as Transform3D).origin.x + 0.45
-		)
-		assert_float((s2b_end.transform as Transform3D).origin.x).is_less(
-			(s2b_start.transform as Transform3D).origin.x - 0.45
-		)
-		rig.update(pixels, game.snapshot(), 0.0)
-		rig.update(pixels, game.snapshot(), 5.4)
-		var cam2 := pixels.cameras[0]
-		var origin := Vector3(DuelArena.TABLE.x, 0.0, DuelArena.TABLE.z)
-		var start_line_y := cam2.unproject_position(origin
-		+ Vector3(0.0, DuelTabletopController.TOP, DuelTabletopController.START_LINE_Z)).y
-		var ramp_end_y := cam2.unproject_position(origin
-		+ Vector3(0.0, DuelTabletopController.RAMP_END_Y, -DuelTabletopController.HALF.z)).y
-		assert_float(ramp_end_y).is_less(start_line_y)
-		for i: int in 6:
-			var slot_world := origin + DuelTabletopController.slot(i)
-			assert_float(cam2.unproject_position(slot_world).y).is_greater(start_line_y)
-		# 验证镜头 3 推进全程（含末端）保持黄色投放盒在主视锥内，并与镜头 4 起点无缝衔接。
-		var launch_box_center := Vector3(DuelTrack.CENTERS[0], 0.25, 0.32)
-		rig.update(pixels, game.snapshot(), 2.75)
-		assert_bool(pixels.cameras[0].is_position_in_frustum(launch_box_center)).is_true()
-		var s3_end := DuelCameraRig.opening_camera(8.1995, aspect, DuelArena.TABLE, false, false)
-		var s4_start := DuelCameraRig.opening_camera(8.2005, aspect, DuelArena.TABLE, false, false)
-		var t3: Transform3D = s3_end.transform
-		var t4: Transform3D = s4_start.transform
-		assert_float(t3.origin.distance_to(t4.origin)).is_less(0.01)
-		assert_float((-t3.basis.z).angle_to(-t4.basis.z)).is_less(deg_to_rad(1.0))
-		assert_float(absf(float(s3_end.fov) - float(s4_start.fov))).is_less(0.5)
-		# 验证镜头 4 过山车顶点抬头 -> 快速贴地俯冲 -> 高速直道推进且水平轴不翻转。
-		var s4_crest := DuelCameraRig.opening_camera(8.80, aspect, DuelArena.TABLE, false, false)
-		var s4_dive := DuelCameraRig.opening_camera(9.40, aspect, DuelArena.TABLE, false, false)
-		var s4_rush := DuelCameraRig.opening_camera(11.55, aspect, DuelArena.TABLE, false, false)
-		var fwd_crest := -(s4_crest.transform as Transform3D).basis.z
-		var fwd_dive := -(s4_dive.transform as Transform3D).basis.z
-		var fwd_rush := -(s4_rush.transform as Transform3D).basis.z
-		assert_float(fwd_crest.y).is_greater(0.05)
-		assert_float(fwd_dive.y).is_less(-0.55)
-		assert_float(float(s4_dive.fov)).is_greater_equal(62.0)
-		assert_float((s4_rush.transform as Transform3D).origin.z).is_greater(6.2)
-		assert_float((s4_rush.transform as Transform3D).origin.y).is_less(-DuelTrack.DROP + 0.25)
-		assert_float(fwd_rush.z).is_greater(0.90)
-		assert_float((s4_rush.transform as Transform3D).basis.y.y).is_greater(0.5)
-		# 验证 reduced_motion 锁定镜头 2 偏航、保持镜头 3/4 恒定 40° FOV 并限制俯冲幅角。
-		var rm_s2_a := DuelCameraRig.opening_camera(3.8, aspect, DuelArena.TABLE, false, true)
-		var rm_s2_b := DuelCameraRig.opening_camera(5.8, aspect, DuelArena.TABLE, false, true)
-		assert_bool(
-			(rm_s2_a.transform as Transform3D)
-			.basis
-			.is_equal_approx((rm_s2_b.transform as Transform3D).basis)
-		).is_true()
-		var rm_s3 := DuelCameraRig.opening_camera(7.0, aspect, DuelArena.TABLE, false, true)
-		var rm_s4 := DuelCameraRig.opening_camera(9.68, aspect, DuelArena.TABLE, false, true)
-		assert_float(float(rm_s3.fov)).is_equal(40.0)
-		assert_float(float(rm_s4.fov)).is_equal(40.0)
-		assert_float((-(rm_s4.transform as Transform3D).basis.z).y).is_greater(-0.62)
+		var film := DuelOpeningFilm.new()
+		var camera := pixels.cameras[0]
+		for reduced: bool in [false, true]:
+			var previous := Transform3D.IDENTITY
+			for frame: int in range(-17, 245):
+				var shot := film.camera_at(frame, size.aspect(), reduced)
+				rig.opening_pose = shot
+				rig.update(pixels, game.snapshot(), 1.0 / 30.0)
+				var t := DuelOpeningFilm.FALL + (frame - DuelOpeningFilm.RELEASE) / 30.0
+				var ball := film.actor(t, reduced).origin
+				var soap := film.pose(frame, 1).origin
+				assert_bool(camera.is_position_in_frustum(ball)) \
+						.override_failure_message("球出画 %s 帧 %d" % [size, frame]) \
+						.is_true()
+				if frame >= 97 and frame < 118 and not reduced:
+					var rail := DuelTrack.frame(DuelTrack.distance_at(camera.position.z))
+					assert_float(camera.position.y - rail.origin.y).is_greater(0.075)
+				if frame >= 113 and (reduced or frame <= DuelOpeningFilm.WIN):
+					assert_bool(camera.is_position_in_frustum(soap)).is_true()
+				if frame >= 184 and (reduced or frame <= DuelOpeningFilm.WIN):
+					var player := camera.unproject_position(ball)
+					var opponent := camera.unproject_position(soap)
+					assert_float(player.x).is_greater(opponent.x)
+					assert_float(player.y).is_greater(opponent.y)
+				if frame > 0:
+					assert_float(previous.basis.z.angle_to(camera.basis.z)).is_less(
+						deg_to_rad(30.0)
+					)
+				if reduced and frame <= 97:
+					assert_float(camera.fov).is_equal(48.0)
+					assert_float(-camera.basis.z.y).is_greater(-0.62)
+				previous = camera.transform
+		var crest: Transform3D = film.camera_at(23, size.aspect(), false).transform
+		var dive: Dictionary = film.camera_at(39, size.aspect(), false)
+		var rush: Transform3D = film.camera_at(80, size.aspect(), false).transform
+		assert_float(-crest.basis.z.y).is_greater(-0.1)
+		assert_float(-dive.transform.basis.z.y).is_less(-0.55)
+		assert_float(dive.fov).is_greater(62.0)
+		assert_float(film.pose(80, 0).origin.y - rush.origin.y).is_greater(0.60)
+		assert_float(rush.basis.y.y).is_greater(0.5)
+		var start: Transform3D = film.camera_at(24.99, size.aspect(), false).transform
+		var end: Transform3D = film.camera_at(25.01, size.aspect(), false).transform
+		assert_float(start.origin.distance_to(end.origin)).is_less(0.01)
+		assert_float(start.basis.z.angle_to(end.basis.z)).is_less(deg_to_rad(1.0))
+
+
+func test_opening_framing_widens_until_pullback_then_separates_score_and_cheer() -> void:
+	var film := DuelOpeningFilm.new()
+	for size: Vector2 in [Vector2(360, 640), Vector2(390, 844)]:
+		var pixels := _pixels(size)
+		var rig := auto_free(DuelCameraRig.new()) as DuelCameraRig
+		var camera := pixels.cameras[0]
+		var game := _game()
+		game.start_match()
+		var view := game.snapshot()
+		var previous := INF
+		var worst_push := 0.0
+		var release := 0.0
+		for i: int in range(25 * 2, 157 * 2 + 1):
+			var frame := i * 0.5
+			rig.opening_pose = film.camera_at(frame, size.aspect(), false)
+			rig.update(pixels, view, 1.0 / 60.0)
+			var center := film.pose(frame, 0).origin
+			var radius := _projected_radius(camera, center)
+			if frame == 25:
+				release = radius
+			worst_push = maxf(worst_push, radius - previous)
+			previous = radius
+		assert_float(worst_push).is_less(0.001)
+		assert_float(previous).is_less(release * 0.30)
+		var stop := film.pose(184, 0).origin
+		var soap := film.pose(184, 1).origin
+		rig.opening_pose = film.camera_at(184, size.aspect(), false)
+		rig.update(pixels, view, 0)
+		var read_size := _projected_radius(camera, stop)
+		assert_float(camera.basis.z.y).is_between(0.15, 0.42)
+		assert_float(absf(camera.basis.z.z)).is_less(0.01)
+		assert_bool(camera.is_position_in_frustum(soap)).is_true()
+		for frame: int in [220, 224, 230, 235, 240]:
+			rig.opening_pose = film.camera_at(frame, size.aspect(), false)
+			rig.update(pixels, view, 0)
+			var actor := film.actor(9.7 + (frame - 25.0) / 30.0, false)
+			assert_bool(camera.is_position_in_frustum(soap)).is_false()
+			assert_float(_projected_radius(camera, actor.origin)).is_greater(read_size * 3.0)
+			for axis: Vector3 in [Vector3.RIGHT, Vector3.UP, Vector3.BACK]:
+				for direction: float in [-1.0, 1.0]:
+					var edge := actor * (axis * direction * 0.0815)
+					assert_bool(camera.is_position_in_frustum(edge)).is_true()
 
 
 func test_camera_turnaround_near_corners_and_opponent_cull() -> void:
@@ -881,6 +997,27 @@ func test_stage_hud_ignores_anomalous_or_nan_race_telemetry() -> void:
 	)
 	assert_str(lead.text).is_equal(before_text)
 	assert_bool("nan" in lead.text.to_lower()).is_false()
+
+
+func test_reduced_descent_has_clear_view_above_the_launch_curve() -> void:
+	var film := DuelOpeningFilm.new()
+	var lowest := INF
+	for frame: int in range(40, 98):
+		var ball := film.pose(frame, 0).origin
+		var camera: Transform3D = film.camera_at(frame, 390.0 / 844, true).transform
+		# 球心在视锥内仍可能被台面挡住。沿视线检查玩家轨道内的每一段。
+		for i: int in range(1, 25):
+			var p := ball.lerp(camera.origin, i / 24.0)
+			if absf(p.x - DuelTrack.CENTERS[0]) > DuelTrack.WIDTH * 0.5:
+				break
+			var track := DuelTrack.frame(DuelTrack.distance_at(p.z))
+			lowest = minf(lowest, p.y - track.origin.y)
+	assert_float(lowest).is_greater(0.0)
+
+
+func _projected_radius(camera: Camera3D, center: Vector3) -> float:
+	var edge := center + camera.basis.x * 0.0815
+	return camera.unproject_position(center).distance_to(camera.unproject_position(edge))
 
 
 func _stationary_lanes(scores: Vector2) -> Array[Dictionary]:

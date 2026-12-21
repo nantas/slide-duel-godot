@@ -170,6 +170,35 @@ func test_motion_two_independent_generators_detach_and_fade_on_settle() -> void:
 	_assert_silent(audio)
 
 
+func test_demo_sounds_play_only_in_unmuted_vs() -> void:
+	var audio := _director()
+	var cues := ["stapler", "startle", "lift", "gate", "drop", "rush", "rubber_ball", "demo_win"]
+	audio.sync_stage(PHASE.VS, 1, 0)
+	for cue: String in cues:
+		audio.on_vs_cue(cue)
+	assert_array(_heard).is_equal(
+		[
+			"stapler",
+			"openingStartle",
+			"openingLift",
+			"openingGate",
+			"openingDrop",
+			"openingRush",
+			"rubber_ball",
+			"openingWin",
+		]
+	)
+	_heard.clear()
+	audio.set_muted(true)
+	for cue: String in cues:
+		audio.on_vs_cue(cue)
+	audio.set_muted(false)
+	audio.sync_stage(PHASE.TABLETOP, 1, 0)
+	for cue: String in cues:
+		audio.on_vs_cue(cue)
+	assert_array(_heard).is_empty()
+
+
 func test_tutorial_vs_reveal_and_positive_countdown_changes() -> void:
 	var audio := _director()
 	audio.on_tutorial_advance(false)

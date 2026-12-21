@@ -39,6 +39,22 @@ const TIMBRES := {
 }
 # 每段相对起点、起频、终频（0 保持）、衰减、波形、增益、低通（0 旁路）、噪声比。
 const SFX := {
+	"openingStartle": [
+		[0, 360, 1050, 0.085, Wave.SINE, 0.23, 3800, 0],
+		[0.07, 1050, 640, 0.09, Wave.SINE, 0.16, 3200, 0],
+	],
+	"openingLift": [[0, 240, 980, 0.30, Wave.TRIANGLE, 0.18, 1700, 0.20]],
+	"openingDrop": [[0, 930, 130, 0.38, Wave.SINE, 0.20, 2600, 0.10]],
+	"openingGate": [[0, 520, 90, 0.14, Wave.TRIANGLE, 0.34, 2800, 0.42]],
+	"openingRush": [
+		[0, 120, 420, 0.68, Wave.SINE, 0.12, 1900, 0.95],
+		[0.22, 360, 75, 0.81, Wave.SINE, 0.16, 1300, 0.95],
+	],
+	"openingWin": [
+		[0, 523, 0, 0.12, Wave.TRIANGLE, 0.24, 2900, 0],
+		[0.08, 659, 0, 0.13, Wave.TRIANGLE, 0.25, 3000, 0],
+		[0.16, 784, 0, 0.24, Wave.TRIANGLE, 0.26, 3600, 0],
+	],
 	"uiTap": [[0, 920, 620, 0.055, Wave.TRIANGLE, 0.16, 3200, 0]],
 	"itemGrab": [[0, 280, 190, 0.075, Wave.SINE, 0.24, 1400, 0]],
 	"itemSelect": [

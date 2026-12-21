@@ -3,73 +3,46 @@ extends DuelOpponentPersona
 
 const PHASE := DuelMatch.Phase
 const SIDE := DuelMatch.Side
+const HANDOFF := "选出你看好的英雄，一鼓作气取得三胜吧！"
 
 
 static func vs_timeline(rematch: bool) -> Dictionary:
-	if rematch:
-		return {
-			"duration": 4.0,
-			"roll": 1200,
-			"hold": 250,
-			"move": 450,
-			"reveal_delay": 200,
-			"banner_delay": 250,
-			"fadeout": 450,
-			"shot2_at": 4.0,
-			"shot3_at": 4.0,
-			"shot4_at": 4.0,
-		}
 	return {
-		"duration": 11.6,
-		"roll": 1500,
-		"hold": 300,
+		"duration": 4.0 if rematch else DuelOpeningFilm.END,
+		"roll": 1200 if rematch else 1500,
+		"hold": 250 if rematch else 300,
 		"move": 450,
 		"reveal_delay": 200,
-		"banner_delay": 350,
-		"fadeout": 400,
-		"shot2_at": 3.6,
-		"shot3_at": 6.0,
-		"shot4_at": 8.2,
+		"banner_delay": 250 if rematch else 350,
+		"fadeout": 450 if rematch else 400,
+		"shot2_at": 4.0 if rematch else DuelOpeningFilm.WARMUP,
 	}
 
 
 static func opening_shot(seconds: float, rematch: bool) -> Dictionary:
-	var timeline := vs_timeline(rematch)
-	var t := clampf(seconds, 0.0, float(timeline.duration))
-	if rematch or t < float(timeline.shot2_at):
-		var span := maxf(0.001, float(timeline.shot2_at))
-		return {
-			"index": 1,
-			"subtitle": "重力对决开始！",
-			"local_t": t,
-			"progress": clampf(t / span, 0.0, 1.0),
-		}
-	if t < float(timeline.shot3_at):
-		var start := float(timeline.shot2_at)
-		var span := maxf(0.001, float(timeline.shot3_at) - start)
-		return {
-			"index": 2,
-			"subtitle": "选择出战的物品",
-			"local_t": t - start,
-			"progress": clampf((t - start) / span, 0.0, 1.0),
-		}
-	if t < float(timeline.shot4_at):
-		var start := float(timeline.shot3_at)
-		var span := maxf(0.001, float(timeline.shot4_at) - start)
-		return {
-			"index": 3,
-			"subtitle": "从这里放入滑道",
-			"local_t": t - start,
-			"progress": clampf((t - start) / span, 0.0, 1.0),
-		}
-	var start := float(timeline.shot4_at)
-	var span := maxf(0.001, float(timeline.duration) - start)
-	return {
-		"index": 4,
-		"subtitle": "谁能滚到更远的位置就会获胜",
-		"local_t": t - start,
-		"progress": clampf((t - start) / span, 0.0, 1.0),
-	}
+	var starts := DuelOpeningFilm.STARTS
+	var t := clampf(seconds, 0, 4.0 if rematch else DuelOpeningFilm.END)
+	var index := 0
+	if not rematch:
+		while index < starts.size() - 2 and t >= starts[index + 1]:
+			index += 1
+	# 字幕按内容计时，连续动作之间不重复淡入。
+	var text := ""
+	var start: float = starts[index]
+	if index == 0:
+		text = "重力对决开始！"
+	elif t >= DuelOpeningFilm.VICTORY:
+		text = HANDOFF
+		start = DuelOpeningFilm.VICTORY
+	elif t >= starts[4]:
+		text = "谁能停在更远的位置就是赢家"
+		start = starts[4]
+	elif t >= DuelOpeningFilm.DEMO:
+		text = "通过坡道加速，一鼓作气冲锋"
+		start = DuelOpeningFilm.DEMO
+	elif t < DuelOpeningFilm.HERO:
+		text = "选择你的出战英雄！"
+	return { "index": index + 1, "subtitle": text, "local_t": t - start }
 
 
 static func derive_emotion(

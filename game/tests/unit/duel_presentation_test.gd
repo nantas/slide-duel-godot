@@ -60,7 +60,7 @@ func test_vs_roll_stops_on_public_avatar_and_has_distinct_rematch_timing() -> vo
 		assert_int(reel.count(show.avatar_id)).is_equal(1)
 	for rematch: bool in [false, true]:
 		var t := SHOW.vs_timeline(rematch)
-		assert_float(t.duration).is_equal(4.0 if rematch else 11.6)
+		assert_float(t.duration).is_equal(4.0 if rematch else 17.0)
 		var first := [1500, 300, 450, 200, 400]
 		var replay := [1200, 250, 450, 200, 450]
 		var actual := [t.roll, t.hold, t.move, t.reveal_delay, t.fadeout]
@@ -68,11 +68,18 @@ func test_vs_roll_stops_on_public_avatar_and_has_distinct_rematch_timing() -> vo
 	assert_int(SHOW.opening_shot(0.5, false).index).is_equal(1)
 	assert_str(SHOW.opening_shot(0.5, false).subtitle).is_equal("重力对决开始！")
 	assert_int(SHOW.opening_shot(4.2, false).index).is_equal(2)
-	assert_str(SHOW.opening_shot(4.2, false).subtitle).is_equal("选择出战的物品")
-	assert_int(SHOW.opening_shot(6.5, false).index).is_equal(3)
-	assert_str(SHOW.opening_shot(6.5, false).subtitle).is_equal("从这里放入滑道")
-	assert_int(SHOW.opening_shot(9.0, false).index).is_equal(4)
-	assert_str(SHOW.opening_shot(9.0, false).subtitle).is_equal("谁能滚到更远的位置就会获胜")
+	assert_str(SHOW.opening_shot(4.2, false).subtitle).is_equal("选择你的出战英雄！")
+	assert_int(SHOW.opening_shot(7.2, false).index).is_equal(3)
+	assert_str(SHOW.opening_shot(7.5, false).subtitle).is_empty()
+	assert_str(SHOW.opening_shot(8.5, false).subtitle).is_equal("通过坡道加速，一鼓作气冲锋")
+	assert_int(SHOW.opening_shot(9.2, false).index).is_equal(4)
+	assert_str(SHOW.opening_shot(9.8, false).subtitle).is_equal("通过坡道加速，一鼓作气冲锋")
+	assert_int(SHOW.opening_shot(12.3, false).index).is_equal(5)
+	assert_int(SHOW.opening_shot(14.3, false).index).is_equal(6)
+	assert_str(SHOW.opening_shot(12.1 - 1.0 / 60, false).subtitle).is_equal("通过坡道加速，一鼓作气冲锋")
+	for time: float in [12.1, 14.3, 15.1, 15.79]:
+		assert_str(SHOW.opening_shot(time, false).subtitle).is_equal("谁能停在更远的位置就是赢家")
+	assert_str(SHOW.opening_shot(15.8, false).subtitle).is_equal("选出你看好的英雄，一鼓作气取得三胜吧！")
 	assert_int(SHOW.opening_shot(3.9, true).index).is_equal(1)
 
 
