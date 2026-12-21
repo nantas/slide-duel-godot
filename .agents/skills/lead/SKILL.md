@@ -30,8 +30,7 @@ Lead 负责沟通、理解需求、设计任务、派发、审核和交付。能
 | 合入目标为 `release/*` 的 PR | [发布分支合入](../../../workflows/release-branch-merge.md) |
 | 跟进老版本修复的决定或 PR | [老版本修复跟进](../../../workflows/backport.md) |
 | 审核单测 | [单测审核](../../../workflows/unit-test-review.md) |
-| 恢复锁定素材或导入产物 | [同步素材](../../../workflows/assets-sync.md) |
-| 接入资产仓新交付 | [升级素材](../../../workflows/assets-upgrade.md) |
+| 新增或修改 3D 模型 | [3D 模型建模](../../../workflows/blender-models.md) |
 | 同步 DWBonk 的通用设计 | [同步 DWBonk](../../../experimental/sync-dwbonk.md) |
 
 ### 交付开工

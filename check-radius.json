@@ -20,30 +20,15 @@
     ]
   },
   {
-    "checks": ["just check assets"],
-    "files": ["game/assets/", "just/assets/mod.just", "scripts/assets.py"]
-  },
-  {
     "checks": ["just check blender"],
     "files": [
       "game/assets/duel_assets.json",
       "game/assets/duel_local/models/*.glb",
+      "game/shared/models/*.glb",
       "just/assets/mod.just",
       "just/check/mod.just",
       "scripts/blender/",
       "scripts/blender_export.py"
-    ]
-  },
-  {
-    "checks": ["just check sculta"],
-    "files": [
-      "!game/.godot/**",
-      "!game/addons/**",
-      "!game/reports/**",
-      "**/*.sculta",
-      "just/assets/mod.just",
-      "just/check/mod.just",
-      "scripts/sculta.py"
     ]
   },
   {

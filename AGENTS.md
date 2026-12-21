@@ -26,8 +26,8 @@
 | `just check replay <record>` | 以 60 Hz 无窗口复跑投放记录。 |
 | `just check calibration` | 无头采集全部或指定物品的 §9 物理分布指标。 |
 | `just check solidify <子命令>` | 分析调参影响面（`impact`）、固化草稿（`solidify`）、登记签核（`signoff`）或刷新失效状态（`status`）。 |
-| `just assets sculta <SRC>` | 把 Sculta 原型模型编译为 `.glb`，门禁通过后写入。加 `--preview <PNG>` 生成预览图。 |
-| `just check sculta [PATHS...]` | 校验 `.sculta` 源文件，省略路径时扫描 `game/`。 |
+| `just assets blender <ID>` | 用 Blender 5.3.1 从 bpy 真源导出单个模型，门禁通过后写入。`just assets blender-all` 全量导出。 |
+| `just check blender [ID]` | 无需 Blender，校验模型清单与 GLB。 |
 | `just check affected` | 按暂存改动运行受影响的检查。加 `--dry-run` 可预览。 |
 
 运行 `just` 查看命令列表，用 `just help <分组> <命令>` 查看用法。
@@ -38,7 +38,7 @@
 - 设计视口为 1280×720，入口场景按屏幕缩放配置窗口。
 - `just` 1.58+ 统一开发命令，仓库级脚本使用 Bash 和 Python 3。
 - `gdscript-formatter` 用于格式检查和 lint，Cocogitto（`cog`）用于校验提交消息。
-- 原型 3D 占位模型用 Sculta 0.4.6+ 编写并编译为 glTF。Sculta 不在 `PATH` 时，用 `SCULTA_BIN` 指定可执行文件。
+- 全部 3D 模型以 `scripts/blender/` 的 bpy 代码为唯一真源，由 Blender 5.3.1 导出为 glTF。`blender` 不是该版本时，用 `BLENDER_BIN` 指定可执行文件。
 
 ## 目录结构
 
@@ -87,7 +87,7 @@ Harness 按[书写规范](specs/authoring.md)分层。正文遵循[文风](specs
 
 - 修改 GDScript 或新增场景前阅读 [编码规范](specs/coding.md)。编辑场景前读取现有节点和脚本。场景及其同名脚本放在同一目录。
 - 编写、修改或评审单测时遵守 [单元测试规范](specs/coding.md#单元测试)。
-- 涉及美术、音频或占位资源时阅读 [资产规范](specs/assets.md)。编写 Sculta 模型时遵循[原型 3D 占位模型](specs/assets.md#原型-3d-占位模型sculta)。修改检查映射时遵循 [检查影响范围配置规范](specs/check-radius.md)。
+- 涉及美术、音频或占位资源时阅读 [资产规范](specs/assets.md)。编写 3D 模型时遵循[3D 模型](specs/assets.md#3d-模型blender-bpy)。修改检查映射时遵循 [检查影响范围配置规范](specs/check-radius.md)。
 - 保留 `specs/` 的目录结构。删除文件、大规模移动或覆盖、新增目录体系、批量重构、安装 Godot 插件和修改 `game/project.godot` 或 `game/.godot/` 前先确认。
 
 ### 搜索

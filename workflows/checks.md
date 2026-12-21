@@ -15,7 +15,7 @@
 
 1. **选定基准**。本地先暂存完整候选。核对 PR 或 CI 时先按[选查方式](../specs/check-radius.md#选查方式)取得对应的基准提交。部分暂存时，在内容与待交付候选一致的检出上运行检查。
 2. **预览检查**。按需用[选查方式](../specs/check-radius.md#选查方式)中的命令预览命中的检查和路径，调整匹配规则后重新预览。
-3. **执行检查**。按命中的检查准备项目资源和缓存。涉及独立资产仓时按[同步素材](assets-sync.md)恢复锁定素材，再按[选查方式](../specs/check-radius.md#选查方式)运行 `just check affected` 并记录结果。
+3. **执行检查**。按命中的检查准备项目资源和缓存，再按[选查方式](../specs/check-radius.md#选查方式)运行 `just check affected` 并记录结果。
 
 ## 已知风险与待验用例
 
@@ -28,4 +28,4 @@
 | 碰板误报（边界碰撞与出界判定） | `#4`、`#9`、`#10` | 待验 | 边界贴边投放与高速碰撞回归单测，并在 `just preview` 的 `?case=physics_lab` 核对 | 物理实现者与独立评审人 | PR 运行记录与单测报告 |
 | 同格（同格落点与边界归属） | `#4`、`#10` | 待验 | 同格落点判定与边界归属单测，并用 `just preview` 打开 `?case=physics_lab&preset=same_cell` 实机核对 | 规则实现者与独立评审人 | `game/reports/` 与单测报告 |
 | 跨局残留（局间状态与节点清理） | `#5`、`#8` | 待验 | 入口连续对局两场，用 `just play` 或 `just preview` 的 `?case=duel_main` 核对重置状态 | 系统实现者与独立评审人 | PR 运行记录 |
-| 资源错位（多部件锚点、缩放与标尺） | `#3`、`#10`、`#11` | 待验 | `just check sculta`、`just check unit` 与 `just preview` 的 `?case=items` 同视角对比 | 资产与场景实现者及人工验收人 | PR 运行记录与前后对比图 |
+| 资源错位（多部件锚点、缩放与标尺） | `#3`、`#10`、`#11` | 待验 | `just check blender`、`just check unit` 与 `just preview` 的 `?case=items` 同视角对比 | 资产与场景实现者及人工验收人 | PR 运行记录与前后对比图 |

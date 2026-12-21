@@ -4,7 +4,7 @@ set dotenv-load
 
 # GDScript 检查、标点、工具回归、单测和按变更选查。
 mod check 'just/check'
-# 素材同步、版本切换、导入、校验与 Sculta 原型模型编译。
+# 用 Blender 5.3.1 从 bpy 真源导出 3D 模型。
 mod assets 'just/assets'
 # 导出 Web 预览，并在本机与局域网提供访问。
 mod preview 'just/preview'
@@ -19,7 +19,7 @@ default:
 [doc("显示命令总览或单条命令的用法。")]
 [metadata("usage", "[CMD [SUBCMD]]")]
 [metadata("argument", "[CMD]", "顶层命令或分组，省略时显示总览。")]
-[metadata("argument", "[SUBCMD]", "分组中的命令，例如 assets 下的 sync。")]
+[metadata("argument", "[SUBCMD]", "分组中的命令，例如 assets 下的 blender。")]
 [no-exit-message]
 help *COMMAND:
     @python3 -B just/help.py "$@"

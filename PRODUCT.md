@@ -117,7 +117,7 @@ adaptive
 | 字体与数字对齐 | Display / Headline 使用 Fredoka，Title / Body / Label / Caption 使用 Rubik，启用等宽数字 `tnum` | [DuelVisuals](game/systems/presentation/duel_visuals.gd) 加载 `game/assets/fonts/` 下的 `fredoka` 与 `rubik` 字体并配置 `tnum` 与中文子集回退；[DuelStageHud](game/systems/presentation/duel_stage_hud.gd) 按字号分层选字 |
 | 界面组件与十阶段排版 | 记分顶栏、主次按钮、决策弹窗、事件胶囊与纯白漫画气泡 | [DuelHudSkin](game/systems/presentation/duel_hud_skin.gd) 提供 `ScoreRibbon`、`ComicBubble` 与手绘表情图标；[DuelStageHud](game/systems/presentation/duel_stage_hud.gd) 与 [DuelHud](game/levels/duel/duel_hud.gd) 组织十个阶段布局 |
 | 头像与图标资产 | 8 态情绪表达、对手差异化外观与静音开关图标 | `adventurer_neutral.svg` 情绪图集配合程序化 `OpponentFace`（4 种肤色、15 种眉形、26 种眼形与眼镜组合）与 `duel_controls.svg` 控件图标 |
-| 3D 卡通着色与占位回退 | 明快玩具质感与受限模型资产隔离 | [DuelVisuals](game/systems/presentation/duel_visuals.gd) 提供 4 档色阶 `toon_material()`；受限资产清单 [duel_assets.json](game/assets/duel_assets.json) 校验 66 个文件，公开检出缺模时自动按碰撞体几何与渐变材质占位渲染 |
+| 3D 卡通着色与占位回退 | 明快玩具质感与资产缺失回退 | [DuelVisuals](game/systems/presentation/duel_visuals.gd) 提供 4 档色阶 `toon_material()`；全部模型、贴图、艺术字、字体与音乐随工程提供，[duel_assets.json](game/assets/duel_assets.json) 登记 16 个 Blender 模型的 bpy 源与 GLB 契约，缺模时仍保留按碰撞体几何与渐变材质占位渲染的兜底能力 |
 
 ## Tooling & Verification Boundary
 
@@ -137,5 +137,5 @@ adaptive
 - **纯本地无联网依赖**：正式对局、物理仿真、AI 决策、胜率校验与音效合成均在本地运行，不依赖远端服务器。
 - **物理权威与展示解耦**：Jolt 60 Hz 模拟结果是比赛胜负与基础胜率统计的唯一权威；HUD 与镜头仅消费公开状态快照，不反向改写物理结果。
 - **无障碍与减少动效**：支持 `prefers-reduced-motion`，在关闭脉动与转场淡入动效时保留全部交互能力、状态分辨（选中、锁定、即将释放）与结果信息。可见文字遵循 11 px 下限与 44×44 px 最小触控热区原则。
-- **受限资产优雅降级**：公开仓库不包含受限 3D 模型与 BGM 原文件；缺省检出状态下通过碰撞体几何占位与合成提示音保证完整可玩与物理计分一致，恢复方式见[物品与素材说明](docs/duel-assets.md)。
+- **资产自包含与优雅降级**：16 个 Blender 模型、配套贴图、标题艺术字、字体与 BGM 均随本仓提供，检出后无需恢复外部资源；资源缺失时仍通过碰撞体几何占位与合成提示音保证完整可玩与物理计分一致，详见[物品与素材说明](docs/duel-assets.md)。
 - **当前运行态与校准边界**：静音开关与跨场投放记录目前仅存内存，不落盘持久化；13 件基础物品已全部入池，[物理校准签核记录](docs/physics-signoff.md)中已完成 3 件正式品与 `hotdog` 样例的人工签核，但 [DuelItems](game/entities/items/duel_items.gd) 的 `PHYSICS_CONFIRMED_IDS` 常量当前仍为空，尚未作为基础池入场门槛。详细操作、记录字段与复跑方法见[双轨回合与投放记录](docs/duel-round.md)。

@@ -7,7 +7,7 @@ if ! python3 -B -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 9)
 fi
 
 missing=0
-for tool in git python3 "${GODOT_BIN:-godot}" gdscript-formatter cog "${SCULTA_BIN:-sculta}"; do
+for tool in git python3 "${GODOT_BIN:-godot}" gdscript-formatter cog "${BLENDER_BIN:-blender}"; do
     if ! command -v "$tool" >/dev/null; then
         printf '缺少开发工具：%s\n' "$tool" >&2
         missing=1

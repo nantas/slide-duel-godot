@@ -38,7 +38,7 @@ func _ready() -> void:
 	else:
 		issue = AUDIT.verify()
 	if not issue.is_empty():
-		push_error(issue + "。先运行 python3 -B scripts/restore_duel.py sync 和 just import。")
+		push_error(issue + "。先运行 just import。")
 		get_tree().quit(1)
 		return
 	_body = DuelVisuals.font("rubik", 600)

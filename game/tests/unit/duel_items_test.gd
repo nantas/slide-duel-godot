@@ -45,7 +45,7 @@ func test_hotdog_import_matches_manifest_and_reports_invalid_parts() -> void:
 		FileAccess.get_file_as_string("res://assets/duel_assets.json")
 	)
 	var asset: Dictionary = manifest.blender_models.hotdog
-	assert_str(item.model_path).is_equal("res://assets/" + asset.target)
+	assert_str(item.model_path).is_equal("res://" + asset.target)
 	assert_str(FileAccess.get_sha256(item.model_path)).is_equal(asset.sha256)
 	assert_vector(item.dimensions).is_equal(_vector(asset.dimensions))
 	assert_vector(item.scoring_anchor).is_equal(_vector(asset.anchor))

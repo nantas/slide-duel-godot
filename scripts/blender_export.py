@@ -1,4 +1,9 @@
-"""无界面导出自制模型，或只用 Python 标准库校验清单和 GLB。"""
+"""用 Blender 无界面导出全部 3D 模型，或只用 Python 标准库校验清单和 GLB。
+
+清单登记两类模型：`assembly` 是带刚体、碰撞体与约束装配契约的多体样例，`display` 是
+顶点已烘焙到物品坐标系的单材质部件模型。两类都核对来源、许可、导出版本、部件、材质、尺寸、
+中心和 SHA-256。`display` 另外要求 UV 与法线，并逐件检查封闭流形、单壳和退化三角形。
+"""
 
 from __future__ import annotations
 
@@ -17,10 +22,14 @@ import tempfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-ASSETS = ROOT / 'game/assets'
-MANIFEST = ASSETS / 'duel_assets.json'
+GAME = ROOT / 'game'
+MANIFEST = GAME / 'assets/duel_assets.json'
+VERSION = '5.3.1'
 SIZE_TOLERANCE = 0.004
 CENTER_TOLERANCE = 0.006
+# 展示模型逐件对照登记的部件包围盒，容差小于整件的尺寸容差。
+PART_TOLERANCE = 0.002
+DEGENERATE_AREA = 1e-12
 EPSILON = 1e-7
 ORIGIN = [0, 0, 0]
 
@@ -72,6 +81,79 @@ def positions(doc, binary, index):
             and start + view['byteLength'] <= len(binary), 'POSITION 越界')
     for i in range(count):
         yield vector(struct.unpack_from('<3f', binary, start + offset + i * stride))
+
+
+def triangles(doc, binary, primitive):
+    require(primitive.get('mode', 4) == 4 and 'indices' in primitive, '仅支持带索引的三角形网格')
+    accessor = doc['accessors'][primitive['indices']]
+    view = doc['bufferViews'][accessor['bufferView']]
+    formats = {5121: 'B', 5123: 'H', 5125: 'I'}
+    require(accessor['type'] == 'SCALAR' and accessor['componentType'] in formats and accessor['count'] % 3 == 0
+            and 'byteStride' not in view and view['buffer'] == 0, '索引格式无效')
+    code = formats[accessor['componentType']]
+    start = view.get('byteOffset', 0) + accessor.get('byteOffset', 0)
+    size = struct.calcsize(code)
+    require(start + accessor['count'] * size <= len(binary), '索引越界')
+    values = struct.unpack_from(f"<{accessor['count']}{code}", binary, start)
+    return [values[i:i + 3] for i in range(0, len(values), 3)]
+
+
+def check_closed_shell(name, points, faces):
+    """按位置焊接顶点后，每条棱须恰被两个反向三角形共用，且只有一个连通壳。"""
+    require(all(0 <= i < len(points) for face in faces for i in face), f'{name} 索引越界')
+    welded = {}
+    keys = [welded.setdefault(tuple(p), len(welded)) for p in points]
+    edges = {}
+    parent = list(range(len(welded)))
+
+    def root(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for face in faces:
+        a, b, c = (points[i] for i in face)
+        u, v = [y - x for x, y in zip(a, b)], [y - x for x, y in zip(a, c)]
+        require(math.sqrt(sum(x * x for x in _cross(u, v))) / 2 > DEGENERATE_AREA, f'{name} 含退化三角形')
+        ids = [keys[i] for i in face]
+        for x, y in zip(ids, ids[1:] + ids[:1]):
+            edges[x, y] = edges.get((x, y), 0) + 1
+            parent[root(x)] = root(y)
+    require(all(count == 1 and edges.get((b, a)) == 1 for (a, b), count in edges.items()),
+            f'{name} 不是封闭流形')
+    require(len({root(i) for i in range(len(welded))}) == 1, f'{name} 含分离壳')
+
+
+def display_bounds(doc, binary, spec):
+    nodes = doc['nodes']
+    roots = doc['scenes'][doc['scene']]['nodes']
+    parts = spec['parts']
+    names = [nodes[i]['name'] for i in roots]
+    require(len(names) == len(parts) and set(names) == set(parts), f'顶层部件不符：{names}，需要 {list(parts)}')
+    require(len(nodes) == len(roots), '展示模型不能含子节点')
+    bounds = {}
+    for root in roots:
+        node = nodes[root]
+        name, part = node['name'], parts[node['name']]
+        require('mesh' in node and not node.get('children') and not {'matrix', 'translation', 'rotation', 'scale'} & set(node),
+                f'{name} 须为顶点已烘焙的单个网格')
+        primitives = doc['meshes'][node['mesh']]['primitives']
+        require(len(primitives) == 1, f'{name} 须为单材质单表面')
+        primitive = primitives[0]
+        material = doc['materials'][primitive['material']]
+        require(material['name'] == part['material'], f"{name} 材质不符：{material['name']}，需要 {part['material']}")
+        # 白色等于 glTF 默认底色，导出器会省略 baseColorFactor。
+        require(not material.get('pbrMetallicRoughness', {}).get('baseColorTexture'), f'{name} 缺少纯色材质')
+        require({'POSITION', 'NORMAL', 'TEXCOORD_0'} <= set(primitive['attributes']), f'{name} 缺少 UV 或法线')
+        points = list(positions(doc, binary, primitive['attributes']['POSITION']))
+        check_closed_shell(name, points, triangles(doc, binary, primitive))
+        axes = list(zip(*points))
+        low, high = [min(axis) for axis in axes], [max(axis) for axis in axes]
+        aligned([b - a for a, b in zip(low, high)], part['dimensions'], PART_TOLERANCE, f'{name} 尺寸')
+        aligned(midpoint((low, high)), part['center'], PART_TOLERANCE, f'{name} 中心')
+        bounds[name] = low, high
+    return bounds
 
 
 def mesh_bounds(doc, binary, spec):
@@ -211,6 +293,13 @@ def validate(path, spec):
     extras = doc['scenes'][doc['scene']].get('extras', {})
     require(extras.get('blender_version') == spec['version'], 'GLB 导出版本不符')
     aligned(extras.get('anchor', []), spec['anchor'], EPSILON, 'GLB 锚点')
+    if spec['kind'] == 'display':
+        bounds = display_bounds(doc, binary, spec)
+        low, high = envelope(bounds.values())
+        aligned([b - a for a, b in zip(low, high)], spec['dimensions'], SIZE_TOLERANCE, '组合尺寸')
+        aligned(midpoint((low, high)), spec['center'], CENTER_TOLERANCE, '组合中心')
+        require(spec.get('sha256') == digest, f'GLB SHA-256 不符，实测 {digest}')
+        return {'parts': len(bounds), 'sha256': digest}
     bounds = mesh_bounds(doc, binary, spec)
     physical = {name: bounds[name] for name in spec['parts']}
     low, high = envelope(physical.values())
@@ -224,13 +313,20 @@ def validate(path, spec):
 
 def process(item, spec, build):
     require(re.fullmatch('[a-z][a-z0-9_]*', item) and spec['source'] == f'scripts/blender/{item}.py'
-            and spec['target'] == f'duel_local/models/{item}.glb', '源文件或目标路径不符')
-    source, target = ROOT / spec['source'], ASSETS / spec['target']
+            and re.fullmatch(f'(assets/duel_local|shared)/models/{item}\\.glb', spec['target']), '源文件或目标路径不符')
+    source, target = ROOT / spec['source'], GAME / spec['target']
     for path in (source, source.with_name('_export_lib.py')):
         require(path.is_file() and path.resolve() == path, f'缺少普通源文件：{path}')
     require(target.resolve() == target, '目标路径不能包含符号链接')
-    require(spec['tool'] == 'Blender' and spec['version'] == '5.3.1', '需要 Blender 5.3.1')
+    require(spec['tool'] == 'Blender' and spec['version'] == VERSION, f'需要 Blender {VERSION}')
     require(spec.get('license', '').strip() and spec.get('provenance', '').strip(), '清单缺少许可或来源')
+    require(spec.get('kind') in ('assembly', 'display'), 'kind 须为 assembly 或 display')
+    aligned(spec['anchor'], ORIGIN, EPSILON, '计分锚点')
+    if spec['kind'] == 'display':
+        require(isinstance(spec['parts'], dict) and spec['parts'] and all(
+            isinstance(part.get('material'), str) and part['material'] and not {'mass', 'colliders'} & set(part)
+            for part in spec['parts'].values()), '展示部件须登记材质，且不能带刚体字段')
+        return export(target, source, spec) if build else validate(target, spec)
     parts = spec['parts']
     require(parts and all(0 < part['mass'] < math.inf and part['colliders'] for part in parts.values()),
             '部件质量或碰撞描述无效')
@@ -244,9 +340,10 @@ def process(item, spec, build):
     require(isinstance(required_visual_parts, list)
             and set(required_visual_parts) == set(spec.get('visual_parts', {})),
             f"required_visual_parts 与视觉模板不符：{required_visual_parts}")
-    aligned(spec['anchor'], ORIGIN, EPSILON, '计分锚点')
-    if not build:
-        return validate(target, spec)
+    return export(target, source, spec) if build else validate(target, spec)
+
+
+def export(target, source, spec):
     with tempfile.TemporaryDirectory(prefix='.blender-', dir=target.parent) as folder:
         staged = Path(folder) / target.name
         subprocess.run([os.environ.get('BLENDER_BIN') or 'blender', '-b', '--factory-startup',
