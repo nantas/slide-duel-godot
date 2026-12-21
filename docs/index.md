@@ -24,6 +24,10 @@
 - [ADR 0004 关卡场景与模型刚体接缝](adr/0004-level-scenes-and-model-rig-binding.md)
 - [ADR 0005 混合机械约束引擎](adr/0005-hybrid-mechanical-constraint-engine.md)
 
+## 设计与预演
+
+- [首局开场演出设计](duel-opening.md)区分现有首局和目标演出，说明候选物热身、贴地跟拍、停稳读尺和桌面交权。[试镜样片与复核步骤](../experimental/duel-opening.md)
+
 ## 文档写法
 
 - 先写当前入口与模块职责，再写依赖、关键流程和约束。代码或配置细节链接到对应文件。

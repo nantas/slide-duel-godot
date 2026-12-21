@@ -41,6 +41,7 @@
 
 ## 试验流程
 
+- [Blender 开场试镜与演示视频](experimental/duel-opening.md)用于复核热身和跟拍样片、用同一条物理轨迹比较机位，并把选定方案交回游戏验证。
 - [同步 DWBonk 的通用设计](experimental/sync-dwbonk.md)用于审核 DWBonk 的 `main` 并适配骨架。
 
 新增试验时按[试验文档](specs/authoring.md#试验文档)书写。
