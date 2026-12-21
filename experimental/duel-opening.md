@@ -2,7 +2,45 @@
 
 需要比较物品动作、俯冲机位或读尺节奏时，用本试验流程。先确定一个能从画面回答的问题，再固定运动数据比较机位。试验结束时交付能播放的对照视频、关键帧、输入来源和待实机确认项。
 
-[预演工具工单 #38](https://github.com/nantas/slide-duel-godot/issues/38) 负责把试验整理成可重复调用的 Blender 工具。当前可直接复核下列样片、读取位姿、生成对照视频。原始试拍使用临时脚本，仓库尚无统一预演命令。[模型导出流程](../workflows/blender-models.md)只生成 GLB。
+## 从干净检出拍摄
+
+安装 Just 1.58+、Python 3.9+、Blender 5.3.1 和带 `libx264`、`ffprobe` 的 FFmpeg。确保 EEVEE 能在本机无界面运行。若 `blender` 不指向指定版本，先设置 `BLENDER_BIN` 为可执行文件的绝对路径。直接使用随仓的 GLB，无需启动 Godot、重新导出模型或下载旧片。
+
+在仓库根目录执行以下命令。每条命令只启动一个 Blender 进程。
+
+```bash
+out=$(mktemp -d)
+just assets preview mug --out "$out/mug"
+just assets preview --shots experimental/duel-opening/warmup.json --out "$out/warmup"
+just assets preview --shots experimental/duel-opening/race.json --out "$out/race"
+printf '%s\n' "$out"
+```
+
+- 打开各目录的 `storyboard.jpg`。单件按前、右、后、左、斜 45° 排列。将 `mug` 换成[模型清单](../game/assets/duel_assets.json)的其他 ID 即可复查外形。要修改模型，请走[模型导出流程](../workflows/blender-models.md)。
+- 播放 `warmup/preview.mp4`，观察小猪垫步和企鹅侧闪。打开 `race/comparison.mp4`，左侧随球升降，右侧贴地。两路原片依次为 `preview.mp4`、`alternate.mp4`。新片无声。对照分镜上下两行按同一顺序排列，同列为同一帧。
+- 在 `frames/<机位名>/` 逐帧查看从 `000000.png` 开始的序列。对照 `manifest.json` 的 `shots`、`inputs` 和 `timing`，核对镜头参数、模型与轨迹摘要、逐帧采样步号、末帧读数、冷启动和逐帧耗时。热身共 96 帧，比赛共 241 帧。两路竖屏均为 504×936、30 帧/秒，对照为 1016×936。
+- 省略 `--out` 时命令会打印临时目录中清单的位置。指定目录须在仓库外且为空或尚不存在。工具、输入、渲染、帧序列或编码检查失败时命令返回非零状态，不发布本次成片。换新目录复跑，保留旧结果作对照。
+
+## 修改镜头清单
+
+复制[热身清单](duel-opening/warmup.json)或[比赛清单](duel-opening/race.json)后编辑 JSON。轨迹路径相对于清单，移动清单时一并复制 `ball.json` 或调整 `trajectory`。帧号从 0 开始。
+
+| 字段 | 用法 |
+| --- | --- |
+| `scene`、`items` | `table` 用于桌面表演，`race` 按轨迹的 `ids` 顺序装配两件物品。每件的 `id` 对应模型清单 |
+| `width`、`height`、`fps`、`frames` | 用偶数像素指定宽高，用正整数指定帧率和总帧数 |
+| `board` | 按列列出要拼进分镜的帧号 |
+| `views` | 填一或两个机位，`name` 唯一，以小写字母开头，可用小写字母、数字、下划线和连字符。保留一个机位即可单独出片 |
+| `trajectory`、`clock` | 比赛共用一份双轨位姿和时钟。`release` 是开闸帧，之前保持第 0 步。`mode` 选 `opening` 时按文末公式从 60 Hz 采样到 30 帧/秒，选 `realtime` 时按源帧率与输出帧率换算至最近物理步。到达最后一步后保持停点 |
+
+### 换动作与改机位
+
+1. 在热身清单的 `items` 中换模型，调整 `at` 使底面贴桌。桌面中心是原点，单位为米，Z 向上，负 Y 朝初始机位。`rotate` 为 XYZ 欧拉角，单位为度，`scale` 为各轴缩放。比赛物品的位姿由轨迹驱动。修改 `lighting.world`、`lighting.samples` 或 `lighting.lights` 可以调环境色、采样数或整组灯光。
+2. 位置、旋转、缩放、视野等参数可以填常量，也可以按帧变化。将某件物品的 `at` 设为 `{"base":[0,-0.6,0.1],"moves":[{"frames":[0,5,10],"by":[0,0,0.05]}]}`，它会在第 5 帧抬高 5 厘米，第 10 帧回到原位。两帧的 `frames` 表示过渡后保持。要指定一系列绝对值，用 `keys` 列出 `[帧号, 值]`，可在值后加每帧斜率。比赛中也可以用 `steps` 代替 `moves` 里的 `frames`，按物理步触发。
+3. 在 `views` 的 `stages` 中按 `from` 帧号递增排列镜头，首段从 0 开始。每段用 `eye` 放置相机，用 `target` 指定注视点，用 `fov` 调整垂直视野角。要切镜，复制上一段，改起始帧和相机参数，设 `blend` 为 0。要连续过渡，将 `blend` 改为过渡帧数。
+4. 固定机位可用 `"eye":{"at":[0,-1.4,0.4]}`，跟随第一个物品可用 `"target":{"anchor":"item:0"}`。比赛中 `eye` 选 `anchor` 加 `offset` 可随物体升降，选 `rail` 则按轨号 `lane`、落后距离 `behind` 和离地高度 `height` 沿弧面行进。转侧面时用 `orbit` 调方位角、仰角和距离，`items` 锚点对准物品平均位置。跟拍使用平滑锚点，物品本身始终采用原始位姿。
+
+比赛清单的 `readout.from` 指定显示读数的首帧，`size` 与 `lift` 指定字号和相对物品锚点的抬高距离，单位为米。移除 `readout` 即可隐藏读数。将球的 `stripes` 设为 `true` 会在预演中加两道环带，便于观察旋转，不会写回 GLB。
 
 ## 复核已有试镜
 
@@ -66,7 +104,7 @@
 
 2026-12-21 的试拍使用[工程版本 8eb8d72](https://github.com/nantas/slide-duel-godot/commit/8eb8d72e4926508b599c169ba8c6ee795f377b56)。[DuelRace](../game/systems/physics/duel_race.gd) 调用 `prepare_pair` 和 `release` 后，从 `sampled` 读取两轨刚体的全局位置、旋转和 `s`。玩家橡胶球使用 `s_ratio=1.0`、横向与抬高比例为 0、单位旋转和零初始角速度。对手使用 `soap_gp_2`。两轨均未撞板。
 
-`frames[步号][轨号]` 为 `[x, y, z, qx, qy, qz, qw, s]`。位置单位为米，`s` 是前进格数。轨号 0 为玩家，1 为对手。将 Godot 位置转换为 Blender 的 `(x, -z, y)`，将旋转传为 Blender 四元数 `(qw, qx, -qz, qy)`。样例只含单刚体位姿，不能传给 `just check replay`，也不能替代[正式回放记录](../docs/duel-round.md)。
+`frames[步号][轨号]` 为 `[x, y, z, qx, qy, qz, qw, s]`。位置单位为米，`s` 是 [Godot 按计分锚点计算](../game/systems/physics/duel_body.gd)并[限制在 0 到 35 格](../game/systems/physics/duel_track.gd)的读数。预演直接使用 `s`，因为刚体原点可能偏离计分锚点。轨号 0 为玩家，1 为对手。将 Godot 位置转换为 Blender 的 `(x, -z, y)`，将旋转传为 Blender 四元数 `(qw, qx, -qz, qy)`。样例只含单刚体位姿，不能传给 `just check replay`，也不能替代[正式回放记录](../docs/duel-round.md)。
 
 两版比赛都拉长了下落起始段，压缩了末段慢滚。以下 Python 函数还原本次剪辑的采样步号，不规定正式游戏时长。
 
