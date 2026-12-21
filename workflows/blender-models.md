@@ -2,7 +2,7 @@
 
 新增或修改 3D 模型时，按此流程编写 bpy 源、用 Blender 5.3.1 导出 glTF 并接入 Godot 场景。目录、清单、坐标系和门禁见[资产规范](../specs/assets.md#3d-模型blender-bpy)。
 
-如需比较机位或制作演示视频，转[开场试镜流程](../experimental/duel-opening.md)。预演不改动正式导出结果。
+已有 GLB 时，可按[预演工作流](blender-preview.md)运行 `just assets preview <id>` 审校外形或用镜头清单拍摄组合场景。预演不改动正式导出结果。
 
 1. **准备 Blender**。安装 Blender 5.3.1。`blender --version` 不是该版本时，设置 `BLENDER_BIN` 指向 5.3.1 的可执行文件，例如 macOS 上 `Blender.app/Contents/MacOS/Blender`。
 2. **编写 bpy 源**。在 `scripts/blender/<id>.py` 用 `_export_lib.py` 的语义构件描述造型，在 `build(parts)` 中用 `solid_part(名称, 实体, material(...))` 登记每个部件，文件末尾调用 `export(build)`。尺寸、截面和位置写成具名常量，坐标为米制 Z-up。
