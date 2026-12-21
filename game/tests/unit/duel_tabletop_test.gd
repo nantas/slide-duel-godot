@@ -105,7 +105,7 @@ func test_six_slots_dynamic_jolt_gravity_and_legal_drop_preserve_both_velocities
 	body.linear_velocity = velocity
 	body.angular_velocity = spin
 	_drag(0.92)
-	_up(0.79)
+	_up(DuelDropZone.CONFIRM - 0.01)
 	assert_vector(body.linear_velocity).is_equal(velocity)
 	assert_vector(body.angular_velocity).is_equal(spin)
 	assert_bool(body.sleeping).is_false()
@@ -123,8 +123,8 @@ func test_drag_confirm_freezes_world_pose_until_cancel_and_allows_immediate_seco
 	body.angular_velocity = Vector3.UP
 	body.position = Vector3(0.26, 1.03, 0.88)
 	var released := body.position
-	_drag(0.83)
-	_up(0.80)
+	_drag(0.90)
+	_up(DuelDropZone.CONFIRM)
 	assert_int(_confirmed.size()).is_equal(1)
 	assert_bool(_confirmed[0].is_equal_approx(rotation)).is_true()
 	assert_bool(body.freeze).is_true()
@@ -247,7 +247,7 @@ func test_oob_keeps_body_dynamic_and_lifted_then_returns_inside_rotated_margin()
 	body.position = Vector3(0.2, 0.925, half_z + 0.17)
 	body.linear_velocity = Vector3.ZERO
 	body.angular_velocity = Vector3.ZERO
-	_up(0.79, true)
+	_up(DuelDropZone.CONFIRM - 0.01, true)
 	assert_array(_resets).is_equal(["sponge/init", "sponge/oob_return"])
 	assert_bool(body.freeze).is_false()
 	assert_float(body.position.z).is_equal_approx(half_z + 0.17, 0.0001)
@@ -275,7 +275,7 @@ func test_drag_target_allows_overhang_and_ordinary_release_slides_back_without_h
 		0.005,
 	)
 	assert_float(body.position.y).is_equal_approx(0.78 + 0.045 + 0.10, 0.005)
-	_up(0.79)
+	_up(DuelDropZone.CONFIRM - 0.01)
 	assert_array(_confirmed).is_empty()
 	assert_array(_resets).is_equal(["sponge/init", "sponge/oob_return"])
 	await _frames(55)
@@ -530,6 +530,84 @@ func test_quick_flick_drag_and_release_slides_item_across_table() -> void:
 	assert_bool(_table.handle_input(_touch(pause_pixel, false), _camera)).is_true()
 	var calm_speed := Vector2(body.linear_velocity.x, body.linear_velocity.z).length()
 	assert_float(calm_speed).is_less(0.35)
+
+
+func test_staggered_two_row_slots_sit_before_start_line_with_clear_spacing() -> void:
+	var row0_x := []
+	var row1_x := []
+	for i: int in 6:
+		var pos := DuelTabletopController.slot(i)
+		assert_float(pos.y).is_equal_approx(DuelTabletopController.TOP, 0.0001)
+		assert_float(pos.z).is_greater(DuelTabletopController.START_LINE_Z + 0.18)
+		assert_float(pos.z).is_less(DuelTabletopController.HALF.z - 0.28)
+		assert_float(absf(pos.x)).is_less_equal(DuelTabletopController.HALF.x - 0.30)
+		if i < 3:
+			row0_x.append(pos.x)
+		else:
+			row1_x.append(pos.x)
+	assert_float(DuelTabletopController.slot(3).z).is_greater(
+		DuelTabletopController.slot(0).z + 0.24
+	)
+	assert_float(DuelTabletopController.RAMP_LENGTH).is_greater(1.0)
+	var center0 := (float(row0_x[0]) + float(row0_x[1]) + float(row0_x[2])) / 3.0
+	var center1 := (float(row1_x[0]) + float(row1_x[1]) + float(row1_x[2])) / 3.0
+	assert_float(absf(center0 - center1)).is_greater_equal(0.10)
+	assert_float(DuelTabletopController.RAMP_ANGLE_DEG).is_between(10.0, 15.0)
+
+
+func test_trial_ramp_slides_item_downhill_without_fall_reset_or_auto_return() -> void:
+	await _setup(["soap", "rubber_ball"])
+	# 试滑斜面材质须与正式赛道甲板完全一致，让球体/圆柱真实咬地滚动。
+	var ramp_surface: StaticBody3D
+	for child: Node in _table.get_children():
+		if child is StaticBody3D and child.rotation.x < -0.1:
+			ramp_surface = child as StaticBody3D
+			break
+	assert_object(ramp_surface).is_not_null()
+	var deck := DuelPhysicsCatalog.track_surface("deck")
+	assert_float(ramp_surface.physics_material_override.friction).is_equal_approx(deck.x, 0.0001)
+	assert_float(ramp_surface.physics_material_override.bounce).is_equal_approx(deck.y, 0.0001)
+	var ball := _table.body_for("rubber_ball")
+	_pick(ball)
+	var drop_world := Vector3(0.0, DuelTabletopController.surface_y(-0.10), -0.10)
+	var drop_px := _camera.unproject_position(drop_world)
+	var drag_ev := InputEventScreenDrag.new()
+	drag_ev.index = 2
+	drag_ev.position = drop_px
+	assert_bool(_table.handle_input(drag_ev, _camera)).is_true()
+	await _frames(24)
+	assert_bool(_table.handle_input(_touch(drop_px, false), _camera)).is_true()
+	var z_at_release := ball.position.z
+	await _frames(90)
+	assert_float(ball.position.z).is_less(z_at_release - 0.25)
+	assert_float(ball.position.y).is_less(DuelTabletopController.TOP)
+	assert_float(ball.position.z).is_greater_equal(-DuelTabletopController.HALF.z)
+	assert_array(_resets).not_contains(["rubber_ball/fall_reset"])
+	assert_array(_confirmed).is_empty()
+	await _frames(30)
+	assert_float(ball.position.z).is_less(DuelTabletopController.START_LINE_Z)
+	assert_array(_resets).not_contains(["rubber_ball/fall_reset"])
+
+
+func test_drag_zone_and_hover_distinguish_table_ramp_and_confirm_areas() -> void:
+	await _setup(["soap"])
+	var zones: Array[String] = []
+	_table.drag_zone_changed.connect(zones.append)
+	var soap := _table.body_for("soap")
+	var soap_px := _camera.unproject_position(soap.global_position)
+	assert_str(_table.hovered_item(_camera, soap_px)).is_equal("soap")
+	_pick(soap)
+	assert_str(_table.hovered_item(_camera, soap_px)).is_empty()
+	var ramp_px := _camera.unproject_position(
+		Vector3(0.0, DuelTabletopController.surface_y(-0.35), -0.35)
+	)
+	var drag_ramp := InputEventScreenDrag.new()
+	drag_ramp.index = 2
+	drag_ramp.position = ramp_px
+	assert_bool(_table.handle_input(drag_ramp, _camera)).is_true()
+	_drag(0.90)
+	_up(0.50)
+	assert_array(zones).is_equal(["table", "ramp", "confirm", ""])
 
 
 func _monitor_table_sounds() -> Array[String]:

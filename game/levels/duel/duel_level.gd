@@ -122,7 +122,10 @@ func update_camera(view: Dictionary, delta: float, has_anomaly: bool) -> void:
 			elif view.phase == PHASE.SAME_CELL:
 				rig.split_window = hud.split_window
 	# pixels.size 已是逻辑像素，窗口的屏幕缩放不能在 3D 视口里重复应用。
+	rig.reduced_motion = hud.reduced_motion
 	rig.update(pixels, view, delta, lanes, montage)
+	if view.phase == PHASE.VS:
+		arena.set_opening_door_open(rig.opening_door_open)
 	trackball.camera_basis = pixels.cameras[0].global_basis
 	if view.phase == PHASE.CONFIRM and not arena.table.pending.is_empty():
 		var bounds := arena.table.pending_bounds()
@@ -134,12 +137,28 @@ func update_camera(view: Dictionary, delta: float, has_anomaly: bool) -> void:
 		hud.set_pending_rect(projected)
 
 
-func update_selection(phase: int, pending_item: String) -> void:
+func update_selection(phase: int, pending_item: String, is_held := false) -> void:
 	trackball.set_available(
 		phase == PHASE.PREPARE or (phase == PHASE.TABLETOP and not pending_item.is_empty())
 	)
 	if phase in [PHASE.TABLETOP, PHASE.CONFIRM]:
-		arena.select(pending_item)
+		arena.select(pending_item, is_held)
+	if phase != PHASE.TABLETOP:
+		arena.set_hover("")
+		arena.set_ramp_active(false)
+
+
+func set_drag_zone(phase: int, zone: String) -> void:
+	var over_ramp := phase == PHASE.TABLETOP and zone == "ramp"
+	arena.set_ramp_active(over_ramp)
+	hud.set_drag_zone(zone if phase == PHASE.TABLETOP else "")
+
+
+func update_hover(phase: int, camera_point_px: Vector2) -> void:
+	if phase != PHASE.TABLETOP:
+		arena.set_hover("")
+		return
+	arena.set_hover(arena.table.hovered_item(pixels.cameras[0], camera_point_px))
 
 
 func can_spin(phase: int) -> bool:

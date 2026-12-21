@@ -66,6 +66,7 @@ func _ready() -> void:
 	hud.bind_audio(audio)
 	table.pickup.connect(_pickup)
 	table.drag_ratio_changed.connect(hud.drop_zone.set_ratio)
+	table.drag_zone_changed.connect(_on_drag_zone_changed)
 	table.dropped.connect(_drop)
 	table.drag_confirm.connect(_drag_confirm)
 	table.tabletop_contact.connect(audio.on_tabletop_contact)
@@ -125,8 +126,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _view.phase == PHASE.TABLETOP:
 		var selected := table.selected
 		handled = table.handle_input(pointer, camera)
+		if not handled and event is InputEventMouseMotion and table.held.is_empty():
+			level.update_hover(_view.phase, pointer.position)
 		if table.selected != selected:
-			level.update_selection(_view.phase, table.selected)
+			level.update_selection(_view.phase, table.selected, not table.held.is_empty())
 	else:
 		handled = prep.handle_input(pointer, camera)
 	if handled:
@@ -205,6 +208,10 @@ func _queue_action(key: String) -> void:
 func _dispatch(key: String, source: DuelMatch.Phase, attempt: int) -> void:
 	if is_inside_tree() and source == _view.phase and attempt == _view.attempt:
 		act(key)
+
+
+func _on_drag_zone_changed(zone: String) -> void:
+	level.set_drag_zone(_view.phase, zone)
 
 
 func _pickup(id: String) -> void:
@@ -305,16 +312,27 @@ func _refresh() -> void:
 				.player_selection() \
 				.pending
 	)
-	level.update_selection(view.phase, pending)
+	level.update_selection(
+		view.phase,
+		pending,
+		view.phase == PHASE.TABLETOP and not table.held.is_empty(),
+	)
 	level.update_camera(view, 0.0, not last_anomaly.is_empty())
 
 
 func _enter_stage(previous: int) -> void:
 	match _view.phase:
-		PHASE.MENU, PHASE.VS:
+		PHASE.MENU:
 			last_anomaly = { }
 			_match_start = session_records.size()
 			arena.show_menu()
+		PHASE.VS:
+			last_anomaly = { }
+			_match_start = session_records.size()
+			if _view.is_rematch:
+				arena.show_menu()
+			else:
+				arena.show_opening(_view, rig.table_center)
 		PHASE.TABLETOP:
 			last_anomaly = { }
 			if previous != PHASE.CONFIRM:

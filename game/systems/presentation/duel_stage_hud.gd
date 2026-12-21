@@ -13,10 +13,10 @@ const SIDE := DuelMatch.Side
 const ICONS := preload("res://assets/ui/duel_controls.svg")
 const SKIN := preload("res://systems/presentation/duel_hud_skin.gd")
 const TIPS := [
-	"先赢 %d 轮获胜。每轮出场 1 件，\n离挡板更近者得分。" % DuelMatch.WINS,
-	"拖动物品，感受不同的轻重与惯性。",
-	"拿起试玩不等于最终选择。",
-	"将物品拖入底部准备区确认出场。",
+	"把物品拖到上方斜面松手，可以自由试滑。",
+	"试滑不计分也不消耗物品，随时可以换一件。",
+	"确定出战时，拖到底部黄色区域即可确认。",
+	"先赢 %d 轮获胜，每件物品只能出场一次。" % DuelMatch.WINS,
 ]
 const EMOTE_ICONS := { "★ ★": "crown", "晕…": "dizzy", "?!": "shock", "汗…": "sweat", "…？": "dots" }
 const TIP_SECONDS := 11.0
@@ -36,6 +36,7 @@ var split_window := Vector2.ZERO
 ## 只接受已验证的 Godot 对局表，键为玩家 ID + "__" + 对手 ID，值为玩家胜率（0–1）。
 var winrate_table: Dictionary = { }
 var _pending_rect := Rect2()
+var _drag_zone := ""
 var _view: Dictionary = { }
 var _selection: Dictionary = { }
 var _can_start := false
@@ -105,6 +106,7 @@ func present(view: Dictionary, selection: Dictionary = { }, can_start: bool = fa
 	_can_start = can_start
 	if changed:
 		_pending_rect = Rect2()
+		_drag_zone = ""
 		if view.phase == PHASE.TABLETOP and _stage != PHASE.CONFIRM:
 			_table_time = 0
 		_stage = view.phase
@@ -209,6 +211,14 @@ func set_pending_rect(rect: Rect2) -> void:
 		_build()
 
 
+func set_drag_zone(zone: String) -> void:
+	if _drag_zone == zone:
+		return
+	_drag_zone = zone
+	if _stage == PHASE.TABLETOP:
+		_build()
+
+
 func _pressed(key: String) -> void:
 	# Web 首次手势由 Godot 恢复音频，不能在同一点击上再次静音。
 	if waiting_for_audio:
@@ -272,6 +282,7 @@ func _build() -> void:
 		_ball,
 		_pending_rect,
 		_tip,
+		_drag_zone,
 	)
 	if _stage not in [PHASE.MENU, PHASE.VS, PHASE.MATCH_RESULT]:
 		_layout_builder.scoreboard()
@@ -424,7 +435,9 @@ func _update_faces() -> void:
 		var y := _header.position.y + 14
 		var available := 28.0
 		if bubble.attached:
-			var left := _content.get_node_or_null("ItemTip") as Control
+			var left := _content.get_node_or_null("RampHint") as Control
+			if left == null:
+				left = _content.get_node_or_null("ItemTip") as Control
 			if left == null:
 				left = _content.get_node("Round") as Control
 			right = _layout.column.end.x
