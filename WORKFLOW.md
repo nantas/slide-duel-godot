@@ -10,6 +10,7 @@
 - [录制验收证据](workflows/recording.md)用于制作 PR 运行记录中的截图、视频和对比。
 - [准备和清理 Worktree](workflows/worktree.md) 用于为独立写入或只读核对准备、初始化和移除检出。
 - [3D 模型建模](workflows/blender-models.md)用于编写 bpy 源，用 Blender 5.3.1 导出 glTF 并接入 Godot 场景。
+- [Blender 模型预演与机位对照](workflows/blender-preview.md)用于运行 `just assets preview`，审校五视图、拍摄动作、对照双轨镜头并验片。
 
 ## 按任务
 

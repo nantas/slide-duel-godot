@@ -26,7 +26,7 @@ class JustHelpTest(unittest.TestCase):
         commands = (
             ("help",), ("init",), ("import",), ("play",), ("fmt",),
             *(("check", name) for name in ("fmt", "lint", "unit", "replay", "unit-review", "affected", "punctuation", "scripts", "pre-commit", "blender", "architecture", "calibration", "solidify", "all")),
-            *(("assets", name) for name in ("blender", "blender-all")),
+            *(("assets", name) for name in ("blender", "blender-all", "preview")),
             ("preview", "up"), ("preview", "build"), ("preview", "serve"), ("preview", "status"), ("preview", "stop"),
             *(("wt", name) for name in ("add", "list", "path", "remove", "test")),
         )

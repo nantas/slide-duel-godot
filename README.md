@@ -23,6 +23,8 @@
 
 全部 3D 模型以 `scripts/blender/<id>.py` 的 bpy 代码为唯一真源。`just assets blender <id>` 用 Blender 5.3.1 导出单件，`just assets blender-all` 全量导出，`just check blender` 无需 Blender 即可校验清单与 GLB。流程见[3D 模型建模](workflows/blender-models.md)。
 
+用 `just assets preview mug` 查看单件五视图，或按[Blender 预演工作流](workflows/blender-preview.md)拍摄热身和同轨迹双机位对照。预演需要 Blender 5.3.1、FFmpeg 和 ffprobe，产物写到仓库外。
+
 更多开发命令、worktree 和 CI 用法见 [开发工作流](WORKFLOW.md)。
 
 ### Pi 开发模式

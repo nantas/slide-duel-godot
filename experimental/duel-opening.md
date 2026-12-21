@@ -2,7 +2,13 @@
 
 需要比较物品动作、俯冲机位或读尺节奏时，用本试验流程。先确定一个能从画面回答的问题，再固定运动数据比较机位。试验结束时交付能播放的对照视频、关键帧、输入来源和待实机确认项。
 
-[预演工具工单 #38](https://github.com/nantas/slide-duel-godot/issues/38) 负责把试验整理成可重复调用的 Blender 工具。当前可直接复核下列样片、读取位姿、生成对照视频。原始试拍使用临时脚本，仓库尚无统一预演命令。[模型导出流程](../workflows/blender-models.md)只生成 GLB。
+## 从干净检出拍摄
+
+按 [Blender 预演工作流](../workflows/blender-preview.md)运行单件、[热身](duel-opening/warmup.json)和[比赛](duel-opening/race.json)示例。新生成的视频无声，两版共用简化场景。下面的原试拍保留当时的布景和音效，可独立复核。
+
+## 修改镜头清单
+
+字段见[镜头清单规范](../specs/assets.md#镜头清单)。换物品、改动作和安排切镜见[调整清单](../workflows/blender-preview.md#调整清单)。
 
 ## 复核已有试镜
 
@@ -56,17 +62,15 @@
 
 ## 制作新的试镜
 
-1. **准备场景**：记录模型和赛道版本，使用 Blender 5.3.1 的 EEVEE。复用[模型清单](../game/assets/duel_assets.json)和正式 GLB。桌面、闸门和赛道由 [Godot 舞台](../game/levels/duel/duel_arena.gd)生成，单件模型不含场地。按[桌面槽位](../game/systems/input/duel_tabletop_controller.gd)和[赛道弧面](../game/systems/physics/duel_track.gd)搭简化场景。
-2. **选择运动来源**：热身用视觉关键帧。比赛用真实投放的两轨位姿和计分锚点，不在 Blender 重算碰撞或修改落点。复核起点、左右轨、朝向、物品尺寸和最终刻度后再拍。
-3. **安排镜头**：固定画幅、帧率和逐帧采样时钟。记录每个机位的位置、注视方向、垂直视野、切镜和开闸时刻。先出分镜检查主体和遮挡，再在同一个 Blender 进程内切换机位渲染连续帧。记录启动、首帧和后续帧耗时。
-4. **导出并对照**：在仓库外的独立目录保留连续编号的帧、成片和参数。先检查缺帧、画幅和音画同步，再按上面的步骤并排比较同一段运动。预演样片和对照视频只作为 PR 附件交付，不随 Git 提交。按 [PR 附件流程](../workflows/pr-edit.md)上传并核对原片。不要覆盖正式 GLB。
-5. **交回游戏验证**：当主角、速度变化和停点可辨时结束试镜。按[首局开场设计](../docs/duel-opening.md#游戏内验证)在 Godot 核对弹跳跟拍、HUD、声音、触控与减弱动态。正式验收另按[录制验收证据](../workflows/recording.md)留存实机画面。
+1. **确定观察点**。选定要比较的动作、机位高度或读尺节奏。确认简化桌面和赛道与 [Godot 舞台](../game/levels/duel/duel_arena.gd)、[桌面槽位](../game/systems/input/duel_tabletop_controller.gd)和[赛道弧面](../game/systems/physics/duel_track.gd)的差异。
+2. **复拍并对照**。按[预演工作流](../workflows/blender-preview.md)调整清单并出片。记录主体是否被遮挡、弹跳高差能否辨认、停稳后能否看清双方读数。
+3. **交回游戏验证**。确定机位后，按[首局开场设计](../docs/duel-opening.md#游戏内验证)在 Godot 核对弹跳跟拍、HUD、声音、触控与减弱动态。按[录制验收证据](../workflows/recording.md)留存实机画面。
 
 ## 样片来源与时间换算
 
 2026-12-21 的试拍使用[工程版本 8eb8d72](https://github.com/nantas/slide-duel-godot/commit/8eb8d72e4926508b599c169ba8c6ee795f377b56)。[DuelRace](../game/systems/physics/duel_race.gd) 调用 `prepare_pair` 和 `release` 后，从 `sampled` 读取两轨刚体的全局位置、旋转和 `s`。玩家橡胶球使用 `s_ratio=1.0`、横向与抬高比例为 0、单位旋转和零初始角速度。对手使用 `soap_gp_2`。两轨均未撞板。
 
-`frames[步号][轨号]` 为 `[x, y, z, qx, qy, qz, qw, s]`。位置单位为米，`s` 是前进格数。轨号 0 为玩家，1 为对手。将 Godot 位置转换为 Blender 的 `(x, -z, y)`，将旋转传为 Blender 四元数 `(qw, qx, -qz, qy)`。样例只含单刚体位姿，不能传给 `just check replay`，也不能替代[正式回放记录](../docs/duel-round.md)。
+[双轨位姿](duel-opening/ball.json)包含 460 个 60 Hz 采样点，轨号 0 为玩家橡胶球，轨号 1 为对手肥皂。字段与坐标转换见[轨迹与采样](../specs/assets.md#轨迹与采样)。
 
 两版比赛都拉长了下落起始段，压缩了末段慢滚。以下 Python 函数还原本次剪辑的采样步号，不规定正式游戏时长。
 

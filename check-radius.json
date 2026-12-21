@@ -81,6 +81,8 @@
       "experimental/**/*.webm",
       "experimental/duel-opening/ball.json",
       "experimental/duel-opening/board.jpg",
+      "experimental/duel-opening/race.json",
+      "experimental/duel-opening/warmup.json",
       "game/assets/duel_assets.json",
       "game/entities/items/physics_catalog.json",
       "game/entities/items/physics_catalog.schema.json",
