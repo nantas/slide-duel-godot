@@ -35,6 +35,44 @@ func test_hub_mounts_preset_and_frees_previous_scene() -> void:
 	assert_bool(is_instance_valid(lab)).is_false()
 
 
+func test_opening_controls_seek_only_in_developer_preview() -> void:
+	var shell := auto_free(SHELL.instantiate()) as PreviewShell
+	add_child(shell)
+	shell.open_query("?case=duel_main&opening=debug")
+	var game := shell.active_case as DuelGame
+	var before := game.snapshot()
+	assert_int(before.phase).is_equal(DuelMatch.Phase.VS)
+	for code: Key in [KEY_SPACE, KEY_4, KEY_RIGHT, KEY_L, KEY_MINUS, KEY_H, KEY_D, KEY_F, KEY_V]:
+		var key := InputEventKey.new()
+		key.keycode = code
+		key.pressed = true
+		get_window().push_input(key, true)
+	await get_tree().process_frame
+	assert_float(game.hud.opening_time()).is_equal_approx(9.1 + 1.0 / 30, 0.0001)
+	assert_float(game.arena.film.height).is_greater(0.0)
+	assert_float(game.arena.film.distance).is_greater(1.0)
+	assert_float(game.arena.film.fov_offset).is_greater(0.0)
+	assert_float(game.arena.film.follow).is_greater(0.0)
+	assert_bool(game.snapshot() == before).is_true()
+	shell.open_query("?case=duel_main&motion=reduced")
+	var regular := shell.active_case as DuelGame
+	assert_bool(regular.hud.reduced_motion).is_true()
+	assert_int(regular.snapshot().phase).is_equal(DuelMatch.Phase.MENU)
+	assert_object(regular.arena.film).is_null()
+	regular.act("start")
+	var initial := regular.hud.opening_time()
+	for code: Key in [KEY_4, KEY_RIGHT, KEY_H, KEY_D, KEY_F, KEY_V]:
+		var key := InputEventKey.new()
+		key.keycode = code
+		key.pressed = true
+		get_window().push_input(key, true)
+	assert_float(regular.hud.opening_time()).is_equal(initial)
+	assert_float(regular.arena.film.height).is_equal(0.0)
+	assert_float(regular.arena.film.distance).is_equal(1.0)
+	assert_float(regular.arena.film.fov_offset).is_equal(0.0)
+	assert_float(regular.arena.film.follow).is_equal(0.0)
+
+
 func test_tall_window_uses_full_height_and_restores_preview_profile() -> void:
 	var window := get_window()
 	var previous := window.size

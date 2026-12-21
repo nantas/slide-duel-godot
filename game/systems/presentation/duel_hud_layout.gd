@@ -10,6 +10,7 @@ const CLOCK_EPSILON := 1e-9
 
 var split_window := Vector2.ZERO
 var portraits: Array[Control] = []
+var _handoff := DuelPresentation.HANDOFF.replace("，", "，\n")
 var _content: Control
 var _body: Font
 var _title: Font
@@ -229,7 +230,9 @@ func intro() -> void:
 	banner.name = "StartBanner"
 	banner.pivot_offset = banner.size * 0.5
 	SKIN.shadow(_label("重力对决开始！", Rect2(Vector2.ZERO, banner.size), 22, UI.YELLOW, banner))
-	# 镜头 2-4 底部单句字幕卡，每段镜头只承载一条行动信息。
+	var overlay := DuelOpeningOverlay.new()
+	overlay.name = "DemoOverlay"
+	_content.add_child(overlay)
 	var cap_w := minf(_layout.column.size.x, 324)
 	var caption := _panel(
 		_centered(cap_w, _safe.end.y - 72, 52),
@@ -531,10 +534,18 @@ func update_intro(
 		caption.visible = false
 	else:
 		shot1.visible = false
-		caption.visible = true
-		subtitle.text = str(shot.subtitle)
-		var local_ms := float(shot.local_t) * 1000.0
-		caption.modulate.a = 1.0 if reduced_motion else smoothstep(0.0, 220.0, local_ms)
+		caption.visible = not str(shot.subtitle).is_empty()
+		var invitation: bool = shot.subtitle == DuelPresentation.HANDOFF
+		var height := 66.0 if invitation else 52.0
+		caption.position.y = _safe.end.y - height - 20.0
+		caption.size.y = height
+		subtitle.size.y = height
+		subtitle.text = _handoff if invitation else shot.subtitle
+		caption.modulate.a = (
+			1.0
+			if reduced_motion or invitation
+			else smoothstep(0.0, 0.18, shot.local_t)
+		)
 	_content.modulate.a = 1.0 - smoothstep(end - timeline.fadeout, end, ms)
 	if ms >= lock and not roll_sent:
 		roll_sent = true
@@ -554,8 +565,16 @@ func update_tip(tip: int, tip_time: float, tips: Array) -> void:
 		return
 	card.visible = tip < tips.size()
 	if card.visible:
-		card.get_node("TipStep").text = "规则提示 %d/%d" % [tip + 1, tips.size()]
-		card.get_node("Tip").text = tips[tip]
+		var bridge := tip == 0 and tip_time < 2.5 and str(_selection.get("held", "")).is_empty()
+		var title := card.get_node("TipStep") as Label
+		title.text = tips[0] if bridge else "规则提示 %d/%d" % [tip + 1, tips.size()]
+		var label := card.get_node("Tip") as Label
+		label.text = _handoff if bridge else tips[tip]
+		label.add_theme_font_size_override("font_size", 12 if bridge else (16 if tip == 0 else 11))
+		label.position.y = 18.0 if bridge else 21.0
+		title.position.y = 0.0
+		if bridge and not _reduced_motion and tip_time < 1.6:
+			title.position.y -= 4.0 * sin(PI * fmod(tip_time, 0.8) / 0.8)
 		card.get_node("Next").text = "知道了" if tip == tips.size() - 1 else "下一条"
 		card.get_node("Progress").scale.x = 1.0 - tip_time / DuelHudCues.TIP_SECONDS
 

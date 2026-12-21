@@ -162,9 +162,29 @@ func on_tutorial_advance(manual: bool) -> void:
 		on_ui_tap()
 
 
+func score_opening(seconds: float) -> void:
+	if _phase != PHASE.VS or not _music.playing:
+		return
+	var hush := smoothstep(6.36, 6.51, seconds) - smoothstep(9.66, 10.15, seconds)
+	_music.volume_linear = MUSIC_GAIN.champion_now * (1.0 - hush * 0.94)
+
+
 func on_vs_cue(cue_name: String) -> void:
-	if _phase == PHASE.VS and cue_name in ["vs_roll", "vs_slam", "goal_line"]:
-		_cue(cue_name.to_camel_case())
+	if _phase != PHASE.VS or _muted:
+		return
+	match cue_name:
+		"vs_roll", "vs_slam", "goal_line":
+			_cue(cue_name.to_camel_case())
+		"startle", "lift", "drop":
+			_cue("opening" + cue_name.capitalize())
+		"piggy_bank", "penguin_tumbler", "plunger", "soap", "stapler", "rubber_ball":
+			_impact(cue_name, 0.72)
+		"gate":
+			_cue("openingGate")
+		"rush":
+			_cue("openingRush")
+		"demo_win":
+			_cue("openingWin")
 
 
 func on_tabletop_pickup(item_id: String) -> void:

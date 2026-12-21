@@ -21,6 +21,9 @@ var _pose: DuelItems.Fixture
 var _visual: AABB
 var _can_start := false
 var _managed := false
+var _opening_controls: DuelOpeningControls
+var _inspect_opening := false
+var _force_reduced := false
 
 @onready var level: DuelLevel = $Level
 @onready var arena: DuelArena = level.arena
@@ -51,6 +54,8 @@ func _ready() -> void:
 		level.sync_window_display(window, DESIGN_SIZE)
 		var sync_display := level.sync_window_display.bind(window, DESIGN_SIZE)
 		window.size_changed.connect(sync_display, CONNECT_DEFERRED)
+	if _force_reduced:
+		hud.reduced_motion = true
 	if OS.has_feature("web"):
 		hud.waiting_for_audio = JavaScriptBridge.eval(
 			"navigator.userActivation?.hasBeenActive === false"
@@ -85,10 +90,18 @@ func _ready() -> void:
 	race.anomaly_detected.connect(_on_race_anomaly)
 	race.finished.connect(_settle)
 	_refresh()
+	if _inspect_opening:
+		_opening_controls = DuelOpeningControls.new()
+		_opening_controls.attach(self)
 
 
 func _process(delta: float) -> void:
-	hud.advance_time(delta)
+	if _opening_controls != null and arena.film != null:
+		_opening_controls.advance(delta)
+	else:
+		hud.advance_time(delta)
+	if arena.film != null:
+		audio.score_opening(hud.opening_time())
 	level.update_camera(_view, delta, not last_anomaly.is_empty())
 
 
@@ -138,6 +151,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func configure(params: Dictionary) -> void:
 	_managed = true
+	_inspect_opening = str(params.get("opening", "")) == "debug"
+	_force_reduced = str(params.get("motion", "")) == "reduced"
 	match_seed = int(params.get("seed", match_seed))
 
 
@@ -332,7 +347,7 @@ func _enter_stage(previous: int) -> void:
 			if _view.is_rematch:
 				arena.show_menu()
 			else:
-				arena.show_opening(_view, rig.table_center)
+				arena.show_opening(rig.table_center)
 		PHASE.TABLETOP:
 			last_anomaly = { }
 			if previous != PHASE.CONFIRM:

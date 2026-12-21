@@ -123,9 +123,17 @@ func update_camera(view: Dictionary, delta: float, has_anomaly: bool) -> void:
 				rig.split_window = hud.split_window
 	# pixels.size 已是逻辑像素，窗口的屏幕缩放不能在 3D 视口里重复应用。
 	rig.reduced_motion = hud.reduced_motion
+	if view.phase == PHASE.VS and arena.film != null:
+		rig.opening_pose = arena.seek_opening(
+			hud.opening_time(),
+			hud.reduced_motion,
+			pixels.size.aspect(),
+		)
+	else:
+		rig.opening_pose = { }
 	rig.update(pixels, view, delta, lanes, montage)
-	if view.phase == PHASE.VS:
-		arena.set_opening_door_open(rig.opening_door_open)
+	if view.phase == PHASE.VS and arena.film != null:
+		hud.update_opening(arena.film, arena.warmup.ball_center(), pixels)
 	trackball.camera_basis = pixels.cameras[0].global_basis
 	if view.phase == PHASE.CONFIRM and not arena.table.pending.is_empty():
 		var bounds := arena.table.pending_bounds()

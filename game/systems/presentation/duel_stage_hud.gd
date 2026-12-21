@@ -13,13 +13,33 @@ const SIDE := DuelMatch.Side
 const ICONS := preload("res://assets/ui/duel_controls.svg")
 const SKIN := preload("res://systems/presentation/duel_hud_skin.gd")
 const TIPS := [
-	"把物品拖到上方斜面松手，可以自由试滑。",
-	"试滑不计分也不消耗物品，随时可以换一件。",
+	"向上拖动试试",
+	"换一件物品，看看它怎么滑。",
 	"确定出战时，拖到底部黄色区域即可确认。",
 	"先赢 %d 轮获胜，每件物品只能出场一次。" % DuelMatch.WINS,
 ]
 const EMOTE_ICONS := { "★ ★": "crown", "晕…": "dizzy", "?!": "shock", "汗…": "sweat", "…？": "dots" }
 const TIP_SECONDS := 11.0
+const OPENING_CUES := [
+	[DuelOpeningFilm.WARMUP + 0.25, "piggy_bank"],
+	[DuelOpeningFilm.WARMUP + 0.45, "piggy_bank"],
+	[DuelOpeningFilm.WARMUP + 1.20, "penguin_tumbler"],
+	[DuelOpeningFilm.WARMUP + 2.08, "plunger"],
+	[DuelOpeningFilm.WARMUP + 2.72, "soap"],
+	[DuelOpeningFilm.WARMUP + 2.90 + 0.40 * 14 / 34, "stapler"],
+	[DuelOpeningFilm.WARMUP + 2.90 + 0.40 * 31 / 34, "stapler"],
+	[DuelOpeningFilm.HERO + 0.15, "startle"],
+	[DuelOpeningFilm.PICKUP, "lift"],
+	[DuelOpeningFilm.OPEN, "gate"],
+	[DuelOpeningFilm.OPEN + 0.08, "startle"],
+	[DuelOpeningFilm.FALL, "drop"],
+	[DuelOpeningFilm.FALL + 19.0 / 30.0, "rush"],
+	[DuelOpeningFilm.FALL + 40.0 / 30.0, "rubber_ball"],
+	[DuelOpeningFilm.FALL + 64.0 / 30.0, "rubber_ball"],
+	[DuelOpeningFilm.VICTORY, "demo_win"],
+	[DuelOpeningFilm.VICTORY + 0.72, "rubber_ball"],
+	[DuelOpeningFilm.VICTORY + 1.03, "rubber_ball"],
+]
 
 const CLOCK_EPSILON := 1e-9
 const DURATIONS := { PHASE.REVEAL: 1.1, PHASE.ROUND_RESULT: 2.5, PHASE.SAME_CELL: 3.2 }
@@ -134,9 +154,30 @@ func present(view: Dictionary, selection: Dictionary = { }, can_start: bool = fa
 		_update_faces()
 
 
+func opening_time() -> float:
+	return _clock
+
+
+func seek_opening(seconds: float) -> void:
+	if _stage != PHASE.VS or _view.is_rematch:
+		return
+	_clock = clampf(seconds, 0.0, DuelOpeningFilm.END)
+	_roll_sent = _clock * 1000 >= _timeline.roll
+	_slam_sent = _clock * 1000 >= _timeline.roll + _timeline.hold + _timeline.reveal_delay
+	_update_dynamic()
+
+
+func update_opening(film: DuelOpeningFilm, hero: Vector3, pixels: DuelPixelViewport) -> void:
+	var overlay := _content.get_node("DemoOverlay") as DuelOpeningOverlay
+	overlay.visible = _clock >= DuelOpeningFilm.PICKUP
+	if overlay.visible:
+		overlay.present(_clock, film, hero, pixels, reduced_motion)
+
+
 func advance_time(seconds: float) -> void:
 	if not is_finite(seconds) or seconds < 0 or _stage < 0 or not is_node_ready():
 		return
+	var previous := _clock
 	_clock += seconds
 	_bubble_age += seconds
 	for lane: int in 2:
@@ -148,6 +189,10 @@ func advance_time(seconds: float) -> void:
 		while _tip_time + CLOCK_EPSILON >= TIP_SECONDS and _tip < TIPS.size():
 			_next_tip(false)
 	_update_dynamic()
+	if _stage == PHASE.VS and not _view.is_rematch:
+		for cue: Array in OPENING_CUES:
+			if previous < cue[0] and _clock >= cue[0]:
+				vs_cue.emit(cue[1])
 	var duration: float = _timeline.duration if _stage == PHASE.VS else DURATIONS.get(_stage, INF)
 	if _clock + CLOCK_EPSILON >= duration and not _advance_sent:
 		_advance_sent = true

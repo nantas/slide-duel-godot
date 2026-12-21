@@ -25,6 +25,8 @@ class OpeningPrevisTest(unittest.TestCase):
     def test_race_samples_match_the_two_films(self):
         trace = json.loads((SAMPLES / "ball.json").read_text(encoding="utf-8"))
         self.assertEqual(trace["ids"], ["rubber_ball", "soap"])
+        runtime = SAMPLES.parents[1] / "game/levels/duel/opening_race.json"
+        self.assertEqual(json.loads(runtime.read_text(encoding="utf-8")), trace)
         self.assertEqual(trace["fps"], 60)
         self.assertEqual(len(trace["frames"]), 460)
         for step, pair in enumerate(trace["frames"]):

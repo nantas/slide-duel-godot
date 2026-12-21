@@ -26,7 +26,7 @@
 
 ## 设计与预演
 
-- [首局开场演出设计](duel-opening.md)区分现有首局和目标演出，说明候选物热身、贴地跟拍、停稳读尺和桌面交权。[试镜样片与复核步骤](../experimental/duel-opening.md)
+- [首局开场演出设计](duel-opening.md)说明固定六件热身、贴地跟拍、停稳读尺、桌面交权和开发调镜。[试镜样片与复核步骤](../experimental/duel-opening.md)
 
 ## 文档写法
 

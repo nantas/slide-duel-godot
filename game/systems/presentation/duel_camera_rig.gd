@@ -19,7 +19,7 @@ const STAGE_FLOOR := -DuelTrack.DROP - DuelTrack.THICKNESS - 1.95 * DuelTrack.UN
 
 var table_center := TABLE
 var menu_clock := 0.0
-var opening_door_open := 0.0
+var opening_pose: Dictionary = { }
 var reduced_motion := false
 ## 同格上屏可用的逻辑像素区间，分别为顶部 HUD 底缘与中缝卡顶缘。无 HUD 时保持零值。
 var split_window := Vector2.ZERO
@@ -65,130 +65,6 @@ static func menu_shot(seconds: float) -> Dictionary:
 	shot.playback = 0.8 + t - 9.0
 	shot.lift = 0.04
 	return shot
-
-
-static func opening_camera(
-	seconds: float,
-	aspect: float,
-	center: Vector3 = TABLE,
-	is_rematch: bool = false,
-	is_reduced_motion: bool = false,
-) -> Dictionary:
-	var shot := DuelPresentation.opening_shot(seconds, is_rematch)
-	var index: int = shot.index
-	var u: float = shot.progress
-	var lane_x: float = DuelTrack.CENTERS[0]
-	var handoff_pos := Vector3(lane_x, 0.72, -0.18)
-	var handoff_look := Vector3(lane_x, 0.16, 0.92)
-	var handoff_dir := (handoff_look - handoff_pos).normalized()
-	var handoff_pitch := rad_to_deg(asin(clampf(handoff_dir.y, -0.99, 0.99)))
-	if index == 1:
-		return {
-			"shot": 1,
-			"transform": _look_transform(Vector3(0.0, 2.0, -4.0), Vector3.ZERO),
-			"fov": FOV,
-			"door_open": 0.0,
-			"hide_opponent": false,
-		}
-	if index == 2:
-		# 镜头 2：更近的双段快扫（前半左→右贴近近排，后半切镜右→左带出起跑线与试滑斜面）。
-		if is_reduced_motion:
-			var rm_pos := center + Vector3(0.0, 1.38, 2.25)
-			var rm_look := center + Vector3(0.0, -0.04, 0.18)
-			return {
-				"shot": 2,
-				"transform": _look_transform(rm_pos, rm_look),
-				"fov": 40.0,
-				"door_open": 0.0,
-				"hide_opponent": false,
-			}
-		var wide_scale := clampf(0.5625 / maxf(aspect, 0.4), 0.78, 1.05)
-		if u < 0.5:
-			var t := smoothstep(0.0, 1.0, u * 2.0)
-			var cam_x := lerpf(-0.56, 0.56, t)
-			var look_x := lerpf(-0.34, 0.34, t)
-			var pos := center + Vector3(cam_x, 0.86 * wide_scale, 1.88 * wide_scale)
-			var look := center + Vector3(look_x, 0.02, 0.42)
-			return {
-				"shot": 2,
-				"transform": _look_transform(pos, look),
-				"fov": 40.0,
-				"door_open": 0.0,
-				"hide_opponent": false,
-			}
-		var t2 := smoothstep(0.0, 1.0, (u - 0.5) * 2.0)
-		var cam_x2 := lerpf(0.54, -0.44, t2)
-		var look_x2 := lerpf(0.30, -0.22, t2)
-		var pos2 := center + Vector3(cam_x2, 1.18 * wide_scale, 2.02 * wide_scale)
-		var look2 := center + Vector3(look_x2, -0.02, 0.14)
-		return {
-			"shot": 2,
-			"transform": _look_transform(pos2, look2),
-			"fov": 41.0,
-			"door_open": 0.0,
-			"hide_opponent": false,
-		}
-	if index == 3:
-		# 镜头 3：动态镜头从高位/侧后方向黄色安全投放盒推进，全程保留投放盒与身后双赛道。
-		var ease_u := smoothstep(0.0, 1.0, u)
-		var p0 := Vector3(-2.15, 2.85, -2.50)
-		var p1 := Vector3(-1.25, 1.62, -1.05)
-		var l0 := Vector3(-0.52, 0.16, 0.55)
-		var l1 := Vector3(-0.68, 0.16, 0.74)
-		var pos := _quad_bezier(p0, p1, handoff_pos, ease_u)
-		var look := _quad_bezier(l0, l1, handoff_look, ease_u)
-		var fov := 40.0 if is_reduced_motion else lerpf(45.0, 44.0, ease_u)
-		return {
-			"shot": 3,
-			"transform": _look_transform(pos, look),
-			"fov": fov,
-			"door_open": 0.0,
-			"hide_opponent": false,
-		}
-	# 镜头 4：无缝衔接镜头 3 末端，过山车顶点短暂抬头 -> 快速俯转贴地切入 -> 高速贴地俯冲滑行。
-	var crest_end := 0.18
-	var snap_end := 0.35
-	var crest_pos := Vector3(lane_x, 0.54, 0.34)
-	var peak_up_pitch := 2.0 if is_reduced_motion else 4.0
-	var dive_entry_d := 2.05
-	var dive_entry_pos := _track_cam_pos(dive_entry_d, 0.16)
-	var dive_entry_pitch := _track_dive_pitch(dive_entry_d, is_reduced_motion)
-	var pos: Vector3
-	var pitch_deg: float
-	var fov: float
-	var door_open := smoothstep(crest_end - 0.04, crest_end + 0.08, u)
-	if u <= crest_end:
-		var t := smoothstep(0.0, crest_end, u)
-		pos = handoff_pos.lerp(crest_pos, t)
-		pitch_deg = lerpf(handoff_pitch, peak_up_pitch, t)
-		fov = 40.0 if is_reduced_motion else lerpf(44.0, 46.0, t)
-	elif u <= snap_end:
-		var raw := clampf((u - crest_end) / (snap_end - crest_end), 0.0, 1.0)
-		var pos_t := raw * raw
-		var rot_t := smoothstep(0.0, 1.0, pow(raw, 1.10))
-		pos = crest_pos.lerp(dive_entry_pos, pos_t)
-		pitch_deg = lerpf(peak_up_pitch, dive_entry_pitch, rot_t)
-		fov = 40.0 if is_reduced_motion else lerpf(46.0, 66.0, smoothstep(0.0, 1.0, raw))
-	else:
-		var raw := clampf((u - snap_end) / (1.0 - snap_end), 0.0, 1.0)
-		# 贴地高速冲出弧段并加速飞掠直道刻度，强化贴地过山车速度感。
-		var speed_curve := clampf(raw * 0.65 + (1.0 - pow(1.0 - raw, 1.85)) * 0.35, 0.0, 1.0)
-		var d := lerpf(dive_entry_d, 8.20, speed_curve)
-		var height := lerpf(0.16, 0.20, smoothstep(0.0, 0.85, raw))
-		pos = _track_cam_pos(d, height)
-		pitch_deg = _track_dive_pitch(d, is_reduced_motion)
-		fov = (40.0
-			if is_reduced_motion
-			else lerpf(66.0, 58.0, smoothstep(0.35, 1.0, raw)))
-	var pitch_rad := deg_to_rad(pitch_deg)
-	var forward := Vector3(0.0, sin(pitch_rad), cos(pitch_rad)).normalized()
-	return {
-		"shot": 4,
-		"transform": Transform3D(Basis.looking_at(forward, Vector3.UP), pos),
-		"fov": fov,
-		"door_open": door_open,
-		"hide_opponent": false,
-	}
 
 
 static func turnaround(seconds: float, center: Vector3 = TABLE) -> Dictionary:
@@ -244,27 +120,6 @@ static func split_poses(lanes: Array, aspect: float) -> Array[Dictionary]:
 		pose.hide_player = lane == 1
 		poses.append(pose)
 	return poses
-
-
-static func _quad_bezier(a: Vector3, b: Vector3, c: Vector3, t: float) -> Vector3:
-	var inv := 1.0 - t
-	return a * (inv * inv) + b * (2.0 * inv * t) + c * (t * t)
-
-
-static func _look_transform(origin: Vector3, target: Vector3) -> Transform3D:
-	var dir := (target - origin).normalized()
-	return Transform3D(Basis.looking_at(dir, Vector3.UP), origin)
-
-
-static func _track_cam_pos(distance: float, height: float) -> Vector3:
-	var f := DuelTrack.frame(distance)
-	return Vector3(DuelTrack.CENTERS[0], f.origin.y, f.origin.z) + f.basis.y * height
-
-
-static func _track_dive_pitch(distance: float, is_reduced_motion: bool) -> float:
-	var angle_deg := rad_to_deg(maxf(0.0, DuelTrack.ANGLE - distance / DuelTrack.RADIUS))
-	var pitch := -clampf(angle_deg * 0.90 + 5.0, 5.0, 58.0)
-	return maxf(pitch, -34.0) if is_reduced_motion else pitch
 
 
 static func _anchor(lane: Dictionary) -> Vector3:
@@ -329,7 +184,6 @@ func update(
 		if _phase in [PHASE.REVEAL, PHASE.PREPARE]:
 			_turn_elapsed += delta
 	menu_clock = fposmod(_elapsed, 15.0) if _phase == PHASE.MENU else 0.0
-	opening_door_open = 0.0
 	pixels.configure(_phase == PHASE.SAME_CELL, dpr)
 	if montage != null:
 		montage.visible = _phase == PHASE.MENU
@@ -351,23 +205,11 @@ func update(
 				pose.roll *= portrait
 				_frame_overview(pose, pixels.size.aspect(), true)
 		PHASE.VS:
-			var shot := opening_camera(
-				_elapsed,
-				pixels.size.aspect(),
-				table_center,
-				view.get("is_rematch", false),
-				reduced_motion,
-			)
-			opening_door_open = float(shot.door_open)
-			_apply(
-				camera,
-				{
-					"fov": float(shot.fov),
-					"hide_opponent": bool(shot.hide_opponent),
-					"hide_player": false,
-				},
-				shot.transform as Transform3D,
-			)
+			if opening_pose.is_empty():
+				var overview := Transform3D(Basis.looking_at(Vector3(0, -2, 4)), Vector3(0, 2, -4))
+				_apply(camera, { "fov": FOV }, overview)
+			else:
+				_apply(camera, opening_pose, opening_pose.transform)
 			return
 		PHASE.TABLETOP, PHASE.CONFIRM, PHASE.REVEAL, PHASE.PREPARE:
 			var seconds := _turn_elapsed if _phase in [PHASE.REVEAL, PHASE.PREPARE] else 0.0
@@ -575,7 +417,7 @@ func _tracking_transform(
 
 func _apply(camera: Camera3D, pose: Dictionary, transform: Transform3D) -> void:
 	camera.set_cull_mask_value(2, not pose.get("hide_player", false))
-	camera.set_cull_mask_value(3, not pose.hide_opponent)
+	camera.set_cull_mask_value(3, not pose.get("hide_opponent", false))
 	camera.keep_aspect = Camera3D.KEEP_HEIGHT
 	camera.set_perspective(pose.fov, 0.01, 100)
 	camera.transform = transform
