@@ -37,6 +37,8 @@
 
 ## 体验测试（Playtest）
 
+查看[三件玩具试样记录](docs/toy-art-study.md)复现摄影棚、正式开场和 Blender 转台，或阅读 [Kenney Food Kit 技法拆解](docs/kenney-food-kit.md)。
+
 统一 Web 预览由 [PreviewShell](game/scenes/preview_shell.gd) 挂载。运行 `just preview` 后，在网址中用 `case` 选择 `duel_main`、`physics_lab`、`toy_studio`、`items`、`items_tall`、`duel_showcase`、`smoke`。其中 `physics_lab` 支持 9 个 `preset` 值：`nunchaku`、`hotdog`、`rope_limit`、`joint_dof`、`jointed`、`overtake`、`wall_rebound`、`same_cell`、`catalog`。
 
 [玩具摄影棚](game/playtests/toy_studio.tscn) 的入口为 `?case=toy_studio`。拖动转台或点「自动转动」查看玩具。按 `1` 到 `4` 切换转台、合照、选物尺寸和试滑，按 `A`、`S`、`D` 选择小猪、企鹅和橡胶球。`T` 切换自动转动，`R` 复位或按相同初态再滑一次。`P`、`M`、`B` 分别切换分辨率、材质和背景。材质键在「渐变色带」「原材质」「纯色柔光」间循环。选择 `?case=toy_studio&mode=group&material=plain` 可直接观察同一组模型关闭色带后的效果。可用 `?case=toy_studio&mode=slide&item=rubber_ball` 直接试滑，或加上 `pixel=1&material=original&bg=dark` 复现粗像素、原材质和暗背景。
