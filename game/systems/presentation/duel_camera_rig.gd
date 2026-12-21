@@ -156,7 +156,7 @@ func update(
 	delta: float,
 	lanes: Array = [],
 	montage: DuelMenuMontage = null,
-	dpr: float = 1.0,
+	pixel_step: int = 1,
 ) -> void:
 	if _phase != view.phase:
 		if view.phase == PHASE.REVEAL:
@@ -184,7 +184,7 @@ func update(
 		if _phase in [PHASE.REVEAL, PHASE.PREPARE]:
 			_turn_elapsed += delta
 	menu_clock = fposmod(_elapsed, 15.0) if _phase == PHASE.MENU else 0.0
-	pixels.configure(_phase == PHASE.SAME_CELL, dpr)
+	pixels.configure(_phase == PHASE.SAME_CELL, pixel_step)
 	if montage != null:
 		montage.visible = _phase == PHASE.MENU
 	if pixels.size.x < 2 or pixels.size.y < 2:

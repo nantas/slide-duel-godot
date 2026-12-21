@@ -18,6 +18,30 @@ func test_visual_primitives_cover_motion_layout_and_shader_cache() -> void:
 	assert_bool(second.shader.code.contains("cache sentinel")).is_false()
 
 
+func test_toy_finishes_preserve_source_colors_and_only_mark_the_ball() -> void:
+	var gloss: Array[float] = []
+	for id: String in ["piggy_bank", "penguin_tumbler", "rubber_ball", "soap"]:
+		var model := auto_free(DuelItemModel.create(DuelItems.get_item(id))) as Node3D
+		DuelVisuals.shade_model(model, id)
+		var parts := DuelItemModel.meshes(model)
+		assert_bool(parts.is_empty()).is_false()
+		for mesh: MeshInstance3D in parts:
+			var source := mesh.mesh.surface_get_material(0) as StandardMaterial3D
+			var paint := mesh.get_active_material(0) as ShaderMaterial
+			assert_object(paint).is_not_null()
+			assert_that(paint.get_shader_parameter("tint")).is_equal(source.albedo_color)
+			if id == "soap":
+				assert_vector(paint.get_shader_parameter("bands")).is_equal(
+					Vector4(72, 150, 214, 255)
+				)
+			else:
+				assert_bool(paint.get_shader_parameter("striped")).is_equal(id == "rubber_ball")
+				if mesh == parts.front():
+					gloss.append(paint.get_shader_parameter("gloss"))
+	assert_float(gloss[0]).is_greater(gloss[1])
+	assert_float(gloss[1]).is_greater(gloss[2])
+
+
 func test_zero_uv_scale_is_safe_and_missing_font_falls_back() -> void:
 	var mesh := MeshInstance3D.new()
 	auto_free(mesh)

@@ -27,13 +27,6 @@ var _arm: Array[Node3D] = []
 var _shadows: Dictionary[Node3D, MeshInstance3D] = { }
 
 
-static func light_ball(model: Node3D) -> void:
-	for mesh: MeshInstance3D in DuelItemModel.meshes(model):
-		var mat := mesh.get_active_material(0) as ShaderMaterial
-		if mat != null:
-			mat.set_shader_parameter("bands", Vector4(138, 180, 225, 255))
-
-
 static func _beat(t: float, start: float, peak: float, end: float) -> float:
 	return smoothstep(start, peak, t) - smoothstep(peak, end, t)
 
@@ -45,7 +38,6 @@ func _ready() -> void:
 	_soap = _model("soap")
 	_plunger = _model("plunger")
 	_ball = _model("rubber_ball")
-	light_ball(_ball)
 	_stapler.position = Vector3(0, 0.056, -0.2)
 	_stapler.rotation.y = 1.33
 	for part: String in ARM_PARTS:
@@ -191,22 +183,10 @@ func _model(id: String) -> Node3D:
 	var item := DuelItems.get_item(id)
 	var model := DuelItemModel.create(item)
 	model.name = id.to_pascal_case()
-	DuelVisuals.shade_model(model)
+	DuelVisuals.shade_model(model, id)
 	add_child(model)
-	var disc := CylinderMesh.new()
-	disc.height = 0.001
-	disc.top_radius = 0.5
-	disc.bottom_radius = 0.5
-	disc.radial_segments = 24
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.albedo_color = Color("02061766")
-	var shadow := MeshInstance3D.new()
-	shadow.name = "Shadow"
-	shadow.mesh = disc
-	shadow.set_meta("footprint", Vector3(item.dimensions.x, 1.0, item.dimensions.z) * 0.92)
-	shadow.material_override = material
+	var shadow := DuelVisuals.contact_shadow(1.12)
+	shadow.set_meta("footprint", Vector3(item.dimensions.x, 1.0, item.dimensions.z))
 	model.add_child(shadow)
 	_shadows[model] = shadow
 	return model

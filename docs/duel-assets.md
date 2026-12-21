@@ -15,13 +15,29 @@ just preview
 
 [模型清单](../game/assets/duel_assets.json)为每个模型登记 bpy 源、GLB 路径、Blender 版本、许可、来源、SHA-256 和部件契约。`just check blender` 只用 Python 标准库复核清单和 GLB，无需安装 Blender。修改模型时编辑 bpy 源，运行 `just assets blender <id>` 导出，流程见[3D 模型建模](../workflows/blender-models.md)。`items` 启动时[核对随仓资源与十三件模型的导入结果](../game/playtests/items_audit.gd)，包括艺术字、音乐、字体与许可、模型清单登记和 SHA-256、部件与材质、UV 与法线以及包围盒。缺文件、缺引用、缺材质、尺寸或中心超差时，场景输出具体路径或物品 ID 并以非零状态退出。若文件存在但未导入，重跑 `just import`。
 
+## 低模玩具的建模与渲染
+
+以小猪存钱罐、企鹅不倒翁和橡胶球为样品。建模时先读[物品的碰撞规格](../game/entities/items/duel_items.gd)，锁定底面、最大外廓与中心。先看选物尺寸能否认出物品，再给近景能看见的转角增加截面。耳廓、鳍、蹄和鼻口用几何表现厚度，孔洞和接缝采用局部暗色。朝上、侧放和翻转后都要能找到选手的识别特征。
+
+| 样品 | 观察位置 | 材质与运动线索 |
+| --- | --- | --- |
+| 小猪 | 正面与斜上方 | 鼻孔、耳内侧、投币口由深浅色块分开，陶瓷高光最集中，四蹄能落在台面上 |
+| 企鹅 | 深色背景与侧倾瞬间 | 腹部留出大块亮面，深色鳍与身体分离，塑料底座随摇摆转向 |
+| 橡胶球 | 贴地跟拍与双轨远景 | 宽而弱的高光与偏心双色带共同表现旋转，远处细边淡出，主带保留 |
+
+[材质入口](../game/systems/presentation/duel_visuals.gd)按物品 ID 选择表面参数。[玩具着色器](../game/systems/presentation/duel_toy.gdshader)保留 GLB 原色和分面法线，以固定方向的暖光、冷色补光和轮廓提亮塑形。球带在物品自身坐标中计算，随刚体旋转。其余物品沿用原有分档明暗和局部贴图。新增材质时先确认贴图、透明表面和部件契约，当前三件样品都使用纯色不透明表面。
+
+[接触影](../game/systems/presentation/duel_contact_shadow.gdshader)贴合桌面或赛道，随离地高度缩小。正式对局的 [3D 视口](../game/systems/presentation/duel_pixel_viewport.gd)默认每个逻辑像素采样一次，分屏前向上补齐偶数行。降低分辨率时按整数步长放大，HUD、触摸射线和测距投影沿用同一比例换算。
+
+运行 `just preview` 后打开 `?case=toy_studio`，对照单件、合照、选物尺寸和试滑。再打开 `?case=duel_main&opening=debug`，按数字键 2、3、4、5、7 查看热身、提起、俯冲前、双轨和读尺，空格暂停，左右键逐帧，Tab 隐藏调镜信息。按[离线预演工作流](../workflows/blender-preview.md)核对形体，材质和运动以 Web 实机为准。切换新旧几何时分别加载对应版本的 GLB，保持镜头、采样时间和画幅相同。
+
 ## 来源与分发
 
 本项目最初以 Three.js 立项（`nantas/slide-duel`，同属本项目自有仓库），转向 Godot 引擎后，全部美术、字体与音乐已迁入本仓随工程维护。物品规格源自 `nantas/slide-duel` 提交 `3973f50ede0c45dc0dcf444151996e0b8c0b59ae` 的 `assets/catalog.json`、`src/physics/items.ts` 和 `docs/slide-duel/原型GDD.md` §4、§9、§11。
 
 | 内容 | 来源与处理 | 分发边界 |
 | --- | --- | --- |
-| 十六个 3D 模型 | 十三件基础物品原创作于本项目 Three.js 原型阶段，已按相同部件、材质和包围盒重写为 `scripts/blender/` 下的语义 bpy 建模代码。热狗、双截棍和原型占位块同样由 bpy 源生成。Blender 5.3.1 导出到 `game/assets/duel_local/models/` 与 `game/shared/models/` | 项目自有资产，随工程提交。Blender 仅在开发时离线运行，游戏不链接该工具 |
+| 十六个 3D 模型 | 十三件基础物品原创作于本项目 Three.js 原型阶段，已迁移至 `scripts/blender/` 下的语义 bpy 建模代码。小猪、企鹅和橡胶球在原有包围盒内重塑了外形与部件。热狗、双截棍和原型占位块同样由 bpy 源生成。Blender 5.3.1 导出到 `game/assets/duel_local/models/` 与 `game/shared/models/` | 项目自有资产，随工程提交。Blender 仅在开发时离线运行，游戏不链接该工具 |
 | 四张模型贴图 | 原创作于本项目 Three.js 原型阶段（`sponge-pores.png`、`mic-grille.png`、`plunger-wood.png`、`poop-plush.png`），已迁入 `game/assets/duel_local/textures/` 随模型维护 | 项目自有资产，随工程提交 |
 | 两张标题艺术字 | 项目作者原创，`game/assets/duel_local/ui/title_zh.webp` 与 `goal_title_zh.webp` | 项目自有资产，随工程提交 |
 | 字体 | `public/fonts/` 的 Fredoka 和 Rubik，各有 Latin 与 Latin Extended 两份 WOFF2。Copyright 2016 The Fredoka Project Authors 和 Copyright 2015 The Rubik Project Authors | SIL OFL 1.1，四份 WOFF2 与许可原文 `game/assets/duel_local/fonts/ofl.txt` 随工程提交 |
@@ -42,16 +58,16 @@ just preview
 | `balloon` | 粉色气球，下端扎口 | 330×360×330 | `latex_balloon` | 球 |
 | `mug` | 米白马克杯，侧把手 | 245×189×171 | `ceramic` | 直立圆柱和三个把手盒 |
 | `soap` | 薄荷绿肥皂，顶面下凹 | 187×70.4×127.6 | `soap_wax` | 圆角盒 |
-| `rubber_ball` | 橙色实心橡胶球 | 163.2×163.2×163.2 | `solid_rubber` | 球 |
+| `rubber_ball` | 橙色实心橡胶球，偏心环带 | 163.2×163.2×163.2 | `solid_rubber` | 球 |
 | `paper_ball` | 白色折面纸团 | 174.8×165.6×170.2 | `crumpled_paper` | 两个盒，其中一个按 XYZ 欧拉角旋转 |
 | `book` | 蓝色硬壳书，黄星和红书签 | 240×48×336 | `paperback` | 圆角盒 |
 | `microphone` | 动圈麦克风，金属网罩 | 96×310×96 | `mic_metal` | 球头、两段圆柱柄和尾球 |
 | `plunger` | 马桶搋子，木柄与砖红吸盘 | 190×420×190 | `rubber_cup` | 三个圆柱和柄端球，配重集中在吸盘 |
 | `penguin_tumbler` | 企鹅不倒翁，蓝色底座 | 220×240×185 | `smooth_toy_plastic` | 底部两个重球、上部轻球和两个旋转鳍盒 |
-| `piggy_bank` | 小猪存钱罐，折耳和卷尾 | 236×196×248 | `piggy_ceramic` | 四个球、横向猪鼻圆柱、四个蹄柱和两个旋转耳盒 |
+| `piggy_bank` | 小猪存钱罐，立耳、蹄尖和卷尾 | 236×196×248 | `piggy_ceramic` | 四个球、横向猪鼻圆柱、四个蹄柱和两个旋转耳盒 |
 | `poop_plush` | 粉色便便毛绒玩具，蓝色笑脸 | 236×215×220 | `plush_fabric` | 五个底垫球、两层圆柱和尖顶球 |
 
-十三件物品的 bpy 源用布尔切割消除部件重叠，同材质部件合并（企鹅双鳍与躯干合并），左右分离的闭壳拆成独立部件（企鹅眼睛与高光、小猪耳褶与面部细节、毛绒玩具五官），并为各部件展开 UV。拆分后的首件取 `-X` 侧并保留原名，后续部件从 `_2` 起编号。导出时把变换烘焙进顶点，展示场景由[模型审计](../game/playtests/items_audit.gd)逐件核对清单登记、累计变换为单位阵、UV 与法线完整、材质与贴图匹配以及包围盒精度。模型各轴相对规格允许偏差 4 mm，视觉中心相对各子碰撞包围盒并集中心允许偏差 6 mm。
+十三件物品的 bpy 源用布尔切割消除部件重叠，相连的同材质部件合并，左右分离的闭壳拆成独立部件（企鹅眼睛与高光、小猪耳褶与面部细节、毛绒玩具五官），并为各部件展开 UV。拆分后的首件取 `-X` 侧并保留原名，后续部件从 `_2` 起编号。导出时把变换烘焙进顶点，展示场景由[模型审计](../game/playtests/items_audit.gd)逐件核对清单登记、累计变换为单位阵、UV 与法线完整、材质与贴图匹配以及包围盒精度。模型各轴相对规格允许偏差 4 mm，视觉中心相对各子碰撞包围盒并集中心允许偏差 6 mm。
 
 四张贴图都采用局部三平面投影和最近邻过滤。海绵整件铺贴，格宽 0.14 m。其余按 GLB 材质名绑定，麦克风网罩 `grille`、搋子木柄 `handle`、毛绒本体 `plush_pink` 的格宽分别为 0.045 m、0.14 m 和 0.11 m。其他表面保留原有配色。
 

@@ -11,7 +11,7 @@ func test_catalog_contains_unique_runnable_cases() -> void:
 		assert_bool(PreviewCatalog.PROFILES.has(entry.viewport_profile)).is_true()
 		assert_dict(PreviewCatalog.find_case(entry.id)).is_equal(entry)
 	assert_array(ids).contains_exactly_in_any_order(
-		["duel_main", "physics_lab", "items", "items_tall", "duel_showcase", "smoke"]
+		["duel_main", "physics_lab", "toy_studio", "items", "items_tall", "duel_showcase", "smoke"]
 	)
 
 

@@ -259,7 +259,7 @@ func test_menu_rematch_and_return_keep_all_attempts_with_real_races() -> void:
 	assert_bool(game.table.visible or game.race.visible).is_false()
 	assert_int(game.hud.winrate_table.size()).is_equal(15 * 15)
 	assert_bool(game.pixels.views[0].find_world_3d() == game.arena.get_world_3d()).is_true()
-	assert_bool(game.pixels.views[0].size == Vector2i(180, 320)).is_true()
+	assert_bool(game.pixels.views[0].size == Vector2i(360, 640)).is_true()
 	var mute := game.hud.find_child("Mute", true, false) as Button
 	mute.pressed.emit()
 	assert_bool(game.audio.is_muted() and game.hud.muted).is_true()
@@ -313,7 +313,7 @@ func test_menu_rematch_and_return_keep_all_attempts_with_real_races() -> void:
 			expected.append(record.duplicate(true))
 			if game.snapshot().phase == PHASE.SAME_CELL:
 				assert_bool(game.pixels.split).is_true()
-				assert_vector(game.pixels.views[1].size).is_equal(Vector2i(180, 160))
+				assert_vector(game.pixels.views[1].size).is_equal(Vector2i(360, 320))
 				game.hud.advance_time(3.2)
 				game.hud.advance_time(3.2)
 				await get_tree().process_frame

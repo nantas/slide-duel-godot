@@ -53,6 +53,7 @@ static func asset_available(path: String) -> bool:
 func _ready() -> void:
 	add_child(race)
 	add_child(_rack)
+	_doors.name = "LaunchDoors"
 	add_child(_doors)
 	add_child(_bench)
 	add_child(table)
@@ -99,15 +100,16 @@ func _process(delta: float) -> void:
 				if DuelTabletopController.is_on_ramp(point.z)
 				else 0.0
 			)
-			shadow.position = Vector3(point.x + 0.046, surf_y + 0.003, point.z + 0.044)
+			shadow.position = Vector3(point.x + 0.015, surf_y + 0.003, point.z + 0.012)
 			shadow.rotation = Vector3(tilt, 0.0, 0.0)
 			var size := body.item.dimensions
 			var axes := body.basis.transposed()
+			var lift := point.y - surf_y - 0.5 * axes.y.abs().dot(size)
 			shadow.scale = Vector3(
 				maxf(0.07, axes.x.abs().dot(size)),
 				1,
 				maxf(0.07, axes.z.abs().dot(size)),
-			)
+			) * _shadow_scale(lift)
 			shadow.visible = (
 				absf(point.x) < DuelTabletopController.HALF.x
 				and absf(point.z) < DuelTabletopController.HALF.z
@@ -125,7 +127,11 @@ func _process(delta: float) -> void:
 				_hover_ring.scale = Vector3.ONE * hover_scale
 		else:
 			shadow.transform = _on_track(point, 0.009)
-			shadow.visible = point.y - shadow.position.y < 0.65
+			var height := (point - shadow.position).dot(shadow.basis.y)
+			shadow.visible = height < 0.65
+			if shadow.visible and body.assembly != null:
+				var support := body.assembly.part.deck_support_extent(body.basis, shadow.basis.y)
+				shadow.scale = Vector3.ONE * _shadow_scale(height - support)
 
 
 func show_menu() -> void:
@@ -178,12 +184,14 @@ func show_opening(center := TABLE) -> void:
 				DuelVisuals.SKY if x < 0 else DuelVisuals.ORANGE,
 			)
 	for id: String in DuelOpeningFilm.IDS:
-		var model := create_item_model(DuelItems.get_item(id))
+		var item := DuelItems.get_item(id)
+		var model := create_item_model(item)
 		add_child(model)
-		if id == "rubber_ball":
-			DuelOpeningWarmup.light_ball(model)
 		_demo.append(model)
-		_demo_shadows.append(_disc(self, 0.089, Color("02061766")))
+		var shadow := DuelVisuals.contact_shadow(maxf(item.dimensions.x, item.dimensions.z) * 1.15)
+		shadow.set_meta("rest_height", item.dimensions.y * 0.5)
+		add_child(shadow)
+		_demo_shadows.append(shadow)
 
 
 func seek_opening(seconds: float, reduced: bool, aspect: float) -> Dictionary:
@@ -206,9 +214,9 @@ func seek_opening(seconds: float, reduced: bool, aspect: float) -> Dictionary:
 			var anchor := film.pose(frame, lane)
 			model.transform = film.actor(seconds, reduced) if lane == 0 else anchor
 			shadow.transform = _on_track(anchor.origin, 0.008)
-			if frame >= DuelOpeningFilm.WIN:
-				var lift := maxf(0, model.position.y - anchor.origin.y)
-				shadow.scale = Vector3.ONE * (1.0 - lift)
+			var height := (model.position - shadow.position).dot(shadow.basis.y)
+			var rest: float = shadow.get_meta("rest_height")
+			shadow.scale = Vector3.ONE * _shadow_scale(height - rest)
 	if demo:
 		return film.camera_at(frame, aspect, reduced)
 	var t := maxf(0, seconds - DuelOpeningFilm.WARMUP)
@@ -335,7 +343,7 @@ func create_item_model(spec: DuelItems.Item, preview := true) -> Node3D:
 	if DuelItemModel.missing_reference(spec).is_empty():
 		model = DuelItemModel.create(spec)
 	if model != null:
-		DuelVisuals.shade_model(model)
+		DuelVisuals.shade_model(model, spec.id)
 		model.tree_exiting.connect(_release_model.bind(model), CONNECT_ONE_SHOT)
 	elif spec.id in DuelItems.SAMPLE_IDS or spec.id in DuelItems.PROTOTYPE_IDS:
 		model = Node3D.new()
@@ -728,6 +736,10 @@ func _on_track(point: Vector3, offset: float) -> Transform3D:
 	return frame.translated_local(Vector3.UP * offset)
 
 
+func _shadow_scale(lift: float) -> float:
+	return 1.0 - 0.65 * smoothstep(0.0, 0.55, lift)
+
+
 func _shadow(parent: Node3D, body: DuelBody) -> MeshInstance3D:
 	var radius := 0.09
 	if parent == table:
@@ -735,7 +747,8 @@ func _shadow(parent: Node3D, body: DuelBody) -> MeshInstance3D:
 	elif body.item != null:
 		var size := body.item.dimensions
 		radius = clampf(maxf(size.x, size.z) * 0.52, 0.05, 0.15)
-	var shadow := _disc(parent, radius, Color("02061766"))
+	var shadow := DuelVisuals.contact_shadow(2.0 * radius)
+	parent.add_child(shadow)
 	_shadows[body] = shadow
 	return shadow
 

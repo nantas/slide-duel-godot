@@ -1,0 +1,251 @@
+extends Control
+
+const UI := preload("res://systems/presentation/duel_visuals.gd")
+const ITEMS := ["piggy_bank", "penguin_tumbler", "rubber_ball"]
+const MODES := ["solo", "group", "table", "slide"]
+const DEFAULT_ANGLE := Vector2(0.27, -0.40)
+const ITEMS_STAGE := preload("res://playtests/items_stage.gd")
+
+var item_id := "piggy_bank"
+var mode := "solo"
+var pixel := false
+var dark := false
+var spinning := false
+var arena := StudioArena.new()
+var pixels := DuelPixelViewport.new()
+var _rig := DuelCameraRig.new()
+var _angle := DEFAULT_ANGLE
+var _shadows: Array[Rect2] = []
+var _backdrop := GradientTexture2D.new()
+var _contact := GradientTexture2D.new()
+
+@onready var display: Node3D = $Display
+
+
+func _ready() -> void:
+	add_child(arena)
+	_backdrop.gradient = Gradient.new()
+	_backdrop.fill = GradientTexture2D.FILL_RADIAL
+	_backdrop.fill_from = Vector2(0.5, 0.5)
+	_backdrop.fill_to = Vector2(1.0, 1.0)
+	_contact.width = 128
+	_contact.height = 64
+	_contact.gradient = Gradient.new()
+	_contact.gradient.set_color(0, Color(UI.INK, 0.52))
+	_contact.gradient.set_color(1, Color(UI.INK, 0.0))
+	_contact.gradient.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CUBIC
+	_contact.fill = GradientTexture2D.FILL_RADIAL
+	_contact.fill_from = Vector2(0.5, 0.5)
+	_contact.fill_to = Vector2(1.0, 0.5)
+	add_child(_rig)
+	add_child(pixels)
+	pixels.views[0].transparent_bg = true
+	resized.connect(frame_shot)
+
+
+func _process(delta: float) -> void:
+	if mode == "solo" and spinning:
+		_angle.y += delta * 0.85
+		_turn()
+	elif mode == "slide" and arena.race.state == DuelRace.State.RUNNING:
+		_follow()
+
+
+func _gui_input(event: InputEvent) -> void:
+	if mode != "solo":
+		return
+	var drag := ITEMS_STAGE.drag_delta(event)
+	if drag != Vector2.ZERO:
+		spinning = false
+		_angle += Vector2(drag.y, drag.x) * (TAU / size.x)
+		_turn()
+
+
+func _draw() -> void:
+	var span := minf(size.x, size.y)
+	var center := size * 0.5
+	var bg := Color("21325a") if dark else Color("bce6f4")
+	var light := Color("465b91") if dark else Color("fff9e7")
+	_backdrop.gradient.colors = PackedColorArray([light, bg])
+	draw_texture_rect(_backdrop, Rect2(Vector2.ZERO, size), false)
+	if mode not in ["solo", "group"]:
+		return
+	# 画幅四角和低矮的转盘留在玩具后面，底边不占用检查轮廓的空间。
+	for x: float in [-1.0, 1.0]:
+		for y: float in [-1.0, 1.0]:
+			var corner := center + Vector2(x, y) * (center - Vector2.ONE * 18)
+			var points := PackedVector2Array(
+				[corner - Vector2(x * 14, 0), corner, corner - Vector2(0, y * 14)]
+			)
+			draw_polyline(points, Color(UI.IVORY if dark else UI.LINE, 0.50), 2.5, true)
+	var deck := center + Vector2.DOWN * span * (0.17 if mode == "group" else 0.238)
+	# 保持横向像素单位，避免抗锯齿的 1 像素过渡被放大成整圈模糊。
+	var squash := Vector2(1.0, 0.48 if mode == "group" else 0.29)
+	var radius := span * 0.46
+	draw_set_transform(deck + Vector2.DOWN * 13, 0, squash)
+	draw_circle(Vector2.ZERO, radius, UI.BLUE_LIP, true, -1, true)
+	draw_set_transform(deck + Vector2.DOWN * 7, 0, squash)
+	draw_circle(Vector2.ZERO, radius, UI.YELLOW, true, -1, true)
+	draw_set_transform(deck, 0, squash)
+	draw_circle(Vector2.ZERO, radius, UI.LINE if dark else Color.WHITE, true, -1, true)
+	draw_circle(
+		Vector2.ZERO,
+		radius * 0.94,
+		Color("3f5386") if dark else Color("e0f0fa"),
+		true,
+		-1,
+		true,
+	)
+	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+	for shadow: Rect2 in _shadows:
+		draw_texture_rect(_contact, Rect2(shadow.position - shadow.size, shadow.size * 2.0), false)
+
+
+func reset() -> void:
+	spinning = false
+	_angle = DEFAULT_ANGLE
+	arena.hide_table()
+	arena.show_menu()
+	for model: Node3D in display.get_children():
+		model.free()
+	arena.visible = mode in ["table", "slide"]
+	match mode:
+		"solo":
+			display.add_child(arena.create_item_model(DuelItems.get_item(item_id)))
+			_turn()
+		"group":
+			for id: String in ITEMS:
+				display.add_child(arena.create_item_model(DuelItems.get_item(id)))
+		"table":
+			var lineup := PackedStringArray(ITEMS)
+			arena.show_table(
+				{ "attempt": 1, "initial_pool": lineup, "player_remaining": lineup, "history": [] }
+			)
+			arena.select(item_id)
+		"slide":
+			var race := arena.race
+			if race.prepare_single(item_id, DuelItems.baseline_fixture(item_id)):
+				arena.show_launch({ "player_item": item_id })
+				if race.release():
+					arena.start_race()
+	frame_shot()
+
+
+func frame_shot() -> void:
+	if not is_node_ready() or size.x < 2 or size.y < 2:
+		return
+	if mode in ["solo", "group"] and display.get_child_count() == 0:
+		return
+	_shadows.clear()
+	queue_redraw()
+	var camera := pixels.cameras[0]
+	pixels.position = Vector2.ZERO
+	pixels.size = size
+	var scale_factor := 2 if pixel else 1
+	if mode == "table":
+		# 用完整手机视口计算正式选物机位，再裁掉 HUD 占位，保持物品的屏幕尺寸。
+		pixels.size = get_parent_control().size
+		_rig.update(
+			pixels,
+			{ "phase": DuelMatch.Phase.TABLETOP, "round_number": 1 },
+			0,
+			[],
+			null,
+			scale_factor,
+		)
+		var center := DuelCameraRig.TABLE + Vector3.BACK * 0.22
+		pixels.position.y = roundf(
+			size.y * 0.5 - camera.unproject_position(center).y * pixels.pixel_scale
+		)
+		return
+	pixels.configure(false, scale_factor)
+	if mode == "slide":
+		camera.keep_aspect = Camera3D.KEEP_WIDTH
+		camera.set_perspective(43.0, 0.01, 100)
+		_follow()
+		return
+	camera.transform = Transform3D(Basis.IDENTITY, Vector3.BACK)
+	camera.keep_aspect = Camera3D.KEEP_WIDTH
+	var span := minf(size.x, size.y)
+	if mode == "solo":
+		var dims := DuelItems.get_item(item_id).dimensions
+		var scale_px := span * 0.65 / dims[dims.max_axis_index()]
+		camera.set_orthogonal(size.x / scale_px, 0.01, 5)
+		_place(0, Vector2(0, -0.04), scale_px)
+	else:
+		var scale_px := span / 0.64
+		camera.set_orthogonal(size.x / scale_px, 0.01, 5)
+		_place(0, Vector2(-0.20, -0.06), scale_px, 0.36)
+		_place(1, Vector2(0.20, -0.12), scale_px, -0.33)
+		_place(2, Vector2(0.025, 0.195), scale_px, -0.38)
+
+
+func _turn() -> void:
+	var model := display.get_child(0) as Node3D
+	model.basis = Basis(Vector3.RIGHT, _angle.x) * Basis(Vector3.UP, _angle.y)
+
+
+func _place(index: int, offset: Vector2, scale_px: float, yaw := 0.0) -> void:
+	var model := display.get_child(index) as Node3D
+	var dims := DuelItems.get_item(ITEMS[index] if mode == "group" else item_id).dimensions
+	var center := offset * minf(size.x, size.y)
+	model.position = Vector3(center.x / scale_px, -center.y / scale_px, 0)
+	if mode == "group":
+		model.rotation = Vector3(0.26, yaw, 0)
+		if index == 2:
+			model.position.z = 0.22
+	var feet := size * 0.5 + center + Vector2.DOWN * dims.y * scale_px * 0.48
+	_shadows.append(Rect2(feet, Vector2(0.51, 0.11) * dims.x * scale_px))
+
+
+func _follow() -> void:
+	if arena.race.state in [DuelRace.State.EMPTY, DuelRace.State.ABORTED]:
+		return
+	var center := arena.race.lane_body(0).global_position
+	pixels.cameras[0].look_at_from_position(center + Vector3(-0.84, 0.69, 0.44), center)
+
+
+class StudioArena extends DuelArena:
+	var original := false
+	var _items: Dictionary[Node3D, DuelItems.Item] = { }
+	var _sources: Dictionary[MeshInstance3D, Material] = { }
+
+
+	func create_item_model(item: DuelItems.Item, _preview := true) -> Node3D:
+		var model := DuelItemModel.create(item)
+		_items[model] = item
+		# 单表面展示部件保留导入材质。切换时只替换材质，不重建刚体或重跑试滑。
+		for mesh: MeshInstance3D in DuelItemModel.meshes(model):
+			_sources[mesh] = mesh.get_surface_override_material(0)
+		model.tree_exiting.connect(_forget.bind(model), CONNECT_ONE_SHOT)
+		_shade(model)
+		return model
+
+
+	func start_race() -> void:
+		super.start_race()
+		# 摄影棚从侧面贴身跟拍，出发盒的近侧立柱会横穿玩具。
+		_doors.hide()
+
+
+	func switch_material() -> void:
+		original = not original
+		for model: Node3D in _items:
+			for mesh: MeshInstance3D in DuelItemModel.meshes(model):
+				mesh.material_override = null
+				mesh.set_surface_override_material(0, _sources[mesh])
+			_shade(model)
+
+
+	func _shade(model: Node3D) -> void:
+		if original:
+			VisualPrimitives.shade_meshes(DuelItemModel.meshes(model), DuelVisuals.TOON_LUT)
+		else:
+			DuelVisuals.shade_model(model, _items[model].id)
+
+
+	func _forget(model: Node3D) -> void:
+		_items.erase(model)
+		for mesh: MeshInstance3D in DuelItemModel.meshes(model):
+			_sources.erase(mesh)
+		_release_model(model)

@@ -397,6 +397,8 @@ func test_only_changed_portrait_pulses_and_reduced_motion_skips_scaling() -> voi
 
 func test_integer_scale_uses_even_low_height_and_native_overlay() -> void:
 	var pixels := _pixels(Vector2(1280, 720))
+	assert_vector(pixels.views[0].size).is_equal(Vector2i(1280, 720))
+	pixels.configure(false, 2)
 	assert_vector(pixels.views[0].size).is_equal(Vector2i(640, 360))
 	assert_int(pixels.pixel_scale).is_equal(2)
 	assert_int(pixels.views[0].msaa_3d).is_equal(Viewport.MSAA_DISABLED)
@@ -404,7 +406,7 @@ func test_integer_scale_uses_even_low_height_and_native_overlay() -> void:
 	assert_bool(pixels.views[0].use_taa).is_false()
 	assert_object(pixels.views[0].world_3d).is_same(pixels.views[1].world_3d)
 	pixels.size = Vector2(391, 845)
-	pixels.configure(true, 1.6)
+	pixels.configure(true, 3)
 	assert_int(pixels.pixel_scale).is_equal(3)
 	assert_vector(pixels.views[0].size).is_equal(Vector2i(131, 141))
 	assert_vector(pixels.views[1].size).is_equal(Vector2i(131, 141))
@@ -416,7 +418,7 @@ func test_integer_scale_uses_even_low_height_and_native_overlay() -> void:
 		assert_vector(screen.size).is_equal(Vector2(393, 423))
 	assert_float(screens[0].position.y).is_equal(423.0)
 	assert_float(screens[1].position.y).is_equal(0.0)
-	pixels.configure(false, 0.2)
+	pixels.configure(false, 0)
 	assert_vector(pixels.views[0].size).is_equal(Vector2i(391, 846))
 	assert_bool(screens[1].visible).is_false()
 	var shader := DuelVisuals.toon_material(Color.WHITE)

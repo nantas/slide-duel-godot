@@ -9,17 +9,14 @@ var views: Array[SubViewport] = []
 var pixel_scale := 1
 var split := false
 var _screens: Array[LaneScreen] = []
-var _dpr := 1.0
 var _rulers: Array[Line2D] = []
 var _pins: Array[Polygon2D] = []
 
 
-static func resolution(display: Vector2i, dpr: float) -> Dictionary:
-	var k := maxi(1, roundi(2.0 * dpr))
-	return {
-		"scale": k,
-		"low": Vector2i(ceili(float(display.x) / k), 2 * ceili(display.y / (2.0 * k))),
-	}
+## 每个 3D 像素占用的逻辑像素数与设备 DPR 无关。向上补齐偶数行，保证两条赛道等高。
+static func resolution(display: Vector2i, step: int = 1) -> Vector2i:
+	var k := maxi(1, step)
+	return Vector2i(ceili(float(display.x) / k), 2 * ceili(display.y / (2.0 * k)))
 
 
 func _ready() -> void:
@@ -61,11 +58,12 @@ func _ready() -> void:
 	_resize()
 
 
-func configure(dual: bool, dpr: float = 1.0) -> void:
-	if split == dual and is_equal_approx(dpr, _dpr):
+func configure(dual: bool, step: int = 1) -> void:
+	step = maxi(1, step)
+	if split == dual and step == pixel_scale:
 		return
 	split = dual
-	_dpr = dpr
+	pixel_scale = step
 	_resize()
 
 
@@ -107,9 +105,7 @@ func is_pin_visible(lane: int) -> bool:
 func _resize() -> void:
 	if views.is_empty() or size.x < 2 or size.y < 2:
 		return
-	var config := resolution(Vector2i(size.ceil()), _dpr)
-	pixel_scale = config.scale
-	var low: Vector2i = config.low
+	var low := resolution(Vector2i(size.ceil()), pixel_scale)
 	if split:
 		low.y = low.y >> 1
 	for lane: int in 2:

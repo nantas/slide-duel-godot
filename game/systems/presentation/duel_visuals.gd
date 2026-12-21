@@ -33,6 +33,14 @@ const EMOTIONS := [
 ]
 const MUSIC := ["champion_now", "victory_lap", "game_over"]
 const TOON_LUT := [72, 150, 214, 255]
+const TOY_SHADER := preload("res://systems/presentation/duel_toy.gdshader")
+const SHADOW_SHADER := preload("res://systems/presentation/duel_contact_shadow.gdshader")
+# x 为高光强度，y 为高光指数。陶瓷反光集中，橡胶反光宽而弱。
+const FINISHES := {
+	"piggy_bank": Vector2(0.25, 24.0),
+	"penguin_tumbler": Vector2(0.14, 15.0),
+	"rubber_ball": Vector2(0.095, 8.0),
+}
 const PULSE_UP := 0.10
 const PULSE_DOWN := 0.18
 const PULSE_PEAK := 1.25
@@ -47,7 +55,6 @@ static func layout(size: Vector2, insets: Vector4 = Vector4.ZERO) -> Dictionary:
 	return VisualPrimitives.layout(size, insets)
 
 
-## 分面直接按世界光照量化，避免受环境光和多光源叠加影响。保留模型的局部三平面纹理。
 static func clear_shader_cache() -> void:
 	VisualPrimitives.clear_shader_cache()
 
@@ -60,8 +67,41 @@ static func toon_material(
 	return VisualPrimitives.toon_material(color, texture, tile)
 
 
-static func shade_model(root: Node3D) -> void:
-	VisualPrimitives.shade_meshes(DuelItemModel.meshes(root), TOON_LUT)
+static func shade_model(root: Node3D, id: String) -> void:
+	var meshes := DuelItemModel.meshes(root)
+	if not FINISHES.has(id):
+		VisualPrimitives.shade_meshes(meshes, TOON_LUT)
+		return
+	var finish: Vector2 = FINISHES[id]
+	# 三件展示模型的每个部件只有一个纯色表面。同色部件共用实例，不改 GLB 原材质。
+	var paints: Dictionary[Color, ShaderMaterial] = { }
+	for mesh: MeshInstance3D in meshes:
+		var source := mesh.get_active_material(0) as StandardMaterial3D
+		if source == null:
+			continue
+		var tint := source.albedo_color
+		if not paints.has(tint):
+			var paint := ShaderMaterial.new()
+			paint.shader = TOY_SHADER
+			paint.set_shader_parameter("tint", tint)
+			paint.set_shader_parameter("gloss", finish.x)
+			paint.set_shader_parameter("shine", finish.y)
+			paint.set_shader_parameter("striped", id == "rubber_ball")
+			paints[tint] = paint
+		mesh.set_surface_override_material(0, paints[tint])
+
+
+static func contact_shadow(diameter: float) -> MeshInstance3D:
+	var plane := PlaneMesh.new()
+	plane.size = Vector2.ONE * diameter
+	var paint := ShaderMaterial.new()
+	paint.shader = SHADOW_SHADER
+	var shadow := MeshInstance3D.new()
+	shadow.name = "Shadow"
+	shadow.mesh = plane
+	shadow.material_override = paint
+	shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return shadow
 
 
 static func music_path(track: String) -> String:

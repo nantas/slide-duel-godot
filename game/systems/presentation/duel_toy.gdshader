@@ -1,0 +1,42 @@
+shader_type spatial;
+render_mode unshaded;
+
+uniform vec4 tint : source_color;
+uniform float gloss;
+uniform float shine;
+uniform bool striped;
+
+varying vec3 local_point;
+
+void vertex() {
+	local_point = VERTEX;
+}
+
+// 色带随球体转动。远景中细边淡出，让主带继续交代朝向。
+vec3 rubber_pattern(vec3 base) {
+	float seam = dot(normalize(local_point), normalize(vec3(0.36, 0.91, -0.20)));
+	float blur = max(0.012, fwidth(seam) * 0.55);
+	float main_band = 1.0 - smoothstep(0.12 - blur, 0.12 + blur, abs(seam - 0.105));
+	float trim = 1.0 - smoothstep(0.034 - blur, 0.034 + blur, abs(seam + 0.132));
+	trim *= 1.0 - smoothstep(0.023, 0.055, blur);
+	return mix(base, vec3(1.0, 0.935, 0.736), max(main_band, trim));
+}
+
+void fragment() {
+	vec3 base = tint.rgb;
+	if (striped) {
+		base = rubber_pattern(base);
+	}
+	vec3 normal = normalize(mat3(INV_VIEW_MATRIX) * NORMAL);
+	vec3 view = mat3(INV_VIEW_MATRIX) * VIEW;
+	vec3 key = normalize(vec3(-0.56, 0.84, 0.32));
+	float light = smoothstep(-0.56, 0.94, dot(normal, key));
+	vec3 fill = vec3(0.58, 0.54, 0.69) + vec3(0.065, 0.08, 0.095) * normal.y;
+	vec3 paint = base * mix(fill, vec3(1.09, 1.045, 1.01), light);
+	// 暗部留冷色补光，黑鳍与深蓝背景分离。
+	float edge = pow(1.0 - clamp(dot(normal, view), 0.0, 1.0), 3.0);
+	float highlight = pow(max(dot(normal, normalize(key + view)), 0.0), shine);
+	ALBEDO = paint + vec3(0.025, 0.029, 0.055) * (1.0 - light)
+		+ vec3(0.64, 0.80, 1.0) * edge * (0.078 + 0.15 * max(normal.y, 0.0))
+		+ vec3(1.0, 0.91, 0.81) * highlight * gloss;
+}

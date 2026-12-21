@@ -151,7 +151,7 @@ func _process(delta: float) -> void:
 		_panel.set_status(message)
 	if _pixels != null and _pixels.visible:
 		var lanes := _current_rig_lanes()
-		_rig.update(_pixels, _rig_view, delta, lanes, null, 1.0)
+		_rig.update(_pixels, _rig_view, delta, lanes)
 	if _quit_on_settle and _settle_reached:
 		_settle_hold += delta
 		if _settle_hold >= _settle_hold_limit:
@@ -464,7 +464,7 @@ func _on_camera_mode_selected(index: int) -> void:
 	_pixels.visible = use_rig
 	_overview_camera.current = not use_rig
 	if use_rig:
-		_rig.update(_pixels, _rig_view, 0.0, _current_rig_lanes(), null, 1.0)
+		_rig.update(_pixels, _rig_view, 0.0, _current_rig_lanes())
 
 
 func _open_load_dialog() -> void:
@@ -1398,7 +1398,7 @@ func _probe(args: PackedStringArray) -> void:
 		_arena.race.sampled.disconnect(on_step)
 		_arena.race.finished.disconnect(on_done)
 		if cam_mode == CAMERA_RIG:
-			_rig.update(_pixels, _rig_view, 0.0, _current_rig_lanes(), null, 1.0)
+			_rig.update(_pixels, _rig_view, 0.0, _current_rig_lanes())
 		if not headless:
 			await RenderingServer.frame_post_draw
 			await RenderingServer.frame_post_draw

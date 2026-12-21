@@ -1,77 +1,85 @@
-"""企鹅不倒翁：蓝色配重底座、黑色躯干与双鳍、白色肚皮护盾、双眼与高光和橙色喙。
-
-源坐标为 Z-up，脸朝 -Y。肚皮从略微放大的躯干上截取，因此贴合躯干棱面。
-"""
+"""企鹅不倒翁。Z 向上，脸朝 -Y。白肚皮沿眉弧收成心形，双鳍朝前下方弯曲。"""
 
 from __future__ import annotations
 
+from math import cos, pi, sin
 from pathlib import Path
 import sys
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).parent))
-from math import cos, pi, sin
-
-from _export_lib import export, extrude2d, loft, material, revolve, solid_part
+from _export_lib import cylinder, export, extrude2d, loft, material, revolve, solid_part, union
 
 
-BASE = [(0, -0.120), (0.024, -0.120), (0.047, -0.111), (0.069, -0.092), (0.085, -0.070), (0.090, -0.053), (0, -0.053)]
+# 配重上沿有一道凸起的扣圈，圈下的浅槽分隔底座和身体。
+BASE = [
+    (0, -0.120), (0.017, -0.120), (0.030, -0.117), (0.047, -0.110), (0.062, -0.100),
+    (0.074, -0.088), (0.084, -0.074), (0.090, -0.062), (0.089, -0.060), (0.087, -0.059),
+    (0.087, -0.057), (0, -0.057),
+]
+RIM = [(0, -0.057), (0.089, -0.057), (0.090, -0.055), (0.090, -0.051), (0.088, -0.049), (0, -0.049)]
 BODY = [
-    (0, -0.053), (0.090, -0.053), (0.091, -0.037), (0.087, -0.015), (0.080, 0.012), (0.075, 0.044),
-    (0.071, 0.073), (0.061, 0.095), (0.041, 0.113), (0.021, 0.119), (0, 0.120),
+    (0, -0.049), (0.087, -0.049), (0.090, -0.042), (0.091, -0.030), (0.089, -0.015),
+    (0.085, 0.000), (0.080, 0.017), (0.077, 0.034), (0.076, 0.052), (0.074, 0.069),
+    (0.069, 0.084), (0.060, 0.097), (0.048, 0.107), (0.034, 0.1145), (0.018, 0.119), (0, 0.120),
 ]
-# 肚皮护盾正视轮廓。顶部两道眉弧在额头中央下探。
-SHIELD = [
-    (-0.075, -0.053), (0.075, -0.053), (0.073, -0.034), (0.066, -0.012), (0.055, 0.011), (0.051, 0.028),
-    (0.051, 0.047), (0.050, 0.063), (0.045, 0.076), (0.037, 0.084), (0.027, 0.086), (0.018, 0.082),
-    (0.009, 0.075), (0, 0.072), (-0.009, 0.075), (-0.018, 0.082), (-0.027, 0.086), (-0.037, 0.084),
-    (-0.045, 0.076), (-0.050, 0.063), (-0.051, 0.047), (-0.051, 0.028), (-0.055, 0.011), (-0.066, -0.012),
-    (-0.073, -0.034),
+# 白色嵌片从腹部最宽处收进腰线，顶部在两眼间下探。
+BIB = [
+    (0, -0.048), (0.027, -0.047), (0.048, -0.044), (0.059, -0.038), (0.063, -0.029),
+    (0.063, -0.018), (0.060, -0.007), (0.053, 0.010), (0.052, 0.022), (0.056, 0.042),
+    (0.055, 0.059), (0.050, 0.073), (0.042, 0.082), (0.032, 0.086), (0.023, 0.085),
+    (0.015, 0.081), (0.007, 0.074), (0, 0.071),
 ]
-# 鳍的椭圆截面 (高度, 外移, X 半径, Y 半径)：向外下方偏移并在两端收圆。
-WING = [
-    (-0.044, 0.092, 0.005, 0.008), (-0.038, 0.094, 0.014, 0.016), (-0.023, 0.092, 0.018, 0.021),
-    (0.000, 0.084, 0.019, 0.022), (0.023, 0.072, 0.017, 0.021), (0.043, 0.060, 0.014, 0.017),
-    (0.058, 0.050, 0.008, 0.014),
+# 椭圆截面按 (高度, 左右偏移, 前后偏移, X 半径, Y 半径) 排列，鳍尖离开身体。
+FIN = [
+    (-0.042, 0.098, -0.018, 0.005, 0.008), (-0.039, 0.098, -0.017, 0.009, 0.014),
+    (-0.032, 0.097, -0.015, 0.013, 0.019), (-0.022, 0.094, -0.012, 0.016, 0.022),
+    (-0.008, 0.089, -0.008, 0.019, 0.024), (0.011, 0.081, -0.002, 0.020, 0.024),
+    (0.030, 0.074, 0.002, 0.019, 0.023), (0.044, 0.068, 0.003, 0.016, 0.019),
+    (0.054, 0.062, 0.004, 0.011, 0.014), (0.059, 0.060, 0.004, 0.006, 0.009),
 ]
-EYE = [(0, -0.015), (0.006, -0.013), (0.009, -0.009), (0.011, 0), (0.009, 0.009), (0.006, 0.013), (0, 0.015)]
-GLINT = [(0, -0.0026), (0.002, -0.0016), (0.0026, 0), (0.002, 0.0016), (0, 0.0026)]
-BEAK = [(0, -0.012), (0.009, -0.010), (0.014, -0.006), (0.017, -0.001), (0.017, 0.001), (0.014, 0.007), (0.008, 0.011), (0, 0.012)]
-
-
-def wing(side):
-    return loft([(z, [(side * x + rx * cos(k * pi / 6), 0.003 + ry * sin(k * pi / 6)) for k in range(12)])
-                 for z, x, rx, ry in WING])
-
-
-def eye(side):
-    return revolve(EYE, 8).scale(1, 0.54, 1).rot(0, side * 6, side * 25).move(side * 0.028, -0.066, 0.059)
-
-
-def glint(side):
-    return revolve(GLINT, 8).move(side * 0.028, -0.0716, 0.065)
+# 喙的上瓣较宽，沿咬合线往里收再接下瓣。
+BEAK = [
+    (0, -0.013), (0.009, -0.011), (0.015, -0.007), (0.017, -0.004), (0.016, -0.002),
+    (0.020, -0.001), (0.020, 0.002), (0.016, 0.007), (0.010, 0.011), (0, 0.012),
+]
 
 
 def build(parts):
-    base = revolve(BASE, 12).scale(0.90, 1.027777778, 1)
-    body = revolve(BODY, 12).scale(0.90, 1, 1)
-    # 正视轮廓经 rot(90, 0, 180) 立起，沿 -Y 穿过躯干前半。
-    shield = extrude2d(SHIELD, -0.100, -0.010).rot(90, 0, 180)
-    belly = body.scale(1.012, 1.011, 1).move(0, -0.0005, 0).intersect(shield)
-    eyes = eye(-1).add(eye(1))
-    highlights = glint(-1).add(glint(1))
-    beak = revolve(BEAK, 12).scale(1, 0.79, 1).move(0, -0.079, 0.034)
-    solid_part('base_blue', base, material('base_blue', (0.54, 0.64, 0.87), 0.90))
-    shell = body.add(wing(-1)).add(wing(1)).cut(belly).cut(eyes).cut(beak)
-    solid_part('body', shell, material('body_black', (0.15, 0.16, 0.19), 0.88))
-    solid_part('belly', belly.cut(eyes).cut(beak), material('belly_white', (0.95, 0.96, 0.98), 0.89))
-    eye_black = material('eye_black', (0.10, 0.11, 0.14), 0.84)
-    solid_part('eyes', eye(-1).cut(highlights), eye_black)
-    solid_part('eyes_2', eye(1).cut(highlights), eye_black)
-    eye_highlight = material('eye_highlight', (1.0, 1.0, 1.0), 0.87)
-    solid_part('highlights', glint(-1), eye_highlight)
-    solid_part('highlights_2', glint(1), eye_highlight)
-    solid_part('beak', beak, material('beak', (0.94, 0.67, 0.28), 0.85))
+    base = revolve(BASE, 24).scale(0.90, 0.0925 / 0.090, 1)
+    rim = revolve(RIM, 24).scale(0.90, 0.0925 / 0.090, 1)
+    body = revolve(BODY, 24).scale(0.90, 1, 1)
+    outline = BIB + [(-x, z) for x, z in reversed(BIB[1:-1])]
+    stamp = extrude2d(outline, -0.107, -0.034).rot(90, 0, 180)
+    belly = body.scale(1.012, 1.016, 1).intersect(stamp)
+    fin = loft([(z, [(x + rx * cos(k * pi / 6), y + ry * sin(k * pi / 6)) for k in range(12)])
+                for z, x, y, rx, ry in FIN])
+    fins = fin.mirror('x'), fin
+    beak = revolve(BEAK, 16).scale(1, 0.78, 1).move(0, -0.0769, 0.033)
+    bead = revolve([(sin(pi * i / 8), cos(pi * i / 8)) for i in range(8)] + [(0, -1)], 16)
+    eyes, glints = [], []
+    for side in (-1, 1):
+        center = (side * 0.029, -0.0685, 0.055)
+        eye = bead.scale(0.0118, 0.006, 0.014).rot(-8, side * 4, side * 25)
+        eyes.append(eye.move(*center))
+        spot = cylinder(0.0038, 0.010, 12, 'y').move(side * 0.002 - 0.002, -0.007, 0.004)
+        glints.append(eye.scale(1.08).intersect(spot).move(*center))
+
+    face = union(*eyes, *glints, beak)
+    shell = body.cut(belly).cut(union(*fins)).cut(face)
+    gold = material('beak', (1.0, 0.65, 0.16), 0.38)
+    solid_part('base_blue', base, material('base_blue', (0.27, 0.40, 0.80), 0.36))
+    solid_part('base_rim', rim, gold)
+    solid_part('body', shell, material('body_black', (0.115, 0.145, 0.30), 0.40))
+    solid_part('belly', belly.cut(face), material('belly_white', (1.0, 0.965, 0.90), 0.42))
+    solid_part('beak', beak, gold)
+    fin_blue = material('fin_blue', (0.21, 0.24, 0.51), 0.38)
+    black = material('eye_black', (0.09, 0.075, 0.16), 0.31)
+    white = material('eye_highlight', (1, 1, 1), 0.30)
+    for i, suffix in enumerate(('', '_2')):
+        solid_part('fin' + suffix, fins[i], fin_blue)
+        solid_part('eyes' + suffix, eyes[i].cut(glints[i]), black)
+        solid_part('highlights' + suffix, glints[i], white)
 
 
 if __name__ == '__main__':

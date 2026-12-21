@@ -20,6 +20,21 @@ func test_fixed_cast_uses_independent_models_without_gameplay_bodies() -> void:
 	assert_array(_poses(warmup)).is_not_equal(before)
 
 
+func test_ball_shadow_stays_on_table_and_shrinks_during_lift() -> void:
+	var warmup := _warmup()
+	warmup.pose_at(3.3, false)
+	var ball := warmup.get_node("RubberBall") as Node3D
+	var shadow := ball.get_node("Shadow") as MeshInstance3D
+	var start := shadow.global_transform
+	assert_object(shadow.material_override).is_instanceof(ShaderMaterial)
+	warmup.pose_at(4.43, false)
+	assert_float(shadow.global_position.y).is_equal_approx(start.origin.y, 0.0001)
+	assert_float(shadow.global_basis.x.length()).is_less(start.basis.x.length())
+	assert_float(shadow.global_basis.z.length()).is_less(start.basis.z.length())
+	warmup.pose_at(3.3, false)
+	assert_bool(shadow.global_transform.is_equal_approx(start)).is_true()
+
+
 func test_random_seek_restores_all_parts_and_clamps_both_ends() -> void:
 	var warmup := _warmup()
 	var first := _poses(warmup)

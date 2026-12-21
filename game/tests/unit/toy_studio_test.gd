@@ -1,0 +1,138 @@
+extends GdUnitTestSuite
+
+const SHELL := preload("res://scenes/preview_shell.tscn")
+const STUDIO := preload("res://playtests/toy_studio.gd")
+
+
+func test_portrait_turntable_drag_reset_and_comparison_controls() -> void:
+	var shell := auto_free(SHELL.instantiate()) as PreviewShell
+	add_child(shell)
+	assert_str(shell.active_case_id).is_equal("duel_main")
+	shell.open_query("?case=toy_studio")
+	var studio := shell.active_case as STUDIO
+	var stage := studio.stage
+	var window := get_window()
+	var previous := window.size
+	for screen: Vector2i in [Vector2i(360, 640), Vector2i(390, 844)]:
+		window.size = screen
+		await get_tree().process_frame
+		await get_tree().process_frame
+		assert_vector(studio.size).is_equal(Vector2(screen))
+		for button: Button in studio.find_children("*", "Button", false, false):
+			if button.visible:
+				var rect := button.get_global_rect()
+				assert_bool(studio.get_global_rect().encloses(rect)).is_true()
+				assert_bool(stage.get_global_rect().intersects(rect)).is_false()
+				assert_float(minf(rect.size.x, rect.size.y)).is_greater_equal(44)
+	assert_str(stage.item_id).is_equal("piggy_bank")
+	assert_int(stage.pixels.pixel_scale).is_equal(1)
+	var model := stage.display.get_child(0) as Node3D
+	var initial := model.transform
+	var touch := InputEventScreenTouch.new()
+	touch.pressed = true
+	touch.position = stage.get_global_rect().get_center()
+	window.push_input(touch, true)
+	var drag := InputEventScreenDrag.new()
+	drag.relative = Vector2(40, 16)
+	drag.position = touch.position + drag.relative
+	window.push_input(drag, true)
+	touch.position = drag.position
+	touch.pressed = false
+	window.push_input(touch, true)
+	var turned := model.transform
+	assert_bool(turned.is_equal_approx(initial)).is_false()
+	var mesh := DuelItemModel.meshes(model)[0]
+	var material := mesh.get_active_material(0)
+	for key: Key in [KEY_P, KEY_M, KEY_B]:
+		_press(key)
+	assert_bool(model.transform.is_equal_approx(turned)).is_true()
+	assert_int(stage.pixels.pixel_scale).is_equal(2)
+	assert_bool(stage.dark and stage.arena.original).is_true()
+	assert_bool(mesh.get_active_material(0) == material).is_false()
+	_tap(studio.get_node("Reset"))
+	var reset := stage.display.get_child(0) as Node3D
+	assert_bool(reset.transform.is_equal_approx(initial)).is_true()
+	assert_bool(stage.dark and stage.arena.original and stage.pixel).is_true()
+	shell.launch("")
+	window.size = previous
+
+
+func test_group_and_table_show_the_three_real_models() -> void:
+	var shell := auto_free(SHELL.instantiate()) as PreviewShell
+	add_child(shell)
+	shell.open_query(
+		"?case=toy_studio&mode=group&item=rubber_ball&material=original&bg=dark&pixel=1"
+	)
+	var studio := shell.active_case as STUDIO
+	var stage := studio.stage
+	assert_str(stage.item_id).is_equal("rubber_ball")
+	assert_bool(stage.dark and stage.arena.original and stage.pixel).is_true()
+	assert_int(stage.display.get_child_count()).is_equal(3)
+	for model: Node3D in stage.display.get_children():
+		assert_bool(DuelItemModel.meshes(model).is_empty()).is_false()
+	_press(KEY_3)
+	assert_bool(stage.arena.table.is_visible_in_tree()).is_true()
+	assert_vector(stage.pixels.size).is_equal(studio.size)
+	for id: String in ["piggy_bank", "penguin_tumbler", "rubber_ball"]:
+		var body := stage.arena.table.body_for(id)
+		assert_str(body.item.id).is_equal(id)
+		var point := stage.pixels.cameras[0].unproject_position(body.global_position)
+		var screen := stage.pixels.global_position + point * stage.pixels.pixel_scale
+		assert_bool(stage.get_global_rect().has_point(screen)).is_true()
+	_press(KEY_2)
+	_tap(studio.get_node("PenguinTumbler"))
+	assert_str(stage.mode).is_equal("solo")
+	assert_str(stage.item_id).is_equal("penguin_tumbler")
+	assert_int(stage.display.get_child_count()).is_equal(1)
+
+
+func test_slide_uses_selected_body_and_restarts_from_the_same_pose() -> void:
+	var shell := auto_free(SHELL.instantiate()) as PreviewShell
+	add_child(shell)
+	shell.open_query("?case=toy_studio&mode=slide&item=piggy_bank")
+	var studio := shell.active_case as STUDIO
+	var race := studio.stage.arena.race
+	for id: String in ["piggy_bank", "penguin_tumbler", "rubber_ball"]:
+		_tap(studio.get_node(NodePath(id.to_pascal_case())))
+		var doors := studio.stage.arena.get_node("LaunchDoors") as Node3D
+		assert_bool(doors.is_visible_in_tree()).is_false()
+		var initial: Array = race.launch_record().initial
+		assert_int(initial.size()).is_equal(1)
+		assert_str(initial[0].item).is_equal(id)
+		for tick: int in 8:
+			await get_tree().physics_frame
+		assert_int(race.state).is_equal(DuelRace.State.RUNNING)
+		var body := race.lane_body(0)
+		assert_bool(body.position.is_equal_approx(initial[0].transform.origin)).is_false()
+		var step := race.steps
+		_press(KEY_M)
+		assert_int(race.steps).is_equal(step)
+		assert_bool(body == race.lane_body(0)).is_true()
+		_tap(studio.get_node("Reset"))
+		assert_int(race.state).is_equal(DuelRace.State.QUEUED)
+		assert_array(race.launch_record().initial).is_equal(initial)
+	for tick: int in 900:
+		await get_tree().physics_frame
+		if race.state in [DuelRace.State.ABORTED, DuelRace.State.FINISHED]:
+			break
+	assert_dict(race.first_anomaly()).is_empty()
+	assert_int(race.state).is_equal(DuelRace.State.FINISHED)
+	assert_float(race.telemetry(0).s).is_greater(0.0)
+	_press(KEY_1)
+	assert_int(race.state).is_equal(DuelRace.State.EMPTY)
+	assert_str(studio.stage.item_id).is_equal("rubber_ball")
+
+
+func _press(code: Key) -> void:
+	var key := InputEventKey.new()
+	key.keycode = code
+	key.pressed = true
+	get_window().push_input(key, true)
+
+
+func _tap(button: Button) -> void:
+	for down: bool in [true, false]:
+		var touch := InputEventScreenTouch.new()
+		touch.position = button.get_global_rect().get_center()
+		touch.pressed = down
+		get_window().push_input(touch, true)
