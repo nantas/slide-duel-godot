@@ -27,6 +27,11 @@
 /game/windows/
 /game/linux/
 
+# 预演视频只作为 PR 附件交付。
+/experimental/**/*.mp4
+/experimental/**/*.mov
+/experimental/**/*.webm
+
 # Export presets with sensitive info (uncomment if needed)
 # export_presets.cfg
 
