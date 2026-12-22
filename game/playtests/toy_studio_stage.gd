@@ -41,7 +41,7 @@ func _ready() -> void:
 	add_child(_rig)
 	add_child(pixels)
 	pixels.add_child(_ramp_hint)
-	pixels.views[0].transparent_bg = true
+	pixels.enable_transparent_background(DuelPixelViewport.PLAYER)
 	resized.connect(frame_shot)
 
 

@@ -57,6 +57,14 @@ func _ready() -> void:
 	_resize()
 
 
+func enable_transparent_background(lane: int) -> void:
+	views[lane].transparent_bg = true
+	# MSAA 已按覆盖率加权边缘颜色，叠到背景上时不能再乘一次透明度。
+	var blend := CanvasItemMaterial.new()
+	blend.blend_mode = CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA
+	_screens[lane].material = blend
+
+
 func configure(dual: bool, step: int = 1) -> void:
 	step = maxi(1, step)
 	if split == dual and step == pixel_scale:

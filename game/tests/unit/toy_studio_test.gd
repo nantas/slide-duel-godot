@@ -68,6 +68,25 @@ func test_portrait_turntable_drag_reset_and_comparison_controls() -> void:
 	window.size = previous
 
 
+func test_studio_composites_the_transparent_view_with_premultiplied_alpha() -> void:
+	var shell := auto_free(SHELL.instantiate()) as PreviewShell
+	add_child(shell)
+	shell.open_query("?case=toy_studio&mode=group")
+	var studio := shell.active_case as STUDIO
+	var pixels := studio.stage.pixels
+	var screens := pixels.find_children("*", "TextureRect", false, false)
+	var screen := screens[DuelPixelViewport.PLAYER] as TextureRect
+	var view := pixels.views[DuelPixelViewport.PLAYER]
+	assert_object(screen.texture).is_same(view.get_texture())
+	assert_bool(view.transparent_bg).is_true()
+	assert_int(view.msaa_3d).is_equal(Viewport.MSAA_4X)
+	var blend := screen.material as CanvasItemMaterial
+	assert_object(blend).is_not_null()
+	if blend != null:
+		assert_int(blend.blend_mode).is_equal(CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA)
+	shell.launch("")
+
+
 func test_group_and_table_show_the_three_real_models() -> void:
 	var shell := auto_free(SHELL.instantiate()) as PreviewShell
 	add_child(shell)
