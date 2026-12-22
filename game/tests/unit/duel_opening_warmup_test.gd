@@ -151,6 +151,8 @@ func test_visual_moves_and_stationary_reduced_camera() -> void:
 
 
 func test_world_camera_frames_the_featured_meshes_on_both_phone_sizes() -> void:
+	var game := DuelMatch.new(DuelItems.validated_fixture_ids(), 723)
+	game.start_match()
 	var warmup := _warmup()
 	warmup.position = Vector3(-4.0, 0.78, 1.2)
 	var viewport := auto_free(SubViewport.new()) as SubViewport
@@ -167,6 +169,11 @@ func test_world_camera_frames_the_featured_meshes_on_both_phone_sizes() -> void:
 	}
 	for size: Vector2i in [Vector2i(360, 640), Vector2i(390, 844)]:
 		viewport.size = size
+		var hud := auto_free(DuelStageHud.new()) as DuelStageHud
+		hud.size = Vector2(size)
+		add_child(hud)
+		hud.present(game.snapshot())
+		var caption := hud.find_child("OpeningCaption", true, false) as Control
 		for id: String in shots:
 			var model := warmup.get_node(NodePath(id.to_pascal_case())) as Node3D
 			for time: float in shots[id]:
@@ -184,6 +191,12 @@ func test_world_camera_frames_the_featured_meshes_on_both_phone_sizes() -> void:
 				assert_float(bounds.size.x).override_failure_message(message).is_greater(
 					size.x * 0.45
 				)
+				if id == "plunger":
+					hud.seek_opening(DuelOpeningFilm.WARMUP + time)
+					assert_bool(caption.visible).is_true()
+					assert_float(bounds.end.y) \
+							.override_failure_message("吸盘被字幕挡住 %s @ %s s" % [size, time]) \
+							.is_less(caption.position.y)
 
 
 func test_lift_cut_matches_projected_center_outline_and_tremor() -> void:

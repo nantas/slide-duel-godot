@@ -37,11 +37,11 @@
 
 ## 体验测试（Playtest）
 
-查看[三件玩具试样记录](docs/toy-art-study.md)复现摄影棚、正式开场和 Blender 转台，或阅读 [Kenney Food Kit 技法拆解](docs/kenney-food-kit.md)。
+查看[十三件玩具的造型记录](docs/toy-art-study.md)复现摄影棚、正式开场和 Blender 转台，或阅读 [Kenney Food Kit 技法拆解](docs/kenney-food-kit.md)。
 
 统一 Web 预览由 [PreviewShell](game/scenes/preview_shell.gd) 挂载。运行 `just preview` 后，在网址中用 `case` 选择 `duel_main`、`physics_lab`、`toy_studio`、`items`、`items_tall`、`duel_showcase`、`smoke`。其中 `physics_lab` 支持 9 个 `preset` 值：`nunchaku`、`hotdog`、`rope_limit`、`joint_dof`、`jointed`、`overtake`、`wall_rebound`、`same_cell`、`catalog`。
 
-[玩具摄影棚](game/playtests/toy_studio.tscn) 的入口为 `?case=toy_studio`。拖动转台或点「自动转动」查看玩具。按 `1` 到 `4` 切换转台、合照、选物尺寸和试滑，按 `A`、`S`、`D` 选择小猪、企鹅和橡胶球。`T` 切换自动转动，`R` 复位或按相同初态再滑一次。`P`、`M`、`B` 分别切换分辨率、材质和背景。材质键在「渐变色带」「原材质」「纯色柔光」间循环。选择 `?case=toy_studio&mode=group&material=plain` 可直接观察同一组模型关闭色带后的效果。可用 `?case=toy_studio&mode=slide&item=rubber_ball` 直接试滑，或加上 `pixel=1&material=original&bg=dark` 复现粗像素、原材质和暗背景。
+[玩具摄影棚](game/playtests/toy_studio.tscn) 的入口为 `?case=toy_studio`。拖动转台或点「自动转动」查看玩具。按 `1` 到 `4` 切换转台、合照、选物尺寸和试滑，点「换组」或按 `N` 浏览五组共十三件玩具。按 `A`、`S`、`D` 选择当前组从左到右的物品。`T` 切换自动转动，`R` 复位或按相同初态再滑一次。`P`、`M`、`B` 分别切换分辨率、材质和背景。材质键在「渐变色带」「原材质」「纯色柔光」间循环。选择 `?case=toy_studio&mode=group&material=plain` 可直接观察同一组模型关闭色带后的效果。可用 `?case=toy_studio&mode=slide&item=rubber_ball` 直接试滑，或加上 `pixel=1&material=original&bg=dark` 复现粗像素、原材质和暗背景。
 
 统一预览还支持 `mode=single` 与 `item` 直达单物体验证及 13 类机械约束原型（如 `?case=physics_lab&mode=single&item=proto_spring`），`review` 指定物品审阅队列，`compare` 指定基线对比，`tall` 切换长屏参数，`seed` 固定随机种子。常用查询参数为 `case`、`preset`、`mode`、`item`、`review`、`compare`、`tall`、`seed`。例如 `?case=physics_lab&preset=nunchaku`、`?case=physics_lab&mode=single&item=proto_spring` 和 `?case=physics_lab&review=hotdog&compare=baseline`。
 

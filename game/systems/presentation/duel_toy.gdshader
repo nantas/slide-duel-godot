@@ -42,13 +42,20 @@ void fragment() {
 		base = rubber_pattern(base);
 	}
 	if (pattern_scale > 0.0) {
-		// 网罩随物品转动，缩到选物尺寸时淡出过密的网孔。
+		// 纹理随物品转动，缩到选物尺寸时淡出过密的细节。
 		vec3 point = local_point * pattern_scale;
 		vec3 weights = abs(local_normal);
 		vec2 uv = weights.x > weights.z ? point.zy : point.xy;
 		if (weights.y > max(weights.x, weights.z)) { uv = point.xz; }
 		float detail = 1.0 - smoothstep(0.04, 0.16, length(fwidth(point)));
-		base *= mix(vec3(0.42, 0.49, 0.60), texture(pattern, uv).rgb, 0.78 * detail);
+		vec3 texel = texture(pattern, uv).rgb;
+		if (strip.x > 0.0) {
+			// 色带决定明暗和色相，纹理只补充孔洞、木纹和绒面的局部变化。
+			float relief = dot(texel - tint.rgb, vec3(0.30, 0.59, 0.11));
+			base *= 1.0 + clamp(1.25 * relief, -0.65, 0.18) * detail;
+		} else {
+			base = mix(vec3(0.42, 0.49, 0.60), texel, 0.78 * detail);
+		}
 	}
 	vec3 normal = normalize(mat3(INV_VIEW_MATRIX) * NORMAL);
 	// 主体朝外的面混入径向法线，保留剪影和接缝内壁。

@@ -5,6 +5,8 @@ const GROUPS := [
 	["piggy_bank", "penguin_tumbler", "rubber_ball"],
 	["mug", "microphone", "book"],
 	["stapler", "balloon"],
+	["paper_ball", "plunger"],
+	["soap", "sponge", "poop_plush"],
 ]
 const MODES := ["solo", "group", "table", "slide"]
 const DEFAULT_ANGLE := Vector2(0.27, -0.40)
@@ -125,6 +127,10 @@ func reset() -> void:
 			_angle = Vector2(1.04, -0.39)
 		"stapler":
 			_angle = Vector2(0.39, -0.99)
+		"soap", "sponge":
+			_angle = Vector2(0.56, -0.46)
+		"poop_plush":
+			_angle = Vector2(0.12, -0.22)
 		_:
 			_angle = DEFAULT_ANGLE
 	arena.hide_table()
@@ -202,10 +208,11 @@ func frame_shot() -> void:
 		var dims := DuelItems.get_item(item_id).dimensions
 		var scale_px := span * 0.65 / dims[dims.max_axis_index()]
 		camera.set_orthogonal(size.x / scale_px, 0.01, 5)
-		_place(0, Vector2(0, 0.04 if item_id == "stapler" else -0.04), scale_px)
+		var offset_y := 0.04 if item_id in ["stapler", "soap", "sponge"] else -0.04
+		_place(0, Vector2(0, offset_y), scale_px)
 	else:
 		var group := group_index()
-		var scale_px := span / (0.64 if group == 0 else 0.82)
+		var scale_px: float = span / [0.64, 0.82, 0.82, 0.64, 0.71][group]
 		camera.set_orthogonal(size.x / scale_px, 0.01, 5)
 		match group:
 			0:
@@ -219,6 +226,13 @@ func frame_shot() -> void:
 			2:
 				_place(0, Vector2(-0.22, 0.10), scale_px, -1.06, 0.40)
 				_place(1, Vector2(0.19, -0.09), scale_px, -0.38)
+			3:
+				_place(0, Vector2(-0.21, 0.06), scale_px, -0.44)
+				_place(1, Vector2(0.18, -0.085), scale_px, 0.33, 0.18)
+			4:
+				_place(0, Vector2(-0.21, -0.045), scale_px, 0.36, 0.59)
+				_place(1, Vector2(0.21, -0.06), scale_px, -0.35, 0.49)
+				_place(2, Vector2(0.0, 0.17), scale_px, -0.20, 0.12)
 
 
 func _turn() -> void:
@@ -239,7 +253,7 @@ func _place(index: int, offset: Vector2, scale_px: float, yaw := 0.0, pitch := 0
 	var width := dims.x
 	var drop := dims.y * 0.48
 	# 扁平物品按摆放角度投影。气球只在扎口下留一小片影子。
-	if id in ["stapler", "book"]:
+	if id in ["stapler", "book", "soap", "sponge"]:
 		var projected := Transform3D(model.basis, Vector3.ZERO) * AABB(-dims * 0.5, dims)
 		width = projected.size.x * 0.86
 		drop = projected.size.y * 0.42

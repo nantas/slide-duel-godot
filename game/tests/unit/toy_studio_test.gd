@@ -138,7 +138,10 @@ func test_studio_switches_sets_without_changing_view_or_material() -> void:
 	)
 	_press(KEY_2)
 	assert_int(stage.display.get_child_count()).is_equal(3)
+	_press(KEY_M)
+	assert_int(stage.arena.finish).is_equal(FINISH.ORIGINAL)
 	_tap(studio.get_node("Next"))
+	assert_int(stage.arena.finish).is_equal(FINISH.ORIGINAL)
 	assert_str(stage.mode).is_equal("group")
 	assert_int(stage.display.get_child_count()).is_equal(2)
 	assert_bool(stage.dark).is_true()
@@ -146,9 +149,40 @@ func test_studio_switches_sets_without_changing_view_or_material() -> void:
 	_press(KEY_3)
 	for id: String in ["stapler", "balloon"]:
 		assert_str(stage.arena.table.body_for(id).item.id).is_equal(id)
+	for first: String in ["paper_ball", "soap"]:
+		_press(KEY_N)
+		assert_str(stage.item_id).is_equal(first)
+		assert_str(stage.mode).is_equal("table")
+		assert_int(stage.arena.finish).is_equal(FINISH.ORIGINAL)
 	_press(KEY_N)
 	assert_str(stage.item_id).is_equal("piggy_bank")
 	assert_str(stage.mode).is_equal("table")
+	shell.launch("")
+
+
+func test_every_base_item_is_selectable_in_one_studio_set() -> void:
+	var shell := auto_free(SHELL.instantiate()) as PreviewShell
+	add_child(shell)
+	shell.open_query("?case=toy_studio&item=poop_plush&mode=group")
+	var studio := shell.active_case as STUDIO
+	var stage := studio.stage
+	assert_str(stage.item_id).is_equal("poop_plush")
+	var seen: Array[String] = []
+	for group: int in STUDIO.STAGE.GROUPS.size():
+		assert_int(stage.display.get_child_count()).is_equal(stage.lineup().size())
+		for id: String in stage.lineup():
+			var button := studio.get_node(NodePath(id.to_pascal_case())) as Button
+			assert_bool(button.is_visible_in_tree()).is_true()
+			_tap(button)
+			assert_str(stage.item_id).is_equal(id)
+			assert_str(stage.mode).is_equal("solo")
+			assert_str(stage.display.get_child(0).scene_file_path).is_equal(
+				DuelItems.get_item(id).model_path
+			)
+			seen.append(id)
+			_press(KEY_2)
+		_tap(studio.get_node("Next"))
+	assert_array(seen).contains_exactly_in_any_order(DuelItems.DISPLAY_IDS)
 	shell.launch("")
 
 

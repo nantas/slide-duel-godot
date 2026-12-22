@@ -12,6 +12,11 @@ const NAMES := {
 	"book": "书本",
 	"stapler": "订书机",
 	"balloon": "气球",
+	"paper_ball": "纸团",
+	"plunger": "马桶搋子",
+	"soap": "肥皂",
+	"sponge": "海绵",
+	"poop_plush": "毛绒玩具",
 }
 
 var _buttons: Dictionary[String, Button] = { }

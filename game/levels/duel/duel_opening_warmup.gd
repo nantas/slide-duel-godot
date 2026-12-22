@@ -87,7 +87,8 @@ func camera_at(seconds: float, reduced_motion: bool) -> Dictionary:
 		return _shot(target, Vector3(0, 0.15, 0.65), 51.0)
 	if t < SOAP_START:
 		var drop := _beat(t, 1.77, 1.96, 2.08)
-		return _shot(Vector3(0.36, 0.22 + 0.07 * drop, -0.22), Vector3(0.08, 0.13, 0.66), 48.0)
+		# 取景下移并后退，给吸盘落地和回摆留出字幕上方的空间。
+		return _shot(Vector3(0.36, 0.19 + 0.07 * drop, -0.22), Vector3(0.08, 0.13, 0.70), 48.0)
 	if t < STAPLER_START:
 		var target := Vector3(-0.34, 0.035, -0.17) + _soap_travel(t) * 0.78
 		return _shot(target, Vector3(-0.11, 0.31, 0.44), 49.0)

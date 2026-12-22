@@ -49,6 +49,12 @@ const STRIPS := [
 	"beak",
 	"rubber",
 	"eye_black",
+	"paper",
+	"rubber_cup",
+	"plunger_handle",
+	"soap",
+	"sponge",
+	"plush_pink",
 ]
 # 颜色相近的部件共用一条色带，材质名保留各自的模型语义。
 const SHARED_STRIPS := {
@@ -56,7 +62,7 @@ const SHARED_STRIPS := {
 	"pages": "belly_white",
 	"cover": "base_blue",
 	"bookmark": "ear_inner",
-	"handle": "body_black",
+	"microphone_handle": "body_black",
 	"arm_upper": "fin_blue",
 	"base": "body_black",
 	"balloon": "cheek_pink",
@@ -69,6 +75,7 @@ const ROUNDNESS := {
 	"base_blue": 0.36,
 	"rubber": 0.54,
 	"balloon": 0.38,
+	"plush_pink": 0.14,
 }
 const SHADOW_SHADER := preload("res://systems/presentation/duel_contact_shadow.gdshader")
 # x 为高光强度，y 为高光指数。陶瓷反光集中，橡胶反光宽而弱。
@@ -81,6 +88,11 @@ const FINISHES := {
 	"balloon": Vector2(0.40, 36.0),
 	"penguin_tumbler": Vector2(0.14, 15.0),
 	"rubber_ball": Vector2(0.095, 8.0),
+	"paper_ball": Vector2(0.025, 9.0),
+	"plunger": Vector2(0.11, 15.0),
+	"soap": Vector2(0.19, 38.0),
+	"sponge": Vector2(0.045, 8.0),
+	"poop_plush": Vector2(0.055, 7.0),
 }
 const PULSE_UP := 0.10
 const PULSE_DOWN := 0.18
@@ -120,9 +132,13 @@ static func shade_model(root: Node3D, id: String, use_palette := true) -> void:
 		var source := mesh.get_active_material(0) as StandardMaterial3D
 		if source == null:
 			continue
-		var tint := source.albedo_color
+		var raw := mesh.mesh.surface_get_material(0) as StandardMaterial3D
+		var tint := raw.albedo_color
 		var strip := Vector3.ZERO
-		var surface := mesh.mesh.surface_get_material(0).resource_name
+		var surface := raw.resource_name
+		# 麦克风和搋子在 GLB 中都叫 handle，分别使用深蓝与木色。
+		if surface == "handle":
+			surface = id + "_handle"
 		var slot := STRIPS.find(SHARED_STRIPS.get(surface, surface))
 		if use_palette and slot >= 0:
 			var box := mesh.mesh.get_aabb()
@@ -139,7 +155,7 @@ static func shade_model(root: Node3D, id: String, use_palette := true) -> void:
 			paint.set_shader_parameter("gloss", finish.x)
 			paint.set_shader_parameter("shine", finish.y)
 			paint.set_shader_parameter("striped", id == "rubber_ball")
-			if source.albedo_texture != null:
+			if use_palette and source.albedo_texture != null:
 				paint.set_shader_parameter("pattern", source.albedo_texture)
 				paint.set_shader_parameter("pattern_scale", source.uv1_scale.x)
 			paints[key] = paint

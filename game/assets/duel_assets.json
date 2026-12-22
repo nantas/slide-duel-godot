@@ -6,7 +6,7 @@
       "target": "assets/duel_local/models/sponge.glb",
       "tool": "Blender",
       "version": "5.3.1",
-      "sha256": "0f3c8248d8f93928c6f9b05362a52cc361a2aa7ecab33d31ec01cafa1bb93ae0",
+      "sha256": "ccf5c2036910fad6add76d7cf94722df392d8935a405827d8918684ef9fd7e42",
       "license": "Project original. All rights reserved.",
       "provenance": "Original model created for this project during the nantas/slide-duel Three.js prototype; rebuilt as semantic bpy modeling code with the same parts, materials and bounds.",
       "dimensions": [
@@ -309,7 +309,7 @@
       "target": "assets/duel_local/models/soap.glb",
       "tool": "Blender",
       "version": "5.3.1",
-      "sha256": "c49bfbdf2e7537f3bd911df3c315f2ecc4f5cfdb4de5c52ebc39c17a5c919ab2",
+      "sha256": "dcf58b8c59714fa1a26700fcc373f57d64d72a13fc7deb510cc5b39d191aad52",
       "license": "Project original. All rights reserved.",
       "provenance": "Original model created for this project during the nantas/slide-duel Three.js prototype; rebuilt as semantic bpy modeling code with the same parts, materials and bounds.",
       "dimensions": [
@@ -389,7 +389,7 @@
       "target": "assets/duel_local/models/paper_ball.glb",
       "tool": "Blender",
       "version": "5.3.1",
-      "sha256": "51e5bafc730e1a14094ff040594a1e746e4f4f4a88e72a49aaba8ebea9dbf31d",
+      "sha256": "747ee4ad6428cf9122d3b7b4987a89e468f7b76601c380c9c2b696a80a5888d8",
       "license": "Project original. All rights reserved.",
       "provenance": "Original model created for this project during the nantas/slide-duel Three.js prototype; rebuilt as semantic bpy modeling code with the same parts, materials and bounds.",
       "dimensions": [
@@ -600,7 +600,7 @@
       "target": "assets/duel_local/models/plunger.glb",
       "tool": "Blender",
       "version": "5.3.1",
-      "sha256": "bd860fd7789b296eeb4e132c53ec9a5529f0c4b73c99dcbb165f7478ca2a3c9e",
+      "sha256": "95e217ecc5bb013c397c14b0dbff705311240a383ad81d7d49677056dc01d39f",
       "license": "Project original. All rights reserved.",
       "provenance": "Original model created for this project during the nantas/slide-duel Three.js prototype; rebuilt as semantic bpy modeling code with the same parts, materials and bounds.",
       "dimensions": [
@@ -967,7 +967,7 @@
       "target": "assets/duel_local/models/poop_plush.glb",
       "tool": "Blender",
       "version": "5.3.1",
-      "sha256": "1157325af3ae723bf8fc492f0392111dc3629b2b8b5f95331ce9fa017ef3c522",
+      "sha256": "baad03b1e475176ea4145bff4ce546cb8347c1a89c9255b33fa6a0a57e164eca",
       "license": "Project original. All rights reserved.",
       "provenance": "Original model created for this project during the nantas/slide-duel Three.js prototype; rebuilt as semantic bpy modeling code with the same parts, materials and bounds.",
       "dimensions": [
@@ -1002,79 +1002,79 @@
         "cheeks": {
           "material": "cheek_mint",
           "dimensions": [
-            0.01691,
-            0.0101,
-            0.01328
+            0.02057,
+            0.012,
+            0.01403
           ],
           "center": [
-            -0.0415,
-            0.013,
-            0.0668
+            -0.055,
+            -0.006,
+            0.0745
           ]
         },
         "cheeks_2": {
           "material": "cheek_mint",
           "dimensions": [
-            0.01691,
-            0.0101,
-            0.01328
+            0.02057,
+            0.012,
+            0.01403
           ],
           "center": [
-            0.0415,
-            0.013,
-            0.0668
+            0.055,
+            -0.006,
+            0.0745
           ]
         },
         "face": {
           "material": "face_blue",
           "dimensions": [
-            0.084,
-            0.0485,
-            0.06501
+            0.078,
+            0.032,
+            0.029
           ],
           "center": [
             0.0,
-            -0.01125,
-            0.05751
+            -0.02,
+            0.0795
           ]
         },
         "face_2": {
           "material": "face_blue",
           "dimensions": [
-            0.01096,
-            0.01024,
-            0.00864
+            0.02008,
+            0.02499,
+            0.0136
           ],
           "center": [
-            -0.017,
-            0.018,
-            0.0705
+            -0.029,
+            0.01,
+            0.084
           ]
         },
         "face_3": {
           "material": "face_blue",
           "dimensions": [
-            0.01096,
-            0.01024,
-            0.00864
+            0.02008,
+            0.02499,
+            0.0136
           ],
           "center": [
-            0.017,
-            0.018,
-            0.0705
+            0.029,
+            0.01,
+            0.084
           ]
         },
         "smile": {
           "material": "mouth_white",
           "dimensions": [
-            0.067,
-            0.0305,
-            0.06738
+            0.058,
+            0.016,
+            0.02961
           ],
           "center": [
             0.0,
-            -0.01325,
-            0.05869
+            -0.022,
+            0.07881
           ]
         }
       }

@@ -20,7 +20,7 @@ func test_visual_primitives_cover_motion_layout_and_shader_cache() -> void:
 
 func test_toy_finishes_preserve_source_colors_and_only_mark_the_ball() -> void:
 	var gloss: Array[float] = []
-	for id: String in ["piggy_bank", "penguin_tumbler", "rubber_ball", "soap"]:
+	for id: String in ["piggy_bank", "penguin_tumbler", "rubber_ball", "soap", "hotdog"]:
 		var model := auto_free(DuelItemModel.create(DuelItems.get_item(id))) as Node3D
 		DuelVisuals.shade_model(model, id)
 		var parts := DuelItemModel.meshes(model)
@@ -30,16 +30,49 @@ func test_toy_finishes_preserve_source_colors_and_only_mark_the_ball() -> void:
 			var paint := mesh.get_active_material(0) as ShaderMaterial
 			assert_object(paint).is_not_null()
 			assert_that(paint.get_shader_parameter("tint")).is_equal(source.albedo_color)
-			if id == "soap":
+			if id == "hotdog":
 				assert_vector(paint.get_shader_parameter("bands")).is_equal(
 					Vector4(72, 150, 214, 255)
 				)
 			else:
+				assert_object(paint.shader).is_same(DuelVisuals.TOY_SHADER)
 				assert_bool(paint.get_shader_parameter("striped")).is_equal(id == "rubber_ball")
 				if mesh == parts.front():
 					gloss.append(paint.get_shader_parameter("gloss"))
 	assert_float(gloss[0]).is_greater(gloss[1])
 	assert_float(gloss[1]).is_greater(gloss[2])
+
+
+func test_materials_keep_their_own_patterns_and_handle_colors() -> void:
+	var handles: Dictionary[String, float] = { }
+	for id: String in ["microphone", "plunger", "sponge", "poop_plush", "paper_ball", "soap"]:
+		var item := DuelItems.get_item(id)
+		var model := auto_free(DuelItemModel.create(item)) as Node3D
+		DuelVisuals.shade_model(model, id)
+		for mesh: MeshInstance3D in DuelItemModel.meshes(model):
+			var surface := mesh.mesh.surface_get_material(0).resource_name
+			var paint := mesh.get_active_material(0) as ShaderMaterial
+			assert_object(paint.shader).is_same(DuelVisuals.TOY_SHADER)
+			var strip: Vector3 = paint.get_shader_parameter("strip")
+			if surface == "handle":
+				handles[id] = strip.x
+			if surface in ["handle", "rubber_cup", "paper", "soap", "sponge", "plush_pink"]:
+				assert_float(strip.x).is_between(0.001, 0.999)
+			var textured := (
+				not item.texture_path.is_empty()
+				and (item.texture_material.is_empty() or surface == item.texture_material)
+			)
+			if textured:
+				assert_object(paint.get_shader_parameter("pattern")).is_same(
+					load(item.texture_path)
+				)
+				assert_float(paint.get_shader_parameter("pattern_scale")).is_equal_approx(
+					1.0 / item.tile_meters,
+					0.001,
+				)
+			else:
+				assert_object(paint.get_shader_parameter("pattern")).is_null()
+	assert_float(handles.plunger).is_not_equal(handles.microphone)
 
 
 func test_palette_uses_each_parts_height_and_preserves_eye_highlights() -> void:
