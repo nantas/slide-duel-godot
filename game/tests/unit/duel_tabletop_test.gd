@@ -552,12 +552,62 @@ func test_staggered_two_row_slots_sit_before_start_line_with_clear_spacing() -> 
 	var center0 := (float(row0_x[0]) + float(row0_x[1]) + float(row0_x[2])) / 3.0
 	var center1 := (float(row1_x[0]) + float(row1_x[1]) + float(row1_x[2])) / 3.0
 	assert_float(absf(center0 - center1)).is_greater_equal(0.10)
-	assert_float(DuelTabletopController.RAMP_ANGLE_DEG).is_between(10.0, 15.0)
+	assert_float(DuelTabletopController.RAMP_ANGLE_DEG).is_equal(25.0)
+
+
+func test_quiet_release_just_across_the_line_starts_each_item_down_the_ramp() -> void:
+	# 独立摆放，避免其他选手撞击或推着待测物品过线。
+	var tables: Array[DuelTabletopController] = []
+	for id: String in DuelItems.DISPLAY_IDS:
+		var table := auto_free(DuelTabletopController.new()) as DuelTabletopController
+		table.position.x = tables.size() * 3.0
+		add_child(table)
+		var ids := PackedStringArray([id])
+		table.setup(1, ids, ids, [], DuelItemModel.create)
+		table.tabletop_reset.connect(
+			func(item: String, reason: String) -> void:
+				_resets.append(item + "/" + reason),
+		)
+		tables.append(table)
+	await _frames(8)
+	var drops: Array[Vector2] = []
+	var z := DuelTabletopController.START_LINE_Z - 0.02
+	for i: int in tables.size():
+		var table := tables[i]
+		_camera.position.x = table.position.x
+		var body := table.body_for(DuelItems.DISPLAY_IDS[i])
+		var pickup := _camera.unproject_position(body.global_position)
+		assert_bool(table.handle_input(_touch(pickup, true), _camera)).is_true()
+		var drag := InputEventScreenDrag.new()
+		drag.index = 2
+		drag.position = _camera.unproject_position(
+			table.to_global(Vector3(0, DuelTabletopController.surface_y(z), z))
+		)
+		drops.append(drag.position)
+		assert_bool(table.handle_input(drag, _camera)).is_true()
+	await _frames(105)
+	var starts: Array[float] = []
+	for i: int in tables.size():
+		var table := tables[i]
+		_camera.position.x = table.position.x
+		var body := table.body_for(DuelItems.DISPLAY_IDS[i])
+		starts.append(body.position.z)
+		assert_bool(table.handle_input(_touch(drops[i], false), _camera)).is_true()
+		assert_float(absf(body.linear_velocity.z)).is_less(0.03)
+	await _frames(90)
+	for i: int in tables.size():
+		var id: String = DuelItems.DISPLAY_IDS[i]
+		var body := tables[i].body_for(id)
+		assert_float(starts[i] - body.position.z) \
+				.override_failure_message("%s 在坡口松手后没有下行一格" % id) \
+				.is_greater(DuelTrack.UNIT)
+		assert_float(body.position.z).is_greater_equal(-DuelTabletopController.HALF.z)
+	assert_array(_resets).is_empty()
 
 
 func test_trial_ramp_slides_item_downhill_without_fall_reset_or_auto_return() -> void:
 	await _setup(["soap", "rubber_ball"])
-	# 试滑斜面材质须与正式赛道甲板完全一致，让球体/圆柱真实咬地滚动。
+	# 试滑坡的低摩擦只作用于选物桌，正式甲板保留原有抓地力。
 	var ramp_surface: StaticBody3D
 	for child: Node in _table.get_children():
 		if child is StaticBody3D and child.rotation.x < -0.1:
@@ -565,8 +615,9 @@ func test_trial_ramp_slides_item_downhill_without_fall_reset_or_auto_return() ->
 			break
 	assert_object(ramp_surface).is_not_null()
 	var deck := DuelPhysicsCatalog.track_surface("deck")
-	assert_float(ramp_surface.physics_material_override.friction).is_equal_approx(deck.x, 0.0001)
-	assert_float(ramp_surface.physics_material_override.bounce).is_equal_approx(deck.y, 0.0001)
+	assert_float(deck.x).is_equal_approx(1.0, 0.0001)
+	assert_float(ramp_surface.physics_material_override.friction).is_equal_approx(0.38, 0.0001)
+	assert_float(ramp_surface.physics_material_override.bounce).is_equal_approx(0.0, 0.0001)
 	var ball := _table.body_for("rubber_ball")
 	_pick(ball)
 	var drop_world := Vector3(0.0, DuelTabletopController.surface_y(-0.10), -0.10)

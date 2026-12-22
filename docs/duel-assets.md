@@ -65,7 +65,11 @@ just preview
 
 ### 选物桌与双轨刻度
 
-[选物桌](../game/levels/duel/table_paint.gdshader)的陈列区中间较亮，边缘压暗。斜面上的三个箭头指向试滑方向，和底色一起绘制。起跑线、拖动高亮和接触影独立显示。
+[选物桌](../game/levels/duel/duel_arena.gd)采用分层托盘、圆角护栏和两侧短握把。近沿中央留给拖放提示，远端黄条标出坡底。选物机位俯角为 60°，取景贴近左右护栏的中线。转到准备区后仍为 44°。[台面材质](../game/levels/duel/table_paint.gdshader)在水平面和试滑坡的交界处各画半条白线，拖入时直接点亮坡面。
+
+[方向提示](../game/systems/presentation/duel_ramp_hint.gd)是独立的 2D 控件。摄像机把白线和坡底中点投影到屏幕，三枚箭头从下向上依次点亮，每轮 1.65 秒。减弱动态时保持静态。物品进入试滑区后提示隐藏，坡面清空后恢复。指针事件穿过提示，优先拾取射线击中的物品，未命中时才使用扩大后的热区。
+
+[试滑坡](../game/systems/input/duel_tabletop_controller.gd)向下倾斜 25°，表面摩擦系数为 0.38，回弹系数为 0。拖动目标越过白线时，控制器按当前姿态的纵向半尺寸给物品让出空间，避免长底板搭在水平桌面上。松手沿用原有速度和甩动规则。正式赛道的材质、坡形和计分独立于选物桌。
 
 [双轨表面](../game/levels/duel/track_paint.gdshader)用天蓝和橙色边线区分玩家与对手。[场景](../game/levels/duel/duel_arena.gd)把网格顶点的横向位置和 [DuelTrack.score](../game/systems/physics/duel_track.gd) 返回的水平格数写入 UV。每格画两侧短线与较淡的中线，每 5 格画一条贯通主线。远景按像素覆盖率减弱细线。数字位于主线前一格的中央，以主线为准读数。末格的方格纹接到黄板，最终距离由[计分点](duel-round.md#操作)决定。
 

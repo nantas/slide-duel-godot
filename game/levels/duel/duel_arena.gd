@@ -25,7 +25,6 @@ var _shadows: Dictionary[DuelBody, MeshInstance3D] = { }
 var _selected := ""
 var _selected_held := false
 var _hovered := ""
-var _ramp_active := false
 var _fx_clock := 0.0
 var _door_time := -1.0
 var _hinges: Array[Node3D] = []
@@ -36,7 +35,7 @@ var _selection: MeshInstance3D
 var _selection_mat: Material
 var _selection_held_mat: Material
 var _hover_ring: MeshInstance3D
-var _ramp_highlight: MeshInstance3D
+var _ramp_paint: ShaderMaterial
 var _winner: MeshInstance3D
 var _landing: MeshInstance3D
 var _line: MeshInstance3D
@@ -267,9 +266,8 @@ func set_hover(hovered: String) -> void:
 
 
 func set_ramp_active(active: bool) -> void:
-	_ramp_active = active
-	if _ramp_highlight != null:
-		_ramp_highlight.visible = active and table.visible
+	if _ramp_paint != null:
+		_ramp_paint.set_shader_parameter("highlight", active and table.visible)
 
 
 func show_launch(placement: Dictionary) -> AABB:
@@ -508,122 +506,136 @@ func _drum(parent: Node3D, point: Vector3, radius: float, height: float, color: 
 
 
 func _build_table(parent: Node3D, x: float) -> void:
-	var top := Vector3(x, DuelTabletopController.TOP, TABLE.z)
 	var half := DuelTabletopController.HALF
-	var rail := DuelTabletopController.RAIL
-	var rail_height := DuelTabletopController.RAIL_HEIGHT
 	var start_z := DuelTabletopController.START_LINE_Z
 	var ramp_len := DuelTabletopController.RAMP_LENGTH
-	var ramp_drop := DuelTabletopController.RAMP_DROP
 	var ramp_angle := DuelTabletopController.RAMP_ANGLE
-	var ramp_end_y := DuelTabletopController.RAMP_END_Y
-	var flat_depth := half.z - start_z
-	var inner_x := half.x * 2.0
-	var inner_z := half.z * 2.0
-	var outer_x := inner_x + rail * 2.0
-	var outer_z := inner_z + rail * 2.0
-	var rail_top := DuelTabletopController.TOP + rail_height
-	var base_bottom := ramp_end_y - 0.09
-	var side_wall_h := rail_top - base_bottom
-	var side_wall_y := (rail_top + base_bottom) * 0.5
+	var top := DuelTabletopController.TOP
 	var bench := Node3D.new()
+	bench.position = Vector3(x, 0, TABLE.z)
 	parent.add_child(bench)
-	# 水平候选物品区（靠玩家一侧，+Z）
-	var mat := _box(
+	# 平面和斜面各画半条起跑线，交界处保留与碰撞面一致的折角。
+	_table_piece(
 		bench,
-		Vector3(inner_x, 0.09, flat_depth),
-		Vector3(x, DuelTabletopController.TOP - 0.045, TABLE.z + (start_z + half.z) * 0.5),
-		FRAME,
+		Vector3(half.x * 2.0, 0.09, half.z - start_z),
+		Vector3(0, top - 0.045, (start_z + half.z) * 0.5),
 	)
-	mat.material_override = _table_paint(inner_x, flat_depth, false)
-	# 视觉起跑线（与平面齐平，不形成台阶）
-	_box(
-		bench,
-		Vector3(inner_x - 0.04, 0.004, 0.032),
-		Vector3(x, DuelTabletopController.TOP + 0.001, TABLE.z + start_z),
-		DuelVisuals.IVORY,
-	)
-	# 连续下倾试滑斜面（靠终点一侧，-Z，14° 坡度）
 	var ramp_basis := Basis(Vector3.RIGHT, -ramp_angle)
-	var ramp_slope_len := ramp_len / cos(ramp_angle)
-	var ramp_top_center := Vector3(
-		x,
-		DuelTabletopController.TOP - ramp_drop * 0.5,
-		TABLE.z + start_z - ramp_len * 0.5,
+	var ramp_center := Vector3(
+		0,
+		top - DuelTabletopController.RAMP_DROP * 0.5,
+		start_z - ramp_len * 0.5,
 	)
-	var ramp := _box(
+	var ramp := _table_piece(
 		bench,
-		Vector3(inner_x, 0.09, ramp_slope_len),
-		ramp_top_center - ramp_basis.y * 0.045,
-		FRAME,
+		Vector3(half.x * 2.0, 0.09, ramp_len / cos(ramp_angle)),
+		ramp_center - ramp_basis.y * 0.045,
 	)
 	ramp.basis = ramp_basis
-	ramp.material_override = _table_paint(inner_x, ramp_slope_len, true)
-	# 玩家桌面专属试滑高亮覆盖面（拖到斜面上方时激活）
+	var paint := ramp.material_override as ShaderMaterial
+	paint.set_shader_parameter("slope", true)
 	if x < 0:
-		_ramp_highlight = _box(
-			bench,
-			Vector3(inner_x - 0.02, 0.006, ramp_slope_len - 0.02),
-			ramp_top_center + ramp_basis.y * 0.008,
-			Color("38bdf84a"),
-		)
-		_ramp_highlight.basis = ramp_basis
-		_ramp_highlight.hide()
-	# 底部托盘与黄色装饰腰线
-	_box(bench, Vector3(outer_x, 0.06, outer_z), Vector3(x, base_bottom + 0.03, TABLE.z), FRAME)
-	_box(
-		bench,
-		Vector3(outer_x - 0.02, 0.026, outer_z - 0.02),
-		Vector3(x, base_bottom - 0.015, TABLE.z),
-		DuelVisuals.YELLOW,
-	)
-	# 外围挡板：上沿统一齐平于 TOP + RAIL_HEIGHT，试滑终点侧内壁因地面更深而显得更高
-	for side: float in [-1.0, 1.0]:
-		_box(
-			bench,
-			Vector3(rail, side_wall_h, outer_z),
-			Vector3(x + side * (half.x + rail * 0.5), side_wall_y, TABLE.z),
-			FRAME,
-		)
-		for depth: float in [-(half.z - 0.07), half.z - 0.07]:
-			var leg_h := base_bottom - 0.012
-			var foot := Vector3(x + side * (half.x - 0.06), 0.012 + leg_h * 0.5, TABLE.z + depth)
-			_box(bench, Vector3(0.078, leg_h, 0.078), foot, FRAME)
-	# 远端挡板（试滑终点墙，带黄色终点边条以强化纵深感）
-	_box(
-		bench,
-		Vector3(inner_x, side_wall_h, rail),
-		Vector3(x, side_wall_y, TABLE.z - (half.z + rail * 0.5)),
-		FRAME,
-	)
-	_box(
-		bench,
-		Vector3(inner_x - 0.02, 0.024, 0.008),
-		Vector3(x, ramp_end_y + 0.016, TABLE.z - half.z + 0.004),
-		Color("facc15aa"),
-	)
-	# 近端挡板（靠玩家侧，物理围栏保持 RAIL_HEIGHT，视觉裙板封实至桌底）
-	_box(
-		bench,
-		Vector3(inner_x, side_wall_h, rail),
-		Vector3(x, side_wall_y, TABLE.z + half.z + rail * 0.5),
-		FRAME,
-	)
-	_box(
-		bench,
-		Vector3(outer_x + 0.01, 0.002, outer_z + 0.02),
-		Vector3(x + 0.08, 0.014, TABLE.z + 0.11),
-		Color("202b40"),
-	)
+		_ramp_paint = paint
+	_build_tray(bench)
 	_layer(bench, 0 if x < 0 else 1)
 
 
-func _table_paint(width: float, depth: float, slope: bool) -> ShaderMaterial:
+func _build_tray(bench: Node3D) -> void:
+	var half := DuelTabletopController.HALF
+	var rail := DuelTabletopController.RAIL
+	var top := DuelTabletopController.TOP + DuelTabletopController.RAIL_HEIGHT
+	var bottom := DuelTabletopController.RAMP_END_Y - 0.09
+	var outer := DuelTabletopController.OUTER_HALF
+	var width := outer.x * 2.0
+	var depth := outer.z * 2.0
+	var center := Vector3.UP * (top + bottom) * 0.5
+	var height := top - bottom
+	var shell := Color("306de9")
+	var trim := Color("68c8ff")
+	_table_piece(
+		bench,
+		Vector3(width, 0.072, depth),
+		Vector3.UP * (bottom + 0.014),
+		DuelVisuals.NAVY,
+		0.022,
+	)
+	_table_piece(
+		bench,
+		Vector3(width + 0.008, 0.028, depth + 0.008),
+		Vector3.UP * (bottom + 0.042),
+		DuelVisuals.YELLOW,
+		0.009,
+	)
+	# 护栏内侧与碰撞边界重合，圆角柱的轴线放在桌外。
+	for side: float in [-1.0, 1.0]:
+		var edge := Vector3.RIGHT * side * (half.x + rail * 0.5)
+		_table_piece(bench, Vector3(rail, height, depth), center + edge, shell, 0.018)
+		for end: float in [-1.0, 1.0]:
+			var corner := Vector3(side * (half.x + 0.035), 0, end * (half.z + 0.035))
+			_drum(bench, corner + center, 0.049, height, DuelVisuals.NAVY)
+			_drum(bench, corner + Vector3.UP * top, 0.049, 0.030, trim)
+			_drum(bench, corner + Vector3.UP * (top + 0.018), 0.036, 0.012, FRAME)
+			_drum(bench, corner + Vector3.UP * (top + 0.027), 0.022, 0.015, DuelVisuals.IVORY)
+			var leg_height := bottom - 0.012
+			var foot := Vector3(
+				side * (half.x - 0.06),
+				0.012 + leg_height * 0.5,
+				end * (half.z - 0.07),
+			)
+			_drum(bench, foot, 0.054, leg_height, FRAME)
+	var front := Vector3.BACK * (half.z + rail * 0.5)
+	_table_piece(bench, Vector3(half.x * 2.0, height, rail), center + front, shell, 0.016)
+	# 两侧短握把把中央留给窄屏的拖放提示。
+	for side: float in [-1.0, 1.0]:
+		_table_piece(
+			bench,
+			Vector3(0.21, 0.059, rail + 0.012),
+			front + Vector3(side * 0.48, top - 0.022, 0.009),
+			DuelVisuals.YELLOW,
+			0.018,
+		)
+	var pad_height := 0.09 + minf(0.17, height * 0.42)
+	var back_height := height - pad_height
+	_table_piece(
+		bench,
+		Vector3(half.x * 2.0, back_height, rail),
+		Vector3.UP * (top - back_height * 0.5) - front,
+		shell,
+		0.018,
+	)
+	_table_piece(
+		bench,
+		Vector3(half.x * 2.0, pad_height, rail),
+		Vector3.UP * (bottom + pad_height * 0.5) - front,
+		DuelVisuals.YELLOW,
+		0.022,
+	)
+	var shadow := DuelVisuals.contact_shadow(1.0)
+	shadow.scale = Vector3(width * 1.48, 1.0, depth * 1.24)
+	shadow.position = Vector3(0.04, 0.014, 0.11)
+	bench.add_child(shadow)
+
+
+func _table_piece(
+	bench: Node3D,
+	size: Vector3,
+	point: Vector3,
+	color := FRAME,
+	bevel := 0.0,
+) -> MeshInstance3D:
+	var piece := _box(bench, size, point, color)
 	var paint := ShaderMaterial.new()
 	paint.shader = TABLE_PAINT
-	paint.set_shader_parameter("panel_size", Vector2(width, depth))
-	paint.set_shader_parameter("slope", slope)
-	return paint
+	paint.set_shader_parameter("panel_size", size)
+	if bevel > 0:
+		var box := piece.mesh as BoxMesh
+		box.subdivide_width = 3
+		box.subdivide_height = 3
+		box.subdivide_depth = 3
+		paint.set_shader_parameter("bevel", bevel)
+		paint.set_shader_parameter("tint", color)
+	piece.material_override = paint
+	return piece
 
 
 func _build_track() -> void:

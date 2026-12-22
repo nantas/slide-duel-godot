@@ -14,6 +14,7 @@ var spinning := false
 var arena := StudioArena.new()
 var pixels := DuelPixelViewport.new()
 var _rig := DuelCameraRig.new()
+var _ramp_hint := preload("res://systems/presentation/duel_ramp_hint.gd").new()
 var _angle := DEFAULT_ANGLE
 var _shadows: Array[Rect2] = []
 var _backdrop := GradientTexture2D.new()
@@ -39,6 +40,7 @@ func _ready() -> void:
 	_contact.fill_to = Vector2(1.0, 0.5)
 	add_child(_rig)
 	add_child(pixels)
+	pixels.add_child(_ramp_hint)
 	pixels.views[0].transparent_bg = true
 	resized.connect(frame_shot)
 
@@ -157,7 +159,15 @@ func frame_shot() -> void:
 		pixels.position.y = roundf(
 			size.y * 0.5 - camera.unproject_position(center).y * pixels.pixel_scale
 		)
+		var reduced := (
+			OS.has_feature("web")
+			and bool(
+				JavaScriptBridge.eval("matchMedia('(prefers-reduced-motion: reduce)').matches")
+			)
+		)
+		_ramp_hint.present(pixels, arena.table, reduced)
 		return
+	_ramp_hint.hide()
 	pixels.configure(false, scale_factor)
 	if mode == "slide":
 		camera.keep_aspect = Camera3D.KEEP_WIDTH

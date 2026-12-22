@@ -3,6 +3,8 @@ extends Control
 
 const PHASE := DuelMatch.Phase
 
+var ramp_hint := preload("res://systems/presentation/duel_ramp_hint.gd").new()
+
 @onready var arena: DuelArena = $Arena
 @onready var pixels: DuelPixelViewport = $Pixels
 @onready var rig: DuelCameraRig = $Rig
@@ -43,6 +45,7 @@ func _ready() -> void:
 	hud.winrate_table = DuelWinrates.load_verified()
 	for camera: Camera3D in pixels.cameras:
 		camera.environment = arena.environment
+	pixels.add_child(ramp_hint)
 	add_child(hud)
 	hud.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 
@@ -63,7 +66,7 @@ func camera_point(point: Vector2, lane: int = DuelPixelViewport.PLAYER) -> Vecto
 	return pixels.camera_point(point, lane)
 
 
-func sync_window_display(window: Window, design_size: Vector2i) -> void:
+func sync_window_display(window: Window, design_size: Vector2i, force_reduced: bool) -> void:
 	if not is_inside_tree():
 		return
 	var screen := window.size
@@ -81,8 +84,9 @@ func sync_window_display(window: Window, design_size: Vector2i) -> void:
 		window.content_scale_size = logical
 	var physical_scale := window.get_screen_transform().get_scale().x
 	if OS.has_feature("web"):
-		hud.reduced_motion = JavaScriptBridge.eval(
-			"matchMedia('(prefers-reduced-motion: reduce)').matches"
+		hud.reduced_motion = (
+			force_reduced
+			or JavaScriptBridge.eval("matchMedia('(prefers-reduced-motion: reduce)').matches")
 		)
 		var insets: Variant = JavaScriptBridge.eval(
 			"""(() => {
@@ -132,6 +136,10 @@ func update_camera(view: Dictionary, delta: float, has_anomaly: bool) -> void:
 	else:
 		rig.opening_pose = { }
 	rig.update(pixels, view, delta, lanes, montage)
+	if view.phase == PHASE.TABLETOP:
+		ramp_hint.present(pixels, arena.table, hud.reduced_motion)
+	else:
+		ramp_hint.hide()
 	if view.phase == PHASE.VS and arena.film != null:
 		hud.update_opening(arena.film, arena.warmup.ball_center(), pixels)
 	trackball.camera_basis = pixels.cameras[0].global_basis

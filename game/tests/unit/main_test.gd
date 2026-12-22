@@ -368,6 +368,50 @@ func test_menu_rematch_and_return_keep_all_attempts_with_real_races() -> void:
 	assert_int(game.race.state).is_equal(DuelRace.State.EMPTY)
 
 
+func test_table_pick_prefers_the_visible_paper_ball_over_the_balloon_margin() -> void:
+	var game := _main(17)
+	game.act("start")
+	game.act("advance")
+	for size: Vector2i in [Vector2i(360, 640), Vector2i(390, 844)]:
+		game.get_viewport().size = size
+		await get_tree().process_frame
+		await get_tree().physics_frame
+		var camera := game.pixels.cameras[0]
+		for id: String in ["paper_ball", "balloon"]:
+			var body := game.table.body_for(id)
+			var center := camera.unproject_position(body.global_position)
+			assert_str(game.table.hovered_item(camera, center)).is_equal(id)
+
+
+func test_ramp_hint_respects_reduced_motion_and_clears_the_trial_path() -> void:
+	var game := _start_round()
+	var hint := game.level.ramp_hint
+	await get_tree().process_frame
+	assert_bool(hint.is_visible_in_tree()).is_true()
+	assert_int(hint.mouse_filter).is_equal(Control.MOUSE_FILTER_IGNORE)
+	assert_bool(hint.is_processing()).is_true()
+	game.hud.reduced_motion = true
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_bool(hint.is_visible_in_tree()).is_true()
+	assert_bool(hint.is_processing()).is_false()
+	var body := game.table.body_for("rubber_ball")
+	var start := _screen(game, body.global_position)
+	var end := _screen(
+		game,
+		game.table.to_global(Vector3(0, DuelTabletopController.surface_y(-0.3), -0.3)),
+	)
+	_touch(game, 0, start, true)
+	_drag(game, 0, start, end)
+	for i: int in 45:
+		await get_tree().physics_frame
+	assert_bool(hint.is_visible_in_tree()).is_false()
+	_touch(game, 0, end, false)
+	await get_tree().process_frame
+	assert_bool(game.table.ramp_occupied()).is_true()
+	assert_bool(hint.is_visible_in_tree()).is_false()
+
+
 func test_two_fingers_keep_table_orientation_and_release_both_lanes_on_countdown_zero() -> void:
 	var game := _start_round()
 	var audio := _sounds(game)

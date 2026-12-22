@@ -72,7 +72,7 @@ static func turnaround(seconds: float, center: Vector3 = TABLE) -> Dictionary:
 	var arch := sin(PI * t)
 	var target := center.lerp(LAUNCH, t) + Vector3.RIGHT * 0.94 * arch
 	var yaw := lerpf(-90, 90, t)
-	var pitch := lerpf(68, 44, t) + 24.0 * arch
+	var pitch := lerpf(60, 44, t) + 24.0 * arch
 	var pose := _pose(target, yaw, pitch, lerpf(0.0, 1.65, t), lerpf(0.0, 1.85, t))
 	pose.hide_opponent = yaw >= 35.0
 	return pose
@@ -356,11 +356,12 @@ func _tabletop_transform(pose: Dictionary, screen: Vector2, turn: float) -> Tran
 	var distance := maxf(pose.width / aspect, pose.height) * 0.5 / slope
 	var outer := DuelTabletopController.OUTER_HALF
 	var rail_y := DuelTabletopController.RAIL_HEIGHT
+	var rail_center := outer.x - DuelTabletopController.RAIL * 0.5
 	for side: float in [-1.0, 1.0]:
-		# 水平方向以桌面中部（z = 0）撑满屏宽，保证竖屏中部无左右黑边；转场时过渡到发射盒。
+		# 取景到两侧护栏中线，推近陈列区。纵向仍保留整桌和 HUD 的空间。
 		for depth: float in [-1.0, 1.0]:
 			var box := Vector3(side * 0.64, 0.05 - depth * 0.25, depth * 0.35 - 0.18)
-			var mid_local := inverse * Vector3(side * outer.x, 0.0, 0.0).lerp(box, turn)
+			var mid_local := inverse * Vector3(side * rail_center, 0.0, 0.0).lerp(box, turn)
 			distance = maxf(distance, (absf(mid_local.x) + margin) / horizontal + mid_local.z)
 			for height_y: float in [0.0, rail_y]:
 				var corner := Vector3(side * outer.x, height_y, depth * outer.z)
