@@ -9,6 +9,7 @@
 - [Godot 工程](game/project.godot) · [入口场景](game/scenes/main.tscn)
 - [项目简介](README.md) · [工程文档索引](docs/index.md)
 - [开发命令入口](justfile) · [开发工作流](WORKFLOW.md)
+- [子 Agent 协作规范](specs/subagents.md) · [3D 模型建模](workflows/blender-models.md)
 
 ### 常用命令
 
@@ -73,7 +74,7 @@
 
 ## 工作流程
 
-修改前先读 [开发工作流](WORKFLOW.md)。核心行为按单测规范验证，视觉表现和操作手感通过 Playtest 验收。早期体验、造型或手感迭代先按[快速人审与交付门禁分档](workflows/checks.md#快速人审与交付门禁分档)走快速人审，由 Agent 运行 `just preview` 并提供浏览器链接供体验，准备推送或提 PR 前再集中执行完整门禁。调整物品物理参数、共享材质或固化草稿时，按[物品物理调优与固化](workflows/physics-tuning.md)执行。
+修改前先读 [开发工作流](WORKFLOW.md)。核心行为按单测规范验证，视觉表现和操作手感通过 Playtest 验收。早期体验、造型或手感迭代先按[快速人审与交付门禁分档](workflows/checks.md#快速人审与交付门禁分档)走快速人审，由 Agent 运行 `just preview` 并提供浏览器链接供体验，准备推送或提 PR 前再集中执行完整门禁。调整物品物理参数、共享材质或固化草稿时，按[物品物理调优与固化](workflows/physics-tuning.md)执行。新增或修改 3D 模型与贴图时，先读 [3D 模型建模](workflows/blender-models.md)与 [3D 建模与贴图派发路由](specs/subagents.md#3d-建模与贴图派发路由)，按路由显式指定 HC 角色、模型与思考档位并遵守视觉路由红线。
 
 用户说「同步 DWBonk 的设计」时，按[同步流程](experimental/sync-dwbonk.md)和[审核提示词](.pi/prompts/sync-dwbonk.md)执行，先同步 `main`，再审查并适配能在骨架复用的改动。
 
@@ -81,13 +82,13 @@
 
 Harness 按[书写规范](specs/authoring.md)分层。正文遵循[文风](specs/writing/style.md)和[标点与符号](specs/writing/punctuation.md)。[操作授权](specs/authorization.md)、[远端评论](specs/comments.md)和[汇报规范](specs/reporting.md)分别定义各自的记录要求。
 
-委派任务时，按 [子 Agent 协作规范](specs/subagents.md) 选择角色、交接与评审。工单使用 GitHub Issues，标题与正文默认用中文。[工单规范](specs/tickets.md)
+委派任务时，先读[子 Agent 协作规范](specs/subagents.md)选择角色、模型路由、交接与评审，3D 建模与贴图任务遵守 [3D 建模与贴图派发路由](specs/subagents.md#3d-建模与贴图派发路由)。工单使用 GitHub Issues，标题与正文默认用中文。[工单规范](specs/tickets.md)
 
 ### 编辑与创建
 
 - 修改 GDScript 或新增场景前阅读 [编码规范](specs/coding.md)。编辑场景前读取现有节点和脚本。场景及其同名脚本放在同一目录。
 - 编写、修改或评审单测时遵守 [单元测试规范](specs/coding.md#单元测试)。
-- 涉及美术、音频或占位资源时阅读 [资产规范](specs/assets.md)。编写 3D 模型时遵循[3D 模型](specs/assets.md#3d-模型blender-bpy)。修改检查映射时遵循 [检查影响范围配置规范](specs/check-radius.md)。
+- 涉及美术、音频或占位资源时先读[资产规范](specs/assets.md)。编写或修改 3D 模型与贴图时，先读 [3D 模型](specs/assets.md#3d-模型blender-bpy)、[3D 模型建模](workflows/blender-models.md)和 [3D 建模与贴图派发路由](specs/subagents.md#3d-建模与贴图派发路由)。修改检查映射时遵循 [检查影响范围配置规范](specs/check-radius.md)。
 - 保留 `specs/` 的目录结构。删除文件、大规模移动或覆盖、新增目录体系、批量重构、安装 Godot 插件和修改 `game/project.godot` 或 `game/.godot/` 前先确认。
 
 ### 搜索
