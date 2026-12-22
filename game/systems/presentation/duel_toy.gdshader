@@ -8,12 +8,16 @@ uniform float roundness;
 uniform float gloss;
 uniform float shine;
 uniform bool striped;
+uniform sampler2D pattern : source_color, filter_linear, repeat_enable, hint_default_white;
+uniform float pattern_scale = 0.0;
 
 varying vec3 local_point;
 varying vec3 radial;
+varying vec3 local_normal;
 
 void vertex() {
 	local_point = VERTEX;
+	local_normal = NORMAL;
 	radial = MODEL_NORMAL_MATRIX * VERTEX;
 	// 色带随物品旋转，室内光照保持世界方向。每个部件用自己的高度范围。
 	UV = vec2(strip.x, (strip.y - VERTEX.y) * strip.z);
@@ -36,6 +40,15 @@ void fragment() {
 	vec3 base = strip.x > 0.0 ? texture(palette, UV).rgb : tint.rgb;
 	if (striped) {
 		base = rubber_pattern(base);
+	}
+	if (pattern_scale > 0.0) {
+		// 网罩随物品转动，缩到选物尺寸时淡出过密的网孔。
+		vec3 point = local_point * pattern_scale;
+		vec3 weights = abs(local_normal);
+		vec2 uv = weights.x > weights.z ? point.zy : point.xy;
+		if (weights.y > max(weights.x, weights.z)) { uv = point.xz; }
+		float detail = 1.0 - smoothstep(0.04, 0.16, length(fwidth(point)));
+		base *= mix(vec3(0.42, 0.49, 0.60), texture(pattern, uv).rgb, 0.78 * detail);
 	}
 	vec3 normal = normalize(mat3(INV_VIEW_MATRIX) * NORMAL);
 	// 主体朝外的面混入径向法线，保留剪影和接缝内壁。

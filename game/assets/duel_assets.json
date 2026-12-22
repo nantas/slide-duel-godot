@@ -46,7 +46,7 @@
       "target": "assets/duel_local/models/stapler.glb",
       "tool": "Blender",
       "version": "5.3.1",
-      "sha256": "a7160f9a35b5c9692675ec12faa7db4190d80f529c31b567c1738d15d6ffe76d",
+      "sha256": "6c1a959700869c3b7cb0384a4d285e34d4e1e1d4b7b1761168fd3c0e24849cb8",
       "license": "Project original. All rights reserved.",
       "provenance": "Original model created for this project during the nantas/slide-duel Three.js prototype; rebuilt as semantic bpy modeling code with the same parts, materials and bounds.",
       "dimensions": [
@@ -68,40 +68,40 @@
         "anvil": {
           "material": "anvil",
           "dimensions": [
-            0.052,
+            0.054,
             0.006,
-            0.078
+            0.072
           ],
           "center": [
             0.0,
             -0.026,
-            0.084
+            0.092
           ]
         },
         "arm_lower": {
           "material": "arm_lower",
           "dimensions": [
-            0.074,
-            0.04434,
-            0.23251
+            0.07326,
+            0.04571,
+            0.24379
           ],
           "center": [
             0.0,
-            0.021,
-            0.008
+            0.01981,
+            0.00887
           ]
         },
         "arm_upper": {
           "material": "arm_upper",
           "dimensions": [
-            0.064,
-            0.02845,
-            0.20391
+            0.06504,
+            0.03771,
+            0.22699
           ],
           "center": [
             0.0,
-            0.03977,
-            0.01795
+            0.03515,
+            0.00762
           ]
         },
         "base": {
@@ -121,34 +121,34 @@
           "material": "channel",
           "dimensions": [
             0.054,
-            0.02867,
-            0.16811
+            0.0334,
+            0.15665
           ],
           "center": [
             0.0,
-            0.003,
-            0.02706
+            0.0029,
+            0.01672
           ]
         },
         "hinge_block": {
           "material": "hinge_block",
           "dimensions": [
             0.064,
-            0.041,
-            0.062
+            0.042,
+            0.066
           ],
           "center": [
             0.0,
-            -0.0085,
-            -0.088
+            -0.008,
+            -0.092
           ]
         },
         "hinge_pin": {
           "material": "hinge_pin",
           "dimensions": [
-            0.068,
-            0.014,
-            0.014
+            0.072,
+            0.018,
+            0.018
           ],
           "center": [
             0.0,
@@ -159,40 +159,40 @@
         "jaw_core": {
           "material": "jaw_core",
           "dimensions": [
-            0.04197,
-            0.01989,
-            0.032
+            0.024,
+            0.02304,
+            0.03361
           ],
           "center": [
             0.0,
-            0.00776,
-            0.10055
+            0.0117,
+            0.11049
           ]
         },
         "jaw_left": {
           "material": "jaw",
           "dimensions": [
-            0.018,
-            0.02172,
-            0.03726
+            0.016,
+            0.02537,
+            0.03769
           ],
           "center": [
-            -0.015,
-            0.0075,
-            0.104
+            -0.02,
+            0.01094,
+            0.11259
           ]
         },
         "jaw_right": {
           "material": "jaw",
           "dimensions": [
-            0.018,
-            0.02172,
-            0.03726
+            0.016,
+            0.02537,
+            0.03769
           ],
           "center": [
-            0.015,
-            0.0075,
-            0.104
+            0.02,
+            0.01094,
+            0.11259
           ]
         },
         "pad": {
@@ -216,7 +216,7 @@
       "target": "assets/duel_local/models/balloon.glb",
       "tool": "Blender",
       "version": "5.3.1",
-      "sha256": "c43398ccc5a69e6f4d384899fee282f8868734490cb33e03c99ac6c4d53feb20",
+      "sha256": "e815ed4f2191cc59f657a0f9c5cdbe676003dd7b98f6a198c68e445bdf552c41",
       "license": "Project original. All rights reserved.",
       "provenance": "Original model created for this project during the nantas/slide-duel Three.js prototype; rebuilt as semantic bpy modeling code with the same parts, materials and bounds.",
       "dimensions": [
@@ -256,7 +256,7 @@
       "target": "assets/duel_local/models/mug.glb",
       "tool": "Blender",
       "version": "5.3.1",
-      "sha256": "362bdc301a4042fa35869c2157e2da6cc9083f1607d62c53cb3f4c565ba3106a",
+      "sha256": "f8c5137ad95c16058305e5eafd5c6fbc6bc0652346a018ca9d7cb619505cf5ac",
       "license": "Project original. All rights reserved.",
       "provenance": "Original model created for this project during the nantas/slide-duel Three.js prototype; rebuilt as semantic bpy modeling code with the same parts, materials and bounds.",
       "dimensions": [
@@ -291,12 +291,12 @@
         "handle": {
           "material": "cream",
           "dimensions": [
-            0.07829,
+            0.07479,
             0.1,
             0.032
           ],
           "center": [
-            0.12036,
+            0.11861,
             0.0,
             0.0
           ]
@@ -429,7 +429,7 @@
       "target": "assets/duel_local/models/book.glb",
       "tool": "Blender",
       "version": "5.3.1",
-      "sha256": "b9f1eed8d2cc8c1407d2d5e880c9cee6dbcfe82061123d508d5c4b39205efc14",
+      "sha256": "cb2b8812c311f662f9b3eb1b3f34e7eca3e7834fa23fffcb180dc66fc03a5c15",
       "license": "Project original. All rights reserved.",
       "provenance": "Original model created for this project during the nantas/slide-duel Three.js prototype; rebuilt as semantic bpy modeling code with the same parts, materials and bounds.",
       "dimensions": [
@@ -453,11 +453,11 @@
           "dimensions": [
             0.048,
             0.005,
-            0.03
+            0.038
           ],
           "center": [
             0.096,
-            -0.001,
+            0.0,
             0.075
           ]
         },
@@ -465,39 +465,39 @@
           "material": "cover",
           "dimensions": [
             0.222,
-            0.046,
+            0.048,
             0.336
           ],
           "center": [
             -0.009,
-            -0.001,
+            0.0,
             0.0
           ]
         },
         "pages": {
           "material": "pages",
           "dimensions": [
-            0.192,
-            0.03,
+            0.196,
+            0.032,
             0.32
           ],
           "center": [
             -0.002,
-            -0.001,
+            0.0,
             0.0
           ]
         },
         "star": {
           "material": "star",
           "dimensions": [
-            0.1275,
-            0.002,
-            0.1275
+            0.138,
+            0.003,
+            0.134
           ],
           "center": [
-            -0.002,
-            0.023,
-            0.0
+            0.0,
+            0.0225,
+            -0.003
           ]
         }
       }
@@ -508,7 +508,7 @@
       "target": "assets/duel_local/models/microphone.glb",
       "tool": "Blender",
       "version": "5.3.1",
-      "sha256": "4d744b0c0db9b355c469c565cc9f437870efa82ea5444f3d7bfb09bf33fee46c",
+      "sha256": "c7a536af50209919129e4c1514bd4a074eae1fdfd66e6ae1650145b53f2f03f6",
       "license": "Project original. All rights reserved.",
       "provenance": "Original model created for this project during the nantas/slide-duel Three.js prototype; rebuilt as semantic bpy modeling code with the same parts, materials and bounds.",
       "dimensions": [
@@ -531,38 +531,38 @@
           "material": "band",
           "dimensions": [
             0.096,
-            0.011,
+            0.012,
             0.096
           ],
           "center": [
             0.0,
-            0.1095,
+            0.109,
             0.0
           ]
         },
         "base_cap": {
           "material": "base_cap",
           "dimensions": [
-            0.038,
-            0.016,
-            0.038
+            0.04,
+            0.02,
+            0.04
           ],
           "center": [
             0.0,
-            -0.147,
+            -0.145,
             0.0
           ]
         },
         "collar": {
           "material": "collar",
           "dimensions": [
-            0.076,
-            0.018,
-            0.076
+            0.066,
+            0.019,
+            0.066
           ],
           "center": [
             0.0,
-            0.068,
+            0.0645,
             0.0
           ]
         },
@@ -570,12 +570,12 @@
           "material": "grille",
           "dimensions": [
             0.092,
-            0.07909,
+            0.081,
             0.092
           ],
           "center": [
             0.0,
-            0.11545,
+            0.1145,
             0.0
           ]
         },
@@ -583,12 +583,12 @@
           "material": "handle",
           "dimensions": [
             0.052,
-            0.19976,
+            0.19,
             0.052
           ],
           "center": [
             0.0,
-            -0.04077,
+            -0.04,
             0.0
           ]
         }

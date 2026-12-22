@@ -50,6 +50,17 @@ const STRIPS := [
 	"rubber",
 	"eye_black",
 ]
+# 颜色相近的部件共用一条色带，材质名保留各自的模型语义。
+const SHARED_STRIPS := {
+	"cream": "belly_white",
+	"pages": "belly_white",
+	"cover": "base_blue",
+	"bookmark": "ear_inner",
+	"handle": "body_black",
+	"arm_upper": "fin_blue",
+	"base": "body_black",
+	"balloon": "cheek_pink",
+}
 # 主体略微柔化高光过渡。耳朵、喙、金边等硬转角保留原法线。
 const ROUNDNESS := {
 	"body_pink": 0.32,
@@ -57,11 +68,17 @@ const ROUNDNESS := {
 	"belly_white": 0.40,
 	"base_blue": 0.36,
 	"rubber": 0.54,
+	"balloon": 0.38,
 }
 const SHADOW_SHADER := preload("res://systems/presentation/duel_contact_shadow.gdshader")
 # x 为高光强度，y 为高光指数。陶瓷反光集中，橡胶反光宽而弱。
 const FINISHES := {
 	"piggy_bank": Vector2(0.25, 24.0),
+	"mug": Vector2(0.29, 32.0),
+	"microphone": Vector2(0.18, 24.0),
+	"book": Vector2(0.055, 10.0),
+	"stapler": Vector2(0.17, 22.0),
+	"balloon": Vector2(0.40, 36.0),
 	"penguin_tumbler": Vector2(0.14, 15.0),
 	"rubber_ball": Vector2(0.095, 8.0),
 }
@@ -106,7 +123,7 @@ static func shade_model(root: Node3D, id: String, use_palette := true) -> void:
 		var tint := source.albedo_color
 		var strip := Vector3.ZERO
 		var surface := mesh.mesh.surface_get_material(0).resource_name
-		var slot := STRIPS.find(surface)
+		var slot := STRIPS.find(SHARED_STRIPS.get(surface, surface))
 		if use_palette and slot >= 0:
 			var box := mesh.mesh.get_aabb()
 			var u := (slot + 0.5) / STRIPS.size()
@@ -122,6 +139,9 @@ static func shade_model(root: Node3D, id: String, use_palette := true) -> void:
 			paint.set_shader_parameter("gloss", finish.x)
 			paint.set_shader_parameter("shine", finish.y)
 			paint.set_shader_parameter("striped", id == "rubber_ball")
+			if source.albedo_texture != null:
+				paint.set_shader_parameter("pattern", source.albedo_texture)
+				paint.set_shader_parameter("pattern_scale", source.uv1_scale.x)
 			paints[key] = paint
 		mesh.set_surface_override_material(0, paints[key])
 

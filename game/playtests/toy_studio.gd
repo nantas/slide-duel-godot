@@ -3,7 +3,16 @@ extends Control
 const STAGE := preload("res://playtests/toy_studio_stage.gd")
 const UI := preload("res://systems/presentation/duel_visuals.gd")
 const MODES := ["转台", "合照", "选物尺寸", "试滑"]
-const NAMES := ["小猪", "企鹅", "橡胶球"]
+const NAMES := {
+	"piggy_bank": "小猪",
+	"penguin_tumbler": "企鹅",
+	"rubber_ball": "橡胶球",
+	"mug": "马克杯",
+	"microphone": "麦克风",
+	"book": "书本",
+	"stapler": "订书机",
+	"balloon": "气球",
+}
 
 var _buttons: Dictionary[String, Button] = { }
 var _caption := Label.new()
@@ -29,8 +38,9 @@ func _ready() -> void:
 	add_child(_caption)
 	for i: int in STAGE.MODES.size():
 		_button(STAGE.MODES[i], MODES[i])
-	for i: int in STAGE.ITEMS.size():
-		_button(STAGE.ITEMS[i], NAMES[i])
+	for id: String in NAMES:
+		_button(id, NAMES[id])
+	_button("next", "换组")
 	for key: String in ["reset", "spin", "pixel", "material", "bg"]:
 		_button(key, "")
 	_sync_window()
@@ -61,15 +71,16 @@ func _input(event: InputEvent) -> void:
 		KEY_2: "group",
 		KEY_3: "table",
 		KEY_4: "slide",
-		KEY_A: "piggy_bank",
-		KEY_S: "penguin_tumbler",
-		KEY_D: "rubber_ball",
+		KEY_N: "next",
 		KEY_R: "reset",
 		KEY_T: "spin",
 		KEY_P: "pixel",
 		KEY_M: "material",
 		KEY_B: "bg",
 	}
+	var items := stage.lineup()
+	for i: int in items.size():
+		keys[[KEY_A, KEY_S, KEY_D][i]] = items[i]
 	if keys.has(event.keycode):
 		_act(keys[event.keycode])
 		get_viewport().set_input_as_handled()
@@ -83,7 +94,7 @@ func configure(params: Dictionary) -> void:
 	var shot := $Stage as STAGE
 	var item := str(params.get("item", ""))
 	var mode := str(params.get("mode", ""))
-	if item in STAGE.ITEMS:
+	if item in NAMES:
 		shot.item_id = item
 	if mode in STAGE.MODES:
 		shot.mode = mode
@@ -123,6 +134,8 @@ func _button(key: String, caption: String) -> void:
 func _layout() -> void:
 	_title.position = Vector2(80, 3)
 	_title.size = Vector2(size.x - 160, 44)
+	_buttons.next.position = Vector2(52, 4)
+	_buttons.next.size = Vector2(64, 44)
 	_buttons.reset.position = Vector2(size.x - 84, 4)
 	_buttons.reset.size = Vector2(74, 44)
 	_row(STAGE.MODES, 56)
@@ -130,7 +143,10 @@ func _layout() -> void:
 	_buttons.spin.size = Vector2(96, 44)
 	_caption.position = Vector2(14, size.y - 169)
 	_caption.size = Vector2(size.x - (128 if stage.mode == "solo" else 28), 44)
-	_row(STAGE.ITEMS, size.y - 117)
+	var items := stage.lineup()
+	for id: String in NAMES:
+		_buttons[id].visible = id in items
+	_row(items, size.y - 117)
 	_row(["pixel", "material", "bg"], size.y - 64)
 
 
@@ -144,6 +160,9 @@ func _row(keys: Array, y: float) -> void:
 
 func _act(key: String) -> void:
 	match key:
+		"next":
+			stage.item_id = STAGE.GROUPS[(stage.group_index() + 1) % STAGE.GROUPS.size()][0]
+			stage.reset()
 		"pixel":
 			stage.pixel = not stage.pixel
 			stage.frame_shot()
@@ -158,7 +177,7 @@ func _act(key: String) -> void:
 		_:
 			if key in STAGE.MODES:
 				stage.mode = key
-			elif key in STAGE.ITEMS:
+			elif key in NAMES:
 				stage.item_id = key
 				if stage.mode == "group":
 					stage.mode = "solo"
@@ -179,7 +198,7 @@ func _refresh() -> void:
 			_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 			_caption.text = _item_name + "  ·  拖动旋转"
 		"group":
-			_caption.text = "三件合照  ·  点选下方玩具看单件"
+			_caption.text = "合照  ·  点选下方玩具看单件"
 		"table":
 			_caption.text = "选物桌  ·  与正式对局等大"
 	for key: String in _buttons:
@@ -195,7 +214,7 @@ func _skin(button: Button, selected: bool, primary: bool) -> void:
 	if selected:
 		bg = UI.YELLOW if primary else UI.BLUE
 		lip = UI.YELLOW_LIP if primary else UI.BLUE_LIP
-	elif button.name in [&"Reset", &"Spin"]:
+	elif button.name in [&"Reset", &"Spin", &"Next"]:
 		bg = UI.IVORY
 		lip = UI.IVORY_LIP
 	var ink := UI.INK if bg in [UI.YELLOW, UI.IVORY] else UI.IVORY

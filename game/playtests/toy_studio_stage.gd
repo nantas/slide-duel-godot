@@ -1,7 +1,11 @@
 extends Control
 
 const UI := preload("res://systems/presentation/duel_visuals.gd")
-const ITEMS := ["piggy_bank", "penguin_tumbler", "rubber_ball"]
+const GROUPS := [
+	["piggy_bank", "penguin_tumbler", "rubber_ball"],
+	["mug", "microphone", "book"],
+	["stapler", "balloon"],
+]
 const MODES := ["solo", "group", "table", "slide"]
 const DEFAULT_ANGLE := Vector2(0.27, -0.40)
 const ITEMS_STAGE := preload("res://playtests/items_stage.gd")
@@ -103,9 +107,26 @@ func _draw() -> void:
 		draw_texture_rect(_contact, Rect2(shadow.position - shadow.size, shadow.size * 2.0), false)
 
 
+func group_index() -> int:
+	for i: int in GROUPS.size():
+		if item_id in GROUPS[i]:
+			return i
+	return 0
+
+
+func lineup() -> Array:
+	return GROUPS[group_index()]
+
+
 func reset() -> void:
 	spinning = false
-	_angle = DEFAULT_ANGLE
+	match item_id:
+		"book":
+			_angle = Vector2(1.04, -0.39)
+		"stapler":
+			_angle = Vector2(0.39, -0.99)
+		_:
+			_angle = DEFAULT_ANGLE
 	arena.hide_table()
 	arena.show_menu()
 	for model: Node3D in display.get_children():
@@ -116,12 +137,12 @@ func reset() -> void:
 			display.add_child(arena.create_item_model(DuelItems.get_item(item_id)))
 			_turn()
 		"group":
-			for id: String in ITEMS:
+			for id: String in lineup():
 				display.add_child(arena.create_item_model(DuelItems.get_item(id)))
 		"table":
-			var lineup := PackedStringArray(ITEMS)
+			var items := PackedStringArray(lineup())
 			arena.show_table(
-				{ "attempt": 1, "initial_pool": lineup, "player_remaining": lineup, "history": [] }
+				{ "attempt": 1, "initial_pool": items, "player_remaining": items, "history": [] }
 			)
 			arena.select(item_id)
 		"slide":
@@ -181,13 +202,23 @@ func frame_shot() -> void:
 		var dims := DuelItems.get_item(item_id).dimensions
 		var scale_px := span * 0.65 / dims[dims.max_axis_index()]
 		camera.set_orthogonal(size.x / scale_px, 0.01, 5)
-		_place(0, Vector2(0, -0.04), scale_px)
+		_place(0, Vector2(0, 0.04 if item_id == "stapler" else -0.04), scale_px)
 	else:
-		var scale_px := span / 0.64
+		var group := group_index()
+		var scale_px := span / (0.64 if group == 0 else 0.82)
 		camera.set_orthogonal(size.x / scale_px, 0.01, 5)
-		_place(0, Vector2(-0.20, -0.06), scale_px, 0.36)
-		_place(1, Vector2(0.20, -0.12), scale_px, -0.33)
-		_place(2, Vector2(0.025, 0.195), scale_px, -0.38)
+		match group:
+			0:
+				_place(0, Vector2(-0.20, -0.06), scale_px, 0.36)
+				_place(1, Vector2(0.20, -0.12), scale_px, -0.33)
+				_place(2, Vector2(0.025, 0.195), scale_px, -0.38)
+			1:
+				_place(0, Vector2(-0.21, -0.08), scale_px, -0.38)
+				_place(1, Vector2(0.24, -0.15), scale_px, 0.0)
+				_place(2, Vector2(0.04, 0.16), scale_px, -0.32, 0.72)
+			2:
+				_place(0, Vector2(-0.22, 0.10), scale_px, -1.06, 0.40)
+				_place(1, Vector2(0.19, -0.09), scale_px, -0.38)
 
 
 func _turn() -> void:
@@ -195,17 +226,27 @@ func _turn() -> void:
 	model.basis = Basis(Vector3.RIGHT, _angle.x) * Basis(Vector3.UP, _angle.y)
 
 
-func _place(index: int, offset: Vector2, scale_px: float, yaw := 0.0) -> void:
+func _place(index: int, offset: Vector2, scale_px: float, yaw := 0.0, pitch := 0.26) -> void:
 	var model := display.get_child(index) as Node3D
-	var dims := DuelItems.get_item(ITEMS[index] if mode == "group" else item_id).dimensions
+	var id: String = lineup()[index] if mode == "group" else item_id
+	var dims := DuelItems.get_item(id).dimensions
 	var center := offset * minf(size.x, size.y)
 	model.position = Vector3(center.x / scale_px, -center.y / scale_px, 0)
 	if mode == "group":
-		model.rotation = Vector3(0.26, yaw, 0)
+		model.rotation = Vector3(pitch, yaw, 0)
 		if index == 2:
 			model.position.z = 0.22
-	var feet := size * 0.5 + center + Vector2.DOWN * dims.y * scale_px * 0.48
-	_shadows.append(Rect2(feet, Vector2(0.51, 0.11) * dims.x * scale_px))
+	var width := dims.x
+	var drop := dims.y * 0.48
+	# 扁平物品按摆放角度投影。气球只在扎口下留一小片影子。
+	if id in ["stapler", "book"]:
+		var projected := Transform3D(model.basis, Vector3.ZERO) * AABB(-dims * 0.5, dims)
+		width = projected.size.x * 0.86
+		drop = projected.size.y * 0.42
+	elif id == "balloon":
+		width *= 0.58
+	var feet := size * 0.5 + center + Vector2.DOWN * drop * scale_px
+	_shadows.append(Rect2(feet, Vector2(0.51, 0.11) * width * scale_px))
 
 
 func _follow() -> void:

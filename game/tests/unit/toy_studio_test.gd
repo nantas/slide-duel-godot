@@ -116,6 +116,42 @@ func test_group_and_table_show_the_three_real_models() -> void:
 	assert_int(stage.display.get_child_count()).is_equal(1)
 
 
+func test_studio_switches_sets_without_changing_view_or_material() -> void:
+	var shell := auto_free(SHELL.instantiate()) as PreviewShell
+	add_child(shell)
+	shell.open_query("?case=toy_studio&item=mug&bg=dark")
+	var studio := shell.active_case as STUDIO
+	var stage := studio.stage
+	assert_str(stage.item_id).is_equal("mug")
+	assert_bool(studio.get_node("Mug").visible).is_true()
+	assert_bool(studio.get_node("PiggyBank").visible).is_false()
+	var body := stage.display.get_child(0).get_node("body") as MeshInstance3D
+	var glaze := body.get_active_material(0) as ShaderMaterial
+	assert_object(glaze.shader).is_same(DuelVisuals.TOY_SHADER)
+	assert_float(glaze.get_shader_parameter("strip").x).is_greater(0.0)
+	_press(KEY_S)
+	assert_str(stage.item_id).is_equal("microphone")
+	var grille := stage.display.get_child(0).get_node("grille") as MeshInstance3D
+	var paint := grille.get_active_material(0) as ShaderMaterial
+	assert_object(paint.get_shader_parameter("pattern")).is_same(
+		load(DuelItems.get_item("microphone").texture_path)
+	)
+	_press(KEY_2)
+	assert_int(stage.display.get_child_count()).is_equal(3)
+	_tap(studio.get_node("Next"))
+	assert_str(stage.mode).is_equal("group")
+	assert_int(stage.display.get_child_count()).is_equal(2)
+	assert_bool(stage.dark).is_true()
+	assert_bool(studio.get_node("Book").visible).is_false()
+	_press(KEY_3)
+	for id: String in ["stapler", "balloon"]:
+		assert_str(stage.arena.table.body_for(id).item.id).is_equal(id)
+	_press(KEY_N)
+	assert_str(stage.item_id).is_equal("piggy_bank")
+	assert_str(stage.mode).is_equal("table")
+	shell.launch("")
+
+
 func test_slide_keeps_the_ball_and_the_track_below_it_in_frame() -> void:
 	var shell := auto_free(SHELL.instantiate()) as PreviewShell
 	add_child(shell)
