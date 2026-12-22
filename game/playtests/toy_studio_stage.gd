@@ -201,8 +201,17 @@ func _place(index: int, offset: Vector2, scale_px: float, yaw := 0.0) -> void:
 func _follow() -> void:
 	if arena.race.state in [DuelRace.State.EMPTY, DuelRace.State.ABORTED]:
 		return
-	var center := arena.race.lane_body(0).global_position
-	pixels.cameras[0].look_at_from_position(center + Vector3(-0.84, 0.69, 0.44), center)
+	var body := arena.race.lane_body(0)
+	var center := body.global_position
+	var surface := DuelTrack.frame(DuelTrack.distance_at(center.z)).origin
+	var lift := maxf(0.0, center.y - surface.y - body.item.dimensions.y * 0.5)
+	# 弧段为落点留出下半幅，转入直道再推近，避免每次弹跳都跟着变焦。
+	var ramp := 1.0 - smoothstep(DuelTrack.FLAT_Z - 0.55, DuelTrack.FLAT_Z + 1.1, center.z)
+	var back := Vector3(-0.90, 0.55 + 0.15 * ramp, 0.25 + 0.12 * ramp).normalized()
+	var lead := clampf(body.linear_velocity.z * 0.05, -0.10, 0.125)
+	var aim := center + Vector3(0, -0.42 * lift, lead)
+	var distance := maxf(1.05 + 0.80 * ramp, 0.8 + lift) * maxf(1.0, size.aspect())
+	pixels.cameras[0].look_at_from_position(aim + back * distance, aim)
 
 
 class StudioArena extends DuelArena:
@@ -215,6 +224,12 @@ class StudioArena extends DuelArena:
 	var finish := Finish.GRADIENT
 	var _items: Dictionary[Node3D, DuelItems.Item] = { }
 	var _sources: Dictionary[MeshInstance3D, Material] = { }
+
+
+	func _ready() -> void:
+		super._ready()
+		# 按 B 切换的明暗背景由摄影棚画布提供。
+		_backdrop.hide()
 
 
 	func create_item_model(item: DuelItems.Item, _preview := true) -> Node3D:

@@ -21,6 +21,21 @@ func test_configure_split_and_camera_coordinates() -> void:
 	assert_vector(viewport.camera_point(Vector2(180, 320))).is_equal(Vector2(90, 160))
 
 
+func test_native_sampling_survives_split_and_restores_after_pixel_preview() -> void:
+	var viewport := auto_free(DuelPixelViewport.new()) as DuelPixelViewport
+	viewport.size = Vector2(390, 844)
+	add_child(viewport)
+	assert_int(viewport.views[0].msaa_3d).is_equal(Viewport.MSAA_4X)
+	viewport.configure(true)
+	for view: SubViewport in viewport.views:
+		assert_int(view.msaa_3d).is_equal(Viewport.MSAA_4X)
+	viewport.configure(true, 2)
+	for view: SubViewport in viewport.views:
+		assert_int(view.msaa_3d).is_equal(Viewport.MSAA_DISABLED)
+	viewport.configure(false)
+	assert_int(viewport.views[0].msaa_3d).is_equal(Viewport.MSAA_4X)
+
+
 func test_nan_measure_clears_ruler_and_hides_pin() -> void:
 	var viewport := auto_free(DuelPixelViewport.new()) as DuelPixelViewport
 	viewport.size = Vector2(360, 640)

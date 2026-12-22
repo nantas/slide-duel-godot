@@ -521,6 +521,35 @@ func test_portrait_overview_and_opening_chain_run_continuously() -> void:
 		assert_float(start.basis.z.angle_to(end.basis.z)).is_less(deg_to_rad(1.0))
 
 
+func test_opening_bounce_keeps_the_landing_and_finish_above_the_caption() -> void:
+	var game := _game()
+	game.start_match()
+	var film := DuelOpeningFilm.new()
+	var radius := DuelItems.get_item("rubber_ball").dimensions.y * 0.5
+	var landing_z := film.pose(89, 0).origin.z
+	for size: Vector2 in [Vector2(360, 640), Vector2(390, 844)]:
+		var pixels := _pixels(size)
+		var rig := auto_free(DuelCameraRig.new()) as DuelCameraRig
+		var hud := _hud(size)
+		hud.present(game.snapshot())
+		var camera := pixels.cameras[0]
+		var caption := _node(hud, "OpeningCaption") as Control
+		for frame: int in range(72, 89):
+			hud.seek_opening(DuelOpeningFilm.FALL + (frame - DuelOpeningFilm.RELEASE) / 30.0)
+			rig.opening_pose = film.camera_at(frame, size.aspect(), false)
+			rig.update(pixels, game.snapshot(), 1.0 / 30.0)
+			var ball := film.pose(frame, 0).origin
+			var top := ball + camera.basis.y * radius
+			assert_bool(camera.is_position_in_frustum(top)).is_true()
+			for z: float in [landing_z, DuelTrack.FLAT_Z, DuelTrack.END]:
+				var surface := DuelTrack.frame(DuelTrack.distance_at(z)).origin
+				surface.x = ball.x
+				var screen := camera.unproject_position(surface) * pixels.pixel_scale
+				assert_float(screen.y) \
+						.override_failure_message("落地区或终点被遮挡 %s 帧 %d z=%.2f" % [size, frame, z]) \
+						.is_between(0.0, caption.position.y)
+
+
 func test_opening_framing_widens_until_pullback_then_separates_score_and_cheer() -> void:
 	var film := DuelOpeningFilm.new()
 	for size: Vector2 in [Vector2(360, 640), Vector2(390, 844)]:

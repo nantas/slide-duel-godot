@@ -69,6 +69,14 @@ just preview
 
 [双轨表面](../game/levels/duel/track_paint.gdshader)用天蓝和橙色边线区分玩家与对手。[场景](../game/levels/duel/duel_arena.gd)把网格顶点的横向位置和 [DuelTrack.score](../game/systems/physics/duel_track.gd) 返回的水平格数写入 UV。每格画两侧短线与较淡的中线，每 5 格画一条贯通主线。远景按像素覆盖率减弱细线。数字位于主线前一格的中央，以主线为准读数。末格的方格纹接到黄板，最终距离由[计分点](duel-round.md#操作)决定。
 
+### 舞台和视线
+
+[舞台](../game/levels/duel/duel_arena.gd)用四根带肩托的桥墩支撑选物高台，弧段两侧留空，直道下方用短圆座承托。出发盒两侧保留黄边和蓝橙铰接标记，近侧横梁用透明材质。正式投放开闸 0.18 秒后收起盒框，让俯转镜头看见下落的物品。[黄板上的奖杯和箭头](../game/levels/duel/finish_paint.gdshader)直接画在板面，护角与靠背位于计分线之后。
+
+[棚景](../game/levels/duel/stage_backdrop.gdshader)从起点的蓝色过渡到终点的紫色。热身时把柔光背景移到桌面，提起橡胶球后切回赛道。摄影棚沿用可切换的明暗背景，方便单独看轮廓。
+
+[正式跟拍](../game/systems/presentation/duel_camera_rig.gd)在选手腾空时让视线靠近轨面，两件物品的计分点仍决定取景范围。同格比较沿用上下分屏，两个镜头共用终点与横向比例。[开场示范](duel-opening.md)使用单独的镜头轨迹，停稳后转到侧面同框读尺。
+
 ### 渐变色板
 
 [色板](../game/assets/duel_local/textures/toy_palette.png)是项目自绘的 96×128 PNG。参考 [Kenney Food Kit](https://kenney.nl/assets/food-kit) 中面包和杯子的竖向取色方式。每条色带宽 8 像素，从上到下绘制亮部、主色、过渡色和暗部。小猪由蜜桃粉过渡到玫红，企鹅腹部从奶白过渡到暖杏，橡胶球从金橙过渡到朱红。阴影端同时调整色相和明度。
@@ -77,7 +85,7 @@ just preview
 - 顶点着色器将 U 固定到列中心，按部件局部包围盒把顶部映射到 V=0、底部映射到 V=1。企鹅的喙与扣圈共用颜色，分别用足整条色带。取色跟随物品翻转，使用线性过滤并禁用重复。GLB 自身 UV 保留给离线工具。
 - 摄影棚内用 `M` 切换「渐变色带」「原材质」「纯色柔光」。比较渐变与纯色时保持造型、光照与法线一致。原材质使用四档明暗，像素化由 `P` 独立控制。观察球体翻滚时，确认色带、外轮廓和地面影子能分别说明旋转、形状和离地高度。
 
-[接触影](../game/systems/presentation/duel_contact_shadow.gdshader)贴合桌面或赛道，随离地高度缩小。正式对局的 [3D 视口](../game/systems/presentation/duel_pixel_viewport.gd)默认每个逻辑像素采样一次，分屏前向上补齐偶数行。降低分辨率时按整数步长放大，HUD、触摸射线和测距投影沿用同一比例换算。
+[接触影](../game/systems/presentation/duel_contact_shadow.gdshader)贴合桌面或赛道，随离地高度缩小。正式对局和摄影棚共用[双轨视口](../game/systems/presentation/duel_pixel_viewport.gd)。默认按逻辑分辨率绘制，两个 3D 子视口都使用 [4× MSAA](toy-art-study.md#webgl-2-慢转对照)。同格分屏前向上补齐偶数行，保持两条赛道等高。整数降采样时关闭 MSAA，按最近邻放大。HUD 独立绘制，触摸射线和测距投影沿用原有比例换算。
 
 运行 `just preview` 后打开 `?case=toy_studio`，对照单件、合照、选物尺寸和试滑。再打开 `?case=duel_main&opening=debug`，按数字键 2、3、4、5、7 查看热身、提起、俯冲前、双轨和读尺，空格暂停，左右键逐帧，Tab 隐藏调镜信息。按[离线预演工作流](../workflows/blender-preview.md)核对形体，材质和运动以 Web 实机为准。切换新旧几何时分别加载对应版本的 GLB，保持镜头、采样时间和画幅相同。
 

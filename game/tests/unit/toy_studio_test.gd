@@ -97,6 +97,36 @@ func test_group_and_table_show_the_three_real_models() -> void:
 	assert_int(stage.display.get_child_count()).is_equal(1)
 
 
+func test_slide_keeps_the_ball_and_the_track_below_it_in_frame() -> void:
+	var shell := auto_free(SHELL.instantiate()) as PreviewShell
+	add_child(shell)
+	shell.open_query("?case=toy_studio&mode=slide&item=rubber_ball")
+	var studio := shell.active_case as STUDIO
+	var stage := studio.stage
+	var camera := stage.pixels.cameras[0]
+	var body := stage.arena.race.lane_body(0)
+	var radius := body.item.dimensions.y * 0.5
+	var window := get_window()
+	var previous := window.size
+	for screen: Vector2i in [Vector2i(360, 640), Vector2i(390, 844)]:
+		window.size = screen
+		await get_tree().process_frame
+		stage.reset()
+		body = stage.arena.race.lane_body(0)
+		for step: int in 120:
+			if step % 6 == 0:
+				stage.frame_shot()
+				var center := body.global_position
+				var deck := DuelTrack.frame(DuelTrack.distance_at(center.z)).origin
+				deck.x = center.x
+				assert_bool(camera.is_position_in_frustum(center + Vector3.UP * radius)).is_true()
+				assert_bool(camera.is_position_in_frustum(deck)) \
+						.override_failure_message("轨面出画 %s 第 %d 步" % [screen, step]) \
+						.is_true()
+			await get_tree().physics_frame
+	window.size = previous
+
+
 func test_slide_uses_selected_body_and_restarts_from_the_same_pose() -> void:
 	var shell := auto_free(SHELL.instantiate()) as PreviewShell
 	add_child(shell)

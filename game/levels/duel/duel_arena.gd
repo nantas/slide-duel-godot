@@ -5,6 +5,9 @@ const TABLE := DuelCameraRig.TABLE
 const RENDER_SEGMENTS := 84
 const TRACK_PAINT := preload("res://levels/duel/track_paint.gdshader")
 const TABLE_PAINT := preload("res://levels/duel/table_paint.gdshader")
+const STAGE_BACKDROP := preload("res://levels/duel/stage_backdrop.gdshader")
+const FINISH_PAINT := preload("res://levels/duel/finish_paint.gdshader")
+const STUDIO_SIZE := Vector3(90, 45, 90)
 const MAJOR_INTERVAL := 5
 const FRAME := DuelVisuals.BLUE_LIP
 const GLASS := Color("d9f2ff38")
@@ -28,7 +31,7 @@ var _door_time := -1.0
 var _hinges: Array[Node3D] = []
 var _gate_crossbars: Array[Node3D] = []
 var _demo_flaps: Array[Node3D] = []
-var _markers: Node3D
+var _backdrop: MeshInstance3D
 var _selection: MeshInstance3D
 var _selection_mat: Material
 var _selection_held_mat: Material
@@ -83,10 +86,9 @@ func _process(delta: float) -> void:
 	_fx_clock += delta
 	if _door_time >= 0:
 		_door_time += delta
-		if _door_time - delta < DOOR_SECONDS:
-			_open_doors(smoothstep(0, DOOR_SECONDS, _door_time))
-		# 跟拍到位后让出赛道，避免盒子在俯拍画面上遮住仍处于弧段的物品。
-		if _door_time >= DuelCameraRig.FOLLOW_SECONDS:
+		_open_doors(smoothstep(0, DOOR_SECONDS, _door_time))
+		# 两扇门打开后便收起整盒，俯转机位不会隔着近侧框拍到下降中的物品。
+		if _door_time >= DOOR_SECONDS:
 			_doors.hide()
 			_door_time = -1.0
 	if _reticle.visible:
@@ -153,6 +155,7 @@ func show_opening(center := TABLE) -> void:
 	warmup = DuelOpeningWarmup.new()
 	warmup.position = Vector3(center.x, DuelTabletopController.TOP, center.z + 0.53)
 	add_child(warmup)
+	_set_warmup(true)
 	film = DuelOpeningFilm.new()
 	for bars: Node3D in _gate_crossbars:
 		bars.hide()
@@ -173,19 +176,6 @@ func show_opening(center := TABLE) -> void:
 			Vector3(-side * half * 0.5, 0.0, 0.36),
 			ACRYLIC_EDGE,
 		)
-	_markers = Node3D.new()
-	add_child(_markers)
-	for i: int in range(1, 14):
-		var rail := DuelTrack.frame(i * 0.44)
-		for x: float in [-1.45, 0.0, 1.45]:
-			var foot := rail.origin + Vector3.RIGHT * x
-			_box(_markers, Vector3(0.05, 0.40, 0.05), foot + Vector3.UP * 0.13, FRAME)
-			_box(
-				_markers,
-				Vector3.ONE * 0.058,
-				foot + Vector3.UP * 0.34,
-				DuelVisuals.SKY if x < 0 else DuelVisuals.ORANGE,
-			)
 	for id: String in DuelOpeningFilm.IDS:
 		var item := DuelItems.get_item(id)
 		var model := create_item_model(item)
@@ -199,9 +189,9 @@ func show_opening(center := TABLE) -> void:
 
 func seek_opening(seconds: float, reduced: bool, aspect: float) -> Dictionary:
 	var demo := seconds >= DuelOpeningFilm.DEMO
-	warmup.visible = not demo
+	if warmup.visible != (not demo):
+		_set_warmup(not demo)
 	_rack.visible = demo
-	_markers.visible = demo and not reduced
 	var frame := DuelOpeningFilm.frame_at(seconds)
 	# 正侧面跟拍时，投放盒的近侧黄边会横穿下降中的球。
 	_doors.visible = demo and frame < (DuelOpeningFilm.RELEASE if reduced else 39.0)
@@ -374,9 +364,19 @@ func create_item_model(spec: DuelItems.Item, preview := true) -> Node3D:
 	return model
 
 
+func _set_warmup(active: bool) -> void:
+	warmup.visible = active
+	_bench.visible = not active
+	var floor_center := warmup.position if active else Vector3(0, FLOOR_Y, 2.7)
+	_backdrop.position = floor_center + Vector3.UP * STUDIO_SIZE.y * 0.5
+	var studio := _backdrop.material_override as ShaderMaterial
+	studio.set_shader_parameter("showcase", active)
+
+
 func _clear_opening() -> void:
 	if film == null:
 		return
+	_set_warmup(false)
 	for bars: Node3D in _gate_crossbars:
 		bars.show()
 	for hinge: Node3D in _hinges:
@@ -384,7 +384,6 @@ func _clear_opening() -> void:
 	for flap: Node3D in _demo_flaps:
 		flap.free()
 	_demo_flaps.clear()
-	_markers.free()
 	warmup.free()
 	for model: Node3D in _demo:
 		model.free()
@@ -464,43 +463,48 @@ func _layer(root: Node3D, lane: int) -> void:
 
 
 func _build_stage() -> void:
-	_box(self, Vector3(2 * STAGE_X, 0.14, 3.2), Vector3(0, -0.058, -1.9), Color("334155"))
-	_box(self, Vector3(2 * STAGE_X, 0.04, 0.06), Vector3(0, 0.012, -0.33), FRAME)
-	_box(self, Vector3(0.08, 0.42, 2.4), Vector3(0, 0.222, -1.85), FRAME)
-	_box(self, Vector3(0.08, 0.075, 2.4), Vector3(0, 0.432, -1.85), DuelVisuals.YELLOW)
-	for y: float in [0.44, 0.86]:
-		_box(self, Vector3(2 * STAGE_X, 0.036, 0.036), Vector3(0, y, -3.47), DuelVisuals.YELLOW)
-	for index: int in range(-3, 4):
-		var post := Vector3((STAGE_X - 0.03) * index / 3.0, 0.44, -3.47)
-		_box(self, Vector3(0.058, 0.88, 0.058), post, FRAME)
+	var studio := ShaderMaterial.new()
+	studio.shader = STAGE_BACKDROP
+	var center := Vector3(0, FLOOR_Y + STUDIO_SIZE.y * 0.5, 2.7)
+	_backdrop = _box(self, STUDIO_SIZE, center, DuelVisuals.INK)
+	_backdrop.material_override = studio
+	var deck := Vector3(0, -0.058, -1.9)
+	_box(self, Vector3(2 * STAGE_X, 0.14, 3.2), deck, DuelVisuals.LINE)
+	_box(self, Vector3(2 * STAGE_X - 0.08, 0.22, 3.1), deck + Vector3.DOWN * 0.18, FRAME)
+	_box(self, Vector3(0.10, 0.42, 2.4), Vector3(0, 0.222, -1.85), FRAME)
+	_box(self, Vector3(0.11, 0.052, 2.4), Vector3(0, 0.432, -1.85), DuelVisuals.IVORY)
 	for side: float in [-1.0, 1.0]:
-		var x := side * (STAGE_X - 0.03)
-		_box(self, Vector3(0.11, 1.54, 0.09), Vector3(x, 0.78, -3.47), FRAME)
-		_box(self, Vector3(0.042, 1.42, 0.01), Vector3(x, 0.81, -3.42), Color("fff7c2"))
-		for y: float in [0.44, 0.86]:
-			_box(self, Vector3(0.036, 0.036, 3.14), Vector3(x, y, -1.9), DuelVisuals.YELLOW)
-		for z: float in [-3.47, -1.9, -0.33]:
-			_box(self, Vector3(0.058, 0.88, 0.058), Vector3(x, 0.44, z), FRAME)
-			_box(self, Vector3(0.07, -FLOOR_Y, 0.07), Vector3(x, FLOOR_Y / 2, z), FRAME)
-		for y: float in [FLOOR_Y, FLOOR_Y / 2]:
-			_box(self, Vector3(0.06, 0.06, 3.2), Vector3(x, y, -1.9), FRAME)
-			for z: float in [-2.685, -1.115]:
-				var brace := _box(
-					self,
-					Vector3(0.04, 0.04, 2.30),
-					Vector3(x, y - FLOOR_Y / 4, z),
-					FRAME,
-				)
-				brace.rotation.x = atan2(-FLOOR_Y / 2, 1.57) * signf(z + 1.9)
-		for z: float in [-3.47, -0.33]:
-			_box(self, Vector3(STAGE_X, 0.06, 0.06), Vector3(x / 2, FLOOR_Y, z), FRAME)
-			var diagonal := _box(
-				self,
-				Vector3(0.04, 4.16, 0.04),
-				Vector3(x / 2, FLOOR_Y / 2, z),
-				FRAME,
-			)
-			diagonal.rotation.z = atan2(x, -FLOOR_Y)
+		var accent := DuelVisuals.SKY if side < 0 else DuelVisuals.ORANGE
+		var edge := side * (STAGE_X - 0.12)
+		# 桌后留出整块低矮靠背，热身特写时不让亮栏杆从选手头顶穿过。
+		_box(self, Vector3(STAGE_X - 0.18, 0.60, 0.13), Vector3(edge * 0.5, 0.30, -3.46), FRAME)
+		_box(self, Vector3(0.13, 0.60, 3.0), Vector3(edge, 0.30, -1.95), FRAME)
+		for z: float in [-3.36, -0.50]:
+			var corner := Vector3(edge, 0, z)
+			_drum(self, corner + Vector3.UP * 0.35, 0.16, 0.70, DuelVisuals.NAVY)
+			_drum(self, corner + Vector3.UP * 0.72, 0.135, 0.10, accent)
+		# 高台下用两对带底座和肩托的桥墩，弧面前方留空。
+		for z: float in [-2.83, -0.96]:
+			var foot := Vector3(side * 1.76, FLOOR_Y, z)
+			_drum(self, foot + Vector3.UP * 0.15, 0.56, 0.30, DuelVisuals.NAVY)
+			_drum(self, foot + Vector3.UP * 0.34, 0.46, 0.11, accent)
+			var height := -FLOOR_Y - 0.86
+			_drum(self, foot + Vector3.UP * (0.38 + height * 0.5), 0.37, height, DuelVisuals.BLUE)
+			_drum(self, Vector3(foot.x, -0.39, z), 0.49, 0.27, FRAME)
+
+
+func _drum(parent: Node3D, point: Vector3, radius: float, height: float, color: Color) -> void:
+	var drum := CylinderMesh.new()
+	drum.radial_segments = 12
+	drum.rings = 0
+	drum.top_radius = radius
+	drum.bottom_radius = radius
+	drum.height = height
+	var node := MeshInstance3D.new()
+	node.mesh = drum
+	node.position = point
+	node.material_override = _paint(color)
+	parent.add_child(node)
 
 
 func _build_table(parent: Node3D, x: float) -> void:
@@ -629,9 +633,10 @@ func _build_track() -> void:
 		var gate := Node3D.new()
 		_rack.add_child(rail)
 		_doors.add_child(gate)
+		var accent := DuelVisuals.SKY if lane == 0 else DuelVisuals.ORANGE
 		var paint := ShaderMaterial.new()
 		paint.shader = TRACK_PAINT
-		paint.set_shader_parameter("accent", DuelVisuals.SKY if lane == 0 else DuelVisuals.ORANGE)
+		paint.set_shader_parameter("accent", accent)
 		paint.set_shader_parameter("finish", DuelTrack.FINISH_CELLS)
 		paint.set_shader_parameter("interval", float(MAJOR_INTERVAL))
 		_strip(rail, center, DuelTrack.WIDTH, -DuelTrack.THICKNESS, 0.0, paint)
@@ -639,7 +644,11 @@ func _build_track() -> void:
 		for side: float in [-1.0, 1.0]:
 			var x := center + side * (DuelTrack.WIDTH + DuelTrack.WALL) * 0.5
 			_strip(rail, x, DuelTrack.WALL, -DuelTrack.THICKNESS, 0.075, _paint(FRAME))
-		_build_gate(gate, center)
+		for z: float in [DuelTrack.FLAT_Z + 0.48, DuelTrack.END - 0.35]:
+			var foot := Vector3(center, FLOOR_Y, z)
+			_drum(rail, foot + Vector3.UP * 0.09, 0.59, 0.18, DuelVisuals.NAVY)
+			_drum(rail, foot + Vector3.UP * 0.32, 0.48, 0.36, FRAME)
+		_build_gate(gate, center, accent)
 		for index: int in range(MAJOR_INTERVAL, int(DuelTrack.FINISH_CELLS) + 1, MAJOR_INTERVAL):
 			_mark_number(rail, center, index)
 		_layer(rail, lane)
@@ -651,22 +660,33 @@ func _build_track() -> void:
 	# 黄板正面就是计分终点。亮顶条和深色基座收在板内，不占用最后一格。
 	var lip := Vector3(stop.x, 0.06, stop.z)
 	var bumper := _box(_rack, stop - Vector3.UP * (2.0 * lip.y), end, DuelVisuals.YELLOW)
-	var enamel := StandardMaterial3D.new()
-	enamel.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	enamel.albedo_color = DuelVisuals.YELLOW
+	var enamel := ShaderMaterial.new()
+	enamel.shader = FINISH_PAINT
+	enamel.set_shader_parameter("yellow", DuelVisuals.YELLOW)
 	bumper.material_override = enamel
 	for side: float in [-1.0, 1.0]:
 		var offset := Vector3.UP * (side * (stop.y - lip.y) * 0.5)
 		_box(_rack, lip, end + offset, DuelVisuals.YELLOW_LIP if side < 0 else Color("fff7b3"))
 
+	# 两端的护角和靠背全在黄板之后，留出最后一格及分屏共尺的终点线。
+	var rear := Vector3(0, end.y - 0.08, DuelTrack.END + stop.z + 0.135)
+	_box(_rack, Vector3(stop.x, stop.y - 0.16, 0.27), rear, DuelVisuals.NAVY)
+	for side: float in [-1.0, 1.0]:
+		var corner := Vector3(side * stop.x * 0.5, FLOOR_Y, DuelTrack.END + 0.22)
+		var height := end.y + stop.y * 0.5 - FLOOR_Y
+		_drum(_rack, corner + Vector3.UP * 0.16, 0.21, 0.32, DuelVisuals.NAVY)
+		_drum(_rack, corner + Vector3.UP * (0.14 + height * 0.5), 0.16, height - 0.28, FRAME)
+		_drum(_rack, corner + Vector3.UP * height, 0.18, 0.16, DuelVisuals.IVORY)
+		_drum(_rack, corner + Vector3.UP * (height + 0.10), 0.12, 0.06, DuelVisuals.YELLOW)
 
-func _build_gate(gate: Node3D, center: float) -> void:
+
+func _build_gate(gate: Node3D, center: float, accent: Color) -> void:
 	gate.position = Vector3(center, 0.014, 0.32)
 	# 贴球镜头穿过盒缘，演出只保留两侧边框和开闸的底板。
 	var bars := Node3D.new()
 	gate.add_child(bars)
 	_gate_crossbars.append(bars)
-	# 黄色安全投放盒边框，强化独立准备区识别度
+	# 靠近准备镜头的横梁用透明包边，给长柄和贴底物品让出轮廓。
 	for side: float in [-1.0, 1.0]:
 		var x := side * DuelTrack.WIDTH / 2
 		var z := side * 0.36
@@ -684,10 +704,13 @@ func _build_gate(gate: Node3D, center: float) -> void:
 				bars,
 				Vector3(DuelTrack.WIDTH, 0.024 if y > 0.1 else 0.016, 0.024 if y > 0.1 else 0.016),
 				Vector3(0, y, z),
-				edge_color,
+				edge_color if z > 0 else GLASS,
 			)
 		for corner: float in [-0.36, 0.36]:
-			_box(gate, Vector3(0.022, 0.25, 0.022), Vector3(x, 0.125, corner), DuelVisuals.YELLOW)
+			var pin := Vector3(x, 0, corner)
+			_drum(gate, pin + Vector3.UP * 0.125, 0.018, 0.25, DuelVisuals.IVORY)
+			_drum(gate, pin, 0.045, 0.07, accent)
+			_drum(gate, pin + Vector3.UP * 0.25, 0.039, 0.052, DuelVisuals.YELLOW)
 		var hinge := Node3D.new()
 		gate.add_child(hinge)
 		_hinges.append(hinge)

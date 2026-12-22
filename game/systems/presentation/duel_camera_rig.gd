@@ -248,6 +248,13 @@ func update(
 					settled,
 					chase,
 				)
+				if not settled:
+					# 飞起时保留一部分坡面的高度参照，瞄准点不跟球心一起升到最高处。
+					var lift := 0.0
+					for point: Vector3 in chase:
+						var floor_y := DuelTrack.frame(DuelTrack.distance_at(point.z)).origin.y
+						lift += clampf(point.y - floor_y - 0.20, 0.0, 0.85)
+					pose.target.y -= 0.25 * lift * smoothstep(0, FOLLOW_SECONDS, _elapsed)
 				_smooth_target = _smooth_target.lerp(pose.target, alpha)
 				_smooth_roll = lerpf(_smooth_roll, pose.roll * portrait, alpha)
 				pose.target = _smooth_target
@@ -320,7 +327,7 @@ func _frame_overview(pose: Dictionary, aspect: float, menu: bool) -> void:
 	var rear := Vector3(-stage.x, STAGE_FLOOR, -3.56)
 	var rail := Vector3(STAGE_HALF_WIDTH - 1, -DuelTrack.DROP + 0.70, DuelTrack.END + 0.5)
 	var foot := Vector3(-rail.x, STAGE_FLOOR, 0)
-	# 逐顶点求解可容纳高台、桁架、两轨和终点的最小透视视锥。
+	# 逐顶点求解可容纳高台、桥墩、两轨和终点的最小透视视锥。
 	for bounds: AABB in [AABB(rear, stage - rear), AABB(foot, rail - foot)]:
 		for index: int in 8:
 			var point := inverse * bounds.get_endpoint(index)

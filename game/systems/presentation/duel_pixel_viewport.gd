@@ -25,7 +25,6 @@ func _ready() -> void:
 	for lane: int in 2:
 		var view := SubViewport.new()
 		view.world_3d = get_viewport().find_world_3d()
-		view.msaa_3d = Viewport.MSAA_DISABLED
 		view.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 		view.use_taa = false
 		view.gui_disable_input = true
@@ -111,6 +110,7 @@ func _resize() -> void:
 	for lane: int in 2:
 		var enabled := lane == PLAYER or split
 		views[lane].size = low
+		views[lane].msaa_3d = Viewport.MSAA_4X if pixel_scale == 1 else Viewport.MSAA_DISABLED
 		var mode := SubViewport.UPDATE_ALWAYS if enabled else SubViewport.UPDATE_DISABLED
 		views[lane].render_target_update_mode = mode
 		_screens[lane].visible = enabled
