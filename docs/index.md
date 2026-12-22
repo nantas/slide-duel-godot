@@ -26,7 +26,8 @@
 
 ## 设计与预演
 
-- [三件玩具的造型与渲染试验](toy-art-study.md)记录两轮实现、换机复现、影像对照与待验项目。[Kenney Food Kit 技法拆解](kenney-food-kit.md)说明截面、色带与法线的测量方法和项目用法。
+- [物品的前进方式与造型](duel-assets.md#物品的前进方式与造型)列出 13 件基础物品的摆法、触地部位和双向选手的距离对照方法。
+- [三件玩具的造型与渲染试验](toy-art-study.md)记录造型调整、换机复现、影像对照与待验项目。[Kenney Food Kit 技法拆解](kenney-food-kit.md)说明截面、色带与法线的测量方法和项目用法。
 
 - [首局开场演出设计](duel-opening.md)说明固定六件热身、贴地跟拍、停稳读尺、桌面交权和开发调镜。[试镜样片与复核步骤](../experimental/duel-opening.md)
 

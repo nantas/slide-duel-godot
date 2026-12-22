@@ -19,14 +19,17 @@ void vertex() {
 	UV = vec2(strip.x, (strip.y - VERTEX.y) * strip.z);
 }
 
-// 色带随球体转动。远景中细边淡出，让主带继续交代朝向。
+// 偏心宽带交代滚动。绕带轴自转时看带上的橙点，远处淡出小标记。
 vec3 rubber_pattern(vec3 base) {
-	float seam = dot(normalize(local_point), normalize(vec3(0.36, 0.91, -0.20)));
+	vec3 point = normalize(local_point);
+	float seam = dot(point, normalize(vec3(0.36, 0.91, -0.20)));
 	float blur = max(0.012, fwidth(seam) * 0.55);
-	float main_band = 1.0 - smoothstep(0.12 - blur, 0.12 + blur, abs(seam - 0.105));
-	float trim = 1.0 - smoothstep(0.034 - blur, 0.034 + blur, abs(seam + 0.132));
-	trim *= 1.0 - smoothstep(0.023, 0.055, blur);
-	return mix(base, vec3(1.0, 0.935, 0.736), max(main_band, trim));
+	float band = 1.0 - smoothstep(0.145 - blur, 0.145 + blur, abs(seam - 0.105));
+	float mark = distance(point, normalize(vec3(-0.16, 0.40, 0.90)));
+	float feather = max(0.012, fwidth(mark) * 0.55);
+	float dot_mask = 1.0 - smoothstep(0.087 - feather, 0.087 + feather, mark);
+	band *= 1.0 - dot_mask * (1.0 - smoothstep(0.025, 0.060, feather));
+	return mix(base, vec3(1.0, 0.935, 0.736), band);
 }
 
 void fragment() {

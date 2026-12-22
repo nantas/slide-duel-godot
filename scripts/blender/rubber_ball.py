@@ -25,7 +25,9 @@ def build(parts):
         vertex.co = tuple(sin(axis * pi / 2) for axis in vertex.co)
         vertex.co = vertex.co.normalized() * RADIUS
     ball = Solid.from_bmesh(mesh)
-    solid_part('ball', ball, material('rubber', (0.9765, 0.4510, 0.0863), 0.58))
+    shell = solid_part('ball', ball, material('rubber', (0.9765, 0.4510, 0.0863), 0.58))
+    # 让高光沿球面连续滑过，轮廓仍由原来的 128 个三角面决定。
+    shell.data.shade_smooth()
 
 
 if __name__ == '__main__':

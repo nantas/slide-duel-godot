@@ -3,6 +3,9 @@ extends Node3D
 
 const TABLE := DuelCameraRig.TABLE
 const RENDER_SEGMENTS := 84
+const TRACK_PAINT := preload("res://levels/duel/track_paint.gdshader")
+const TABLE_PAINT := preload("res://levels/duel/table_paint.gdshader")
+const MAJOR_INTERVAL := 5
 const FRAME := DuelVisuals.BLUE_LIP
 const GLASS := Color("d9f2ff38")
 const ACRYLIC_EDGE := Color("eef8ffb8")
@@ -522,12 +525,13 @@ func _build_table(parent: Node3D, x: float) -> void:
 	var bench := Node3D.new()
 	parent.add_child(bench)
 	# 水平候选物品区（靠玩家一侧，+Z）
-	_box(
+	var mat := _box(
 		bench,
 		Vector3(inner_x, 0.09, flat_depth),
 		Vector3(x, DuelTabletopController.TOP - 0.045, TABLE.z + (start_z + half.z) * 0.5),
-		Color("283a63"),
+		FRAME,
 	)
+	mat.material_override = _table_paint(inner_x, flat_depth, false)
 	# 视觉起跑线（与平面齐平，不形成台阶）
 	_box(
 		bench,
@@ -547,23 +551,10 @@ func _build_table(parent: Node3D, x: float) -> void:
 		bench,
 		Vector3(inner_x, 0.09, ramp_slope_len),
 		ramp_top_center - ramp_basis.y * 0.045,
-		Color("1c2e59"),
+		FRAME,
 	)
 	ramp.basis = ramp_basis
-	# 斜面方向标识条（沿斜面法向与切向偏移，箭头指向下坡终点 -Z）
-	for step_i: int in 3:
-		var frac := (step_i + 1.0) / 4.0
-		var z_local := start_z - ramp_len * frac
-		var y_local := DuelTabletopController.surface_y(z_local)
-		var stripe_pos := Vector3(x, y_local, TABLE.z + z_local) + ramp_basis.y * 0.008
-		for wing: float in [-1.0, 1.0]:
-			var chevron := _box(
-				bench,
-				Vector3(0.28, 0.006, 0.036),
-				stripe_pos + Vector3(wing * 0.10, 0.0, 0.0) + ramp_basis.z * 0.042,
-				Color("38bdf899"),
-			)
-			chevron.basis = ramp_basis * Basis(Vector3.UP, -wing * 0.46)
+	ramp.material_override = _table_paint(inner_x, ramp_slope_len, true)
 	# 玩家桌面专属试滑高亮覆盖面（拖到斜面上方时激活）
 	if x < 0:
 		_ramp_highlight = _box(
@@ -623,6 +614,14 @@ func _build_table(parent: Node3D, x: float) -> void:
 	_layer(bench, 0 if x < 0 else 1)
 
 
+func _table_paint(width: float, depth: float, slope: bool) -> ShaderMaterial:
+	var paint := ShaderMaterial.new()
+	paint.shader = TABLE_PAINT
+	paint.set_shader_parameter("panel_size", Vector2(width, depth))
+	paint.set_shader_parameter("slope", slope)
+	return paint
+
+
 func _build_track() -> void:
 	for lane: int in 2:
 		var center: float = DuelTrack.CENTERS[lane]
@@ -630,28 +629,35 @@ func _build_track() -> void:
 		var gate := Node3D.new()
 		_rack.add_child(rail)
 		_doors.add_child(gate)
-		_strip(rail, center, DuelTrack.WIDTH, -DuelTrack.THICKNESS, 0.0, DuelVisuals.BLUE)
+		var paint := ShaderMaterial.new()
+		paint.shader = TRACK_PAINT
+		paint.set_shader_parameter("accent", DuelVisuals.SKY if lane == 0 else DuelVisuals.ORANGE)
+		paint.set_shader_parameter("finish", DuelTrack.FINISH_CELLS)
+		paint.set_shader_parameter("interval", float(MAJOR_INTERVAL))
+		_strip(rail, center, DuelTrack.WIDTH, -DuelTrack.THICKNESS, 0.0, paint)
 		_box(rail, Vector3(1.43, 0.14, 0.31), Vector3(center, -0.07, -0.15), FRAME)
 		for side: float in [-1.0, 1.0]:
 			var x := center + side * (DuelTrack.WIDTH + DuelTrack.WALL) * 0.5
-			_strip(rail, x, DuelTrack.WALL, -DuelTrack.THICKNESS, 0.075, FRAME)
+			_strip(rail, x, DuelTrack.WALL, -DuelTrack.THICKNESS, 0.075, _paint(FRAME))
 		_build_gate(gate, center)
-		for index: int in range(1, int(DuelTrack.FINISH_CELLS) + 1):
-			_mark(rail, center, index)
-		var pad := 1.8 * DuelTrack.UNIT
-		_box(
-			rail,
-			Vector3(DuelTrack.WIDTH, 0.006, pad),
-			Vector3(center, -DuelTrack.DROP, DuelTrack.END - pad / 2.0),
-			DuelVisuals.YELLOW,
-		)
+		for index: int in range(MAJOR_INTERVAL, int(DuelTrack.FINISH_CELLS) + 1, MAJOR_INTERVAL):
+			_mark_number(rail, center, index)
 		_layer(rail, lane)
 		_layer(gate, lane)
 	var stop := DuelTrack.STOP_SIZE
 	stop.z = 0.42 * DuelTrack.UNIT
 	var end := DuelTrack.STOP_CENTER
 	end.z = DuelTrack.END + stop.z / 2
-	_box(_rack, stop, end, DuelVisuals.YELLOW)
+	# 黄板正面就是计分终点。亮顶条和深色基座收在板内，不占用最后一格。
+	var lip := Vector3(stop.x, 0.06, stop.z)
+	var bumper := _box(_rack, stop - Vector3.UP * (2.0 * lip.y), end, DuelVisuals.YELLOW)
+	var enamel := StandardMaterial3D.new()
+	enamel.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	enamel.albedo_color = DuelVisuals.YELLOW
+	bumper.material_override = enamel
+	for side: float in [-1.0, 1.0]:
+		var offset := Vector3.UP * (side * (stop.y - lip.y) * 0.5)
+		_box(_rack, lip, end + offset, DuelVisuals.YELLOW_LIP if side < 0 else Color("fff7b3"))
 
 
 func _build_gate(gate: Node3D, center: float) -> void:
@@ -779,35 +785,40 @@ func _ring(parent: Node3D, inner: float, outer: float, color: Color) -> MeshInst
 	return node
 
 
-func _mark(rail: Node3D, center: float, index: int) -> void:
-	var major := index % 5 == 0
+func _mark_number(rail: Node3D, center: float, index: int) -> void:
 	var frame := DuelTrack.frame(DuelTrack.distance_at(index * DuelTrack.UNIT))
 	frame.origin.x = center
-	var color := Color.WHITE if major else Color("7ca8ff")
-	var size := Vector3(DuelTrack.WIDTH, 0.007, 0.021 if major else 0.014)
-	var stripe := _box(rail, size, Vector3.ZERO, color)
-	stripe.transform = frame.translated_local(Vector3.UP * 0.003)
-	if major:
-		var number := Label3D.new()
-		number.text = str(index)
-		number.font_size = 60
-		number.outline_size = 8
-		number.pixel_size = 0.0035
-		number.transform = frame.translated_local(Vector3(0.41, 0.016, -0.18))
-		number.basis *= Basis(Vector3.BACK, Vector3.RIGHT, Vector3.UP)
-		rail.add_child(number)
+	var number := Label3D.new()
+	number.text = str(index)
+	number.font = DuelVisuals.font("rubik", 700)
+	number.font_size = 60
+	number.outline_size = 8
+	# 两位数印在主线前一格的中央，避开相邻短刻线。
+	number.pixel_size = 0.00265
+	number.transform = frame.translated_local(Vector3(0.39, 0.016, -0.5 * DuelTrack.UNIT))
+	number.basis *= Basis(Vector3.BACK, Vector3.RIGHT, Vector3.UP)
+	rail.add_child(number)
 
 
-func _strip(rail: Node3D, x: float, width: float, bottom: float, top: float, color: Color) -> void:
+func _strip(
+	rail: Node3D,
+	x: float,
+	width: float,
+	bottom: float,
+	top: float,
+	paint: Material,
+) -> void:
 	var surface := SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for vertex: Vector3 in DuelTrack.faces(width, bottom, top, RENDER_SEGMENTS):
+		# 与计分使用同一个水平投影。弧长只决定网格采样，不参与刻度换算。
+		surface.set_uv(Vector2(vertex.x / width, DuelTrack.score(vertex)))
 		surface.add_vertex(vertex)
 	surface.generate_normals()
 	var strip := MeshInstance3D.new()
 	strip.position.x = x
 	strip.mesh = surface.commit()
-	strip.material_override = _paint(color)
+	strip.material_override = paint
 	rail.add_child(strip)
 
 

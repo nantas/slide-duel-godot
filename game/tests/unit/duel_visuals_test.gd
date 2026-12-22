@@ -64,6 +64,36 @@ func test_palette_uses_each_parts_height_and_preserves_eye_highlights() -> void:
 		assert_float((strip.y - box.position.y) * strip.z).is_equal_approx(1.0, 0.0001)
 
 
+func test_lane_marks_follow_score_on_both_the_curve_and_straight() -> void:
+	var arena := auto_free(DuelArena.new()) as DuelArena
+	add_child(arena)
+	var centers: Array[float] = []
+	for mesh: MeshInstance3D in arena.find_children("*", "MeshInstance3D", true, false):
+		var paint := mesh.material_override as ShaderMaterial
+		if paint == null or paint.shader != DuelArena.TRACK_PAINT:
+			continue
+		centers.append(mesh.position.x)
+		var lane := DuelTrack.CENTERS.find(mesh.position.x)
+		assert_int(lane).is_not_equal(-1)
+		var accent := DuelVisuals.SKY if lane == 0 else DuelVisuals.ORANGE
+		assert_that(paint.get_shader_parameter("accent")).is_equal(accent)
+		assert_float(paint.get_shader_parameter("finish")).is_equal(DuelTrack.FINISH_CELLS)
+		assert_float(paint.get_shader_parameter("interval")).is_equal(5.0)
+		var arrays := mesh.mesh.surface_get_arrays(0)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var uv: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+		assert_int(uv.size()).is_equal(vertices.size())
+		var max_error := 0.0
+		var cells := Vector2(INF, -INF)
+		for i: int in vertices.size():
+			max_error = maxf(max_error, absf(uv[i].y - DuelTrack.score(vertices[i])))
+			cells.x = minf(cells.x, uv[i].y)
+			cells.y = maxf(cells.y, uv[i].y)
+		assert_float(max_error).is_less(0.0001)
+		assert_vector(cells).is_equal(Vector2(0.0, DuelTrack.FINISH_CELLS))
+	assert_array(centers).contains_exactly_in_any_order(DuelTrack.CENTERS)
+
+
 func test_zero_uv_scale_is_safe_and_missing_font_falls_back() -> void:
 	var mesh := MeshInstance3D.new()
 	auto_free(mesh)
