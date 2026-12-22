@@ -1,10 +1,25 @@
 # 检查与单测
 
-改动后按此流程选择、运行和记录检查、单测与 Playtest。
+改动后按阶段选择检查、单测与 Playtest，避免把交付前全量门禁前置到早期体验的每一轮微调。
 
-1. **选择验证**。按改动选择[检查](../specs/check-radius.md#检查命令)和[单测](../specs/coding.md#单元测试)，按候选差异选择检查时转[按变更运行检查](#按变更运行检查)。以实际文件为例：纯表现改动（如 `game/assets/ui/title.webp`）仅触发 `assets` 与 `unit`；物理或系统改动（如 `game/systems/physics/duel_track.gd`、`game/systems/presentation/duel_hud_layout.gd`、`game/levels/duel/duel_level.tscn`）触发 `fmt`、`lint`、`architecture` 与 `unit`。体验验收可[运行游戏](../README.md#运行游戏)，专项体验走对应 [Playtest](../README.md#体验测试playtest)。
-2. **运行验证**。新检出按需先[建立缓存](../specs/coding.md#运行与诊断)，再执行 `just check unit`（发现或执行零条用例时直接失败）及适用的体验场景。`just check unit` 严禁传 `--quit-after`，`scripts/run-gdunit.sh` 会拦截该参数。人工体验运行 `just preview`，在浏览器打开对应 `?case=`。无头 Playtest 验收使用场景自身支持的 `--auto` 或 `--quit-on-settle`。投放记录用 `just check replay <record>` 做 60 Hz 无窗口复跑。批量姿态试验用 `just play --headless --fixed-fps 60 -s res://playtests/duel_trials.gd`。失败后从同一命令入口复跑。
-3. **取证、交审与复验**。按[运行记录](../specs/pr.md#运行记录)选择证据，需要媒体时转[录制验收证据](recording.md#录制验收证据)。按[验证与评审](../specs/subagents.md#验证与评审)记录自动验证和人工体验，附实际执行的候选 SHA 或 `git write-tree`。浏览器能打开不等于人工体验通过，构图与手感必须由验收人在同版本试玩后单列结论。同版独立评审、人工退回后从同一入口重跑并复验，缺少应有证据时暂停交审并回报受阻。
+## 快速人审与交付门禁分档
+
+按当前目标在两档之间切换，不降低合入前的最终质量门槛。
+
+- **快速人审（早期迭代与画面手感调优）**：适用于需要人工尽快体验模型、渲染、镜头或手感并定方向的中间轮次。
+  - **轻量自检**：只运行直接受改动影响的快速检查。改 3D 模型运行 `just assets blender <id>`（导出自带部件与 GLB 门禁），按需补 `just import` 与 `just check blender <id>`；改 GDScript 或场景只运行对应定向单测（例如 `just check unit tests/unit/<套件>.gd`），无直接对应套件时记录无适用定向单测，不虚构用例也不因此退回全仓单测。
+  - **暂缓项**：中间人审轮次不运行全量 `just check affected`、`just check all`、全仓单测，也暂缓独立评审。已在独立 worktree 内修改时，直接在正式路径保留工作区改动并用 `git diff` 核对增量，不在临时目录重复制作试样再搬回正式路径；若要执行正式提交，仍须获授权并遵循提交前选查与 pre-commit 钩子。
+  - **预览与人审入口**：中段自查时不反复重打 Web 包，仅在准备交人体验前由 Agent 运行一次 `just preview` 更新导出并启动或复用后台服务（端口被其他检出占用时另指定 `--port`）。按 `PreviewCatalog` 中实际承载本次改动的场景填入 `?case=<场景名>`；未登记的新场景先登记，或在无法走 Web 预览时说明原因并改用本机 `just play`。交人审阅时，直接附上可点击的浏览器访问地址（列出本机与局域网地址）、改动摘要与观察点。
+- **完整门禁（推送、提 PR 或合入前）**：适用于人工确认方向，准备推送分支、创建或更新 PR、合入目标分支前。
+  - **集中全检**：未提交候选先暂存，运行一次 `just check affected`；已提交的 PR 按[按变更运行检查](#按变更运行检查)以目标分支共同祖先为基准运行 `just check affected`。需要全仓基线核对时，先用 `just check affected --dry-run` 核对路径闭合，再运行一次 `just check all`，不在同一冻结树上把覆盖范围完全相同的各项检查重复执行两遍。
+  - **独立评审**：在最终交付候选上按[验证与评审](../specs/subagents.md#验证与评审)集中执行一次独立 `reviewer` 评审。同一候选树、范围与有效证据已有同版通过评审时直接复用，不重复评审。
+  - **人验入口**：适用浏览器体验的人工验收项，由 Agent 先运行 `just preview` 同步至当前候选，并提供含对应 `?case=<场景名>` 的浏览器链接；纯规则差异核对或无法走 Web 预览的验收项，按[汇报规范](../specs/reporting.md#请求决定)提供差异范围或本机入口。
+
+## 检查与验收步骤
+
+1. **选择验证**。早期体验轮次按[快速人审](#快速人审与交付门禁分档)只选定向检查；准备交付时按[检查](../specs/check-radius.md#检查命令)和[单测](../specs/coding.md#单元测试)选查，按候选差异选查转[按变更运行检查](#按变更运行检查)。以实际文件为例：纯贴图资产（如 `game/assets/ui/duel_controls.svg`）仅触发 `unit`；GDScript 改动（如 `game/systems/physics/duel_track.gd`、`game/systems/presentation/duel_hud_layout.gd`）触发 `fmt`、`lint`、`architecture` 与 `unit`；场景改动（如 `game/levels/duel/duel_level.tscn`）触发 `architecture` 与 `unit`。体验验收可[运行游戏](../README.md#运行游戏)，专项体验走对应 [Playtest](../README.md#体验测试playtest)。
+2. **运行验证**。新检出按需先[建立缓存](../specs/coding.md#运行与诊断)，再执行对应档位的检查及适用体验场景。`just check unit` 发现或执行零条用例时直接失败，严禁传 `--quit-after`，`scripts/run-gdunit.sh` 会拦截该参数。交人体验时由 Agent 运行 `just preview` 更新服务，并提供含对应 `?case=` 的浏览器链接。无头 Playtest 验收使用场景自身支持的 `--auto` 或 `--quit-on-settle`。投放记录用 `just check replay <record>` 做 60 Hz 无窗口复跑。批量姿态试验用 `just play --headless --fixed-fps 60 -s res://playtests/duel_trials.gd`。失败后从同一命令入口复跑。
+3. **取证、交审与复验**。交付前按[运行记录](../specs/pr.md#运行记录)选择证据，需要媒体时转[录制验收证据](recording.md#录制验收证据)。按[验证与评审](../specs/subagents.md#验证与评审)记录自动验证和人工体验，附实际执行的候选 SHA 或 `git write-tree`。浏览器能打开不等于人工体验通过，构图与手感必须由验收人在同版本试玩后单列结论。同版独立评审或人工退回后从同一入口重跑并复验，缺少应有证据时暂停交审并回报受阻。
 
 ## 最短可复跑示例与后续场景接入
 

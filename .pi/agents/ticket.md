@@ -1,7 +1,7 @@
 ---
 name: ticket
 description: 核对工程需求、拆解任务和起草工单
-tools: bash, read, write, grep, find, ls, thk_lv
+tools: bash, read, write, grep, find, ls, thk_lv, hc_report_submit
 thinking: high
 thinkingLevels: high, xhigh
 ---

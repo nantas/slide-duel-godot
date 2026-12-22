@@ -73,7 +73,7 @@
 
 ## 工作流程
 
-修改前先读 [开发工作流](WORKFLOW.md)。核心行为按单测规范验证，视觉表现和操作手感通过 Playtest 验收。调整物品物理参数、共享材质或固化草稿时，按[物品物理调优与固化](workflows/physics-tuning.md)执行。
+修改前先读 [开发工作流](WORKFLOW.md)。核心行为按单测规范验证，视觉表现和操作手感通过 Playtest 验收。早期体验、造型或手感迭代先按[快速人审与交付门禁分档](workflows/checks.md#快速人审与交付门禁分档)走快速人审，由 Agent 运行 `just preview` 并提供浏览器链接供体验，准备推送或提 PR 前再集中执行完整门禁。调整物品物理参数、共享材质或固化草稿时，按[物品物理调优与固化](workflows/physics-tuning.md)执行。
 
 用户说「同步 DWBonk 的设计」时，按[同步流程](experimental/sync-dwbonk.md)和[审核提示词](.pi/prompts/sync-dwbonk.md)执行，先同步 `main`，再审查并适配能在骨架复用的改动。
 

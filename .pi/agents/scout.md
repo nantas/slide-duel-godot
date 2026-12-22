@@ -1,7 +1,7 @@
 ---
 name: scout
 description: 只读调研，定位 Godot 实现、场景和文档入口
-tools: read, grep, find, ls, webfetch
+tools: read, grep, find, ls, webfetch, hc_report_submit
 thinking: low
 ---
 
