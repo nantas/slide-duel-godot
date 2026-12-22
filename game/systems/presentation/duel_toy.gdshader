@@ -8,6 +8,7 @@ uniform float roundness;
 uniform float gloss;
 uniform float shine;
 uniform bool striped;
+uniform bool rim_mark;
 uniform sampler2D pattern : source_color, filter_linear, repeat_enable, hint_default_white;
 uniform float pattern_scale = 0.0;
 
@@ -40,6 +41,15 @@ void fragment() {
 	vec3 base = strip.x > 0.0 ? texture(palette, UV).rgb : tint.rgb;
 	if (striped) {
 		base = rubber_pattern(base);
+	}
+	if (rim_mark) {
+		// 吸盘肩上的短印随木柄轴旋转。色块不改变接触面。
+		vec3 q = (local_point - vec3(0.0, -0.159, 0.080)) / vec3(0.016, 0.021, 0.017);
+		float distance_to_mark = length(q);
+		float aa = max(0.03, fwidth(distance_to_mark) * 0.5);
+		float mark = 1.0 - smoothstep(0.95 - aa, 0.95 + aa, distance_to_mark);
+		float outside = step(0.0, dot(local_normal.xz, local_point.xz));
+		base = mix(base, vec3(1.0, 0.83, 0.42), mark * outside);
 	}
 	if (pattern_scale > 0.0) {
 		// 纹理随物品转动，缩到选物尺寸时淡出过密的细节。

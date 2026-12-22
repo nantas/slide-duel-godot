@@ -17,6 +17,8 @@ const NAMES := {
 	"soap": "肥皂",
 	"sponge": "海绵",
 	"poop_plush": "毛绒玩具",
+	"hotdog": "热狗",
+	"nunchaku": "双截棍",
 }
 
 var _buttons: Dictionary[String, Button] = { }

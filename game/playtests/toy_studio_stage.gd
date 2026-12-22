@@ -7,6 +7,7 @@ const GROUPS := [
 	["stapler", "balloon"],
 	["paper_ball", "plunger"],
 	["soap", "sponge", "poop_plush"],
+	["hotdog", "nunchaku"],
 ]
 const MODES := ["solo", "group", "table", "slide"]
 const DEFAULT_ANGLE := Vector2(0.27, -0.40)
@@ -22,6 +23,7 @@ var pixels := DuelPixelViewport.new()
 var _rig := DuelCameraRig.new()
 var _ramp_hint := preload("res://systems/presentation/duel_ramp_hint.gd").new()
 var _angle := DEFAULT_ANGLE
+var _roll := 0.0
 var _shadows: Array[Rect2] = []
 var _backdrop := GradientTexture2D.new()
 var _contact := GradientTexture2D.new()
@@ -53,8 +55,13 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	if mode == "solo" and spinning:
-		_angle.y += delta * 0.85
+		if item_id == "plunger":
+			_roll += delta * 1.6
+		else:
+			_angle.y += delta * 0.85
 		_turn()
+		if item_id == "nunchaku":
+			frame_shot()
 	elif mode == "slide" and arena.race.state == DuelRace.State.RUNNING:
 		_follow()
 
@@ -67,6 +74,8 @@ func _gui_input(event: InputEvent) -> void:
 		spinning = false
 		_angle += Vector2(drag.y, drag.x) * (TAU / size.x)
 		_turn()
+		if item_id in ["plunger", "nunchaku"]:
+			frame_shot()
 
 
 func _draw() -> void:
@@ -122,9 +131,16 @@ func lineup() -> Array:
 
 func reset() -> void:
 	spinning = false
+	_roll = 0.0
 	match item_id:
 		"book":
 			_angle = Vector2(1.04, -0.39)
+		"hotdog":
+			_angle = Vector2(0.62, -0.42)
+		"nunchaku":
+			_angle = Vector2(0.14, -0.35)
+		"plunger":
+			_angle = Vector2(0.27, 0.42)
 		"stapler":
 			_angle = Vector2(0.39, -0.99)
 		"soap", "sponge":
@@ -153,7 +169,14 @@ func reset() -> void:
 			arena.select(item_id)
 		"slide":
 			var race := arena.race
-			if race.prepare_single(item_id, DuelItems.baseline_fixture(item_id)):
+			var pose := DuelItems.baseline_fixture(item_id)
+			if item_id == "hotdog":
+				pose = DuelItems.sample_fixture(item_id, "hotdog_cradled")
+			elif item_id == "plunger":
+				# 沿用自然落下的起点，让吸盘与柄尾横跨赛道。
+				pose = DuelItems.Fixture.new("plunger_side")
+				pose.quaternion = Quaternion(Vector3.BACK, PI * 0.5)
+			if race.prepare_single(item_id, pose):
 				arena.show_launch({ "player_item": item_id })
 				if race.release():
 					arena.start_race()
@@ -208,11 +231,13 @@ func frame_shot() -> void:
 		var dims := DuelItems.get_item(item_id).dimensions
 		var scale_px := span * 0.65 / dims[dims.max_axis_index()]
 		camera.set_orthogonal(size.x / scale_px, 0.01, 5)
-		var offset_y := 0.04 if item_id in ["stapler", "soap", "sponge"] else -0.04
+		var offset_y := 0.04 if item_id in ["stapler", "soap", "sponge", "hotdog"] else -0.04
+		if item_id == "plunger":
+			offset_y = 0.095
 		_place(0, Vector2(0, offset_y), scale_px)
 	else:
 		var group := group_index()
-		var scale_px: float = span / [0.64, 0.82, 0.82, 0.64, 0.71][group]
+		var scale_px: float = span / [0.64, 0.82, 0.82, 0.64, 0.71, 0.55][group]
 		camera.set_orthogonal(size.x / scale_px, 0.01, 5)
 		match group:
 			0:
@@ -227,17 +252,22 @@ func frame_shot() -> void:
 				_place(0, Vector2(-0.22, 0.10), scale_px, -1.06, 0.40)
 				_place(1, Vector2(0.19, -0.09), scale_px, -0.38)
 			3:
-				_place(0, Vector2(-0.21, 0.06), scale_px, -0.44)
-				_place(1, Vector2(0.18, -0.085), scale_px, 0.33, 0.18)
+				_place(0, Vector2(0.12, -0.085), scale_px, -0.44)
+				_place(1, Vector2(0.0, 0.145), scale_px, 0.32, 0.24)
 			4:
 				_place(0, Vector2(-0.21, -0.045), scale_px, 0.36, 0.59)
 				_place(1, Vector2(0.21, -0.06), scale_px, -0.35, 0.49)
 				_place(2, Vector2(0.0, 0.17), scale_px, -0.20, 0.12)
+			5:
+				_place(0, Vector2(-0.23, 0.10), scale_px, -0.48, 0.58)
+				_place(1, Vector2(0.19, -0.12), scale_px, -0.29, 0.14)
 
 
 func _turn() -> void:
 	var model := display.get_child(0) as Node3D
 	model.basis = Basis(Vector3.RIGHT, _angle.x) * Basis(Vector3.UP, _angle.y)
+	if item_id == "plunger":
+		model.basis *= Basis(Vector3.BACK, UI.PLUNGER_SIDE) * Basis(Vector3.UP, _roll)
 
 
 func _place(index: int, offset: Vector2, scale_px: float, yaw := 0.0, pitch := 0.26) -> void:
@@ -248,18 +278,34 @@ func _place(index: int, offset: Vector2, scale_px: float, yaw := 0.0, pitch := 0
 	model.position = Vector3(center.x / scale_px, -center.y / scale_px, 0)
 	if mode == "group":
 		model.rotation = Vector3(pitch, yaw, 0)
+		if id == "plunger":
+			model.basis *= Basis(Vector3.BACK, UI.PLUNGER_SIDE)
 		if index == 2:
 			model.position.z = 0.22
+	var floor_center := size * 0.5 + center
+	if id == "plunger":
+		# 只在吸盘外缘和圆柄尾端接地处画影子。
+		for end: Vector2 in [Vector2(-0.193, 0.095), Vector2(0.188, 0.022)]:
+			var point := model.basis.y * end.x
+			var contact := Vector2(point.x, -point.y + end.y) * scale_px
+			_shadows.append(Rect2(floor_center + contact, Vector2(1.15, 0.28) * end.y * scale_px))
+		return
+	if id == "nunchaku":
+		for origin: Vector3 in DuelItems.STICK_ORIGINS:
+			var point := model.basis * (origin + Vector3.DOWN * 0.134)
+			var contact := Vector2(point.x, -point.y) * scale_px
+			_shadows.append(Rect2(floor_center + contact, Vector2(0.05, 0.012) * scale_px))
+		return
 	var width := dims.x
 	var drop := dims.y * 0.48
 	# 扁平物品按摆放角度投影。气球只在扎口下留一小片影子。
-	if id in ["stapler", "book", "soap", "sponge"]:
+	if id in ["stapler", "book", "soap", "sponge", "hotdog"]:
 		var projected := Transform3D(model.basis, Vector3.ZERO) * AABB(-dims * 0.5, dims)
 		width = projected.size.x * 0.86
 		drop = projected.size.y * 0.42
 	elif id == "balloon":
 		width *= 0.58
-	var feet := size * 0.5 + center + Vector2.DOWN * drop * scale_px
+	var feet := floor_center + Vector2.DOWN * drop * scale_px
 	_shadows.append(Rect2(feet, Vector2(0.51, 0.11) * width * scale_px))
 
 
@@ -268,14 +314,28 @@ func _follow() -> void:
 		return
 	var body := arena.race.lane_body(0)
 	var center := body.global_position
+	var spread := 0.0
+	if item_id in DuelItems.SAMPLE_IDS:
+		var other := arena.race.lane_body(0, 1)
+		if other != null:
+			spread = center.distance_to(other.global_position)
+			center = center.lerp(other.global_position, 0.5)
 	var surface := DuelTrack.frame(DuelTrack.distance_at(center.z)).origin
 	var lift := maxf(0.0, center.y - surface.y - body.item.dimensions.y * 0.5)
 	# 弧段为落点留出下半幅，转入直道再推近，避免每次弹跳都跟着变焦。
 	var ramp := 1.0 - smoothstep(DuelTrack.FLAT_Z - 0.55, DuelTrack.FLAT_Z + 1.1, center.z)
 	var back := Vector3(-0.90, 0.55 + 0.15 * ramp, 0.25 + 0.12 * ramp).normalized()
+	if item_id == "plunger":
+		back = Vector3(-0.48, 0.72, 0.85).normalized()
 	var lead := clampf(body.linear_velocity.z * 0.05, -0.10, 0.125)
 	var aim := center + Vector3(0, -0.42 * lift, lead)
-	var distance := maxf(1.05 + 0.80 * ramp, 0.8 + lift) * maxf(1.0, size.aspect())
+	var distance := maxf(1.05 + 0.80 * ramp, 0.8 + lift)
+	if item_id in DuelItems.SAMPLE_IDS:
+		# 用两个刚体的中点取景，按分离距离给两端留出余量。
+		var margin := 0.32 if item_id == "hotdog" else 0.48
+		distance = maxf((spread + margin) * 1.48, 0.57 + 0.48 * ramp + lift)
+		aim = center + Vector3(0, -0.20 * lift, lead * 0.45)
+	distance *= maxf(1.0, size.aspect())
 	pixels.cameras[0].look_at_from_position(aim + back * distance, aim)
 
 
@@ -287,8 +347,8 @@ class StudioArena extends DuelArena:
 	}
 
 	var finish := Finish.GRADIENT
-	var _items: Dictionary[Node3D, DuelItems.Item] = { }
-	var _sources: Dictionary[MeshInstance3D, Material] = { }
+	var _items: Dictionary[MeshInstance3D, String] = { }
+	var _sources: Dictionary[MeshInstance3D, Array] = { }
 
 
 	func _ready() -> void:
@@ -297,15 +357,17 @@ class StudioArena extends DuelArena:
 		_backdrop.hide()
 
 
-	func create_item_model(item: DuelItems.Item, _preview := true) -> Node3D:
-		var model := DuelItemModel.create(item)
-		_items[model] = item
-		# 单表面展示部件保留导入材质。切换时只替换材质，不重建刚体或重跑试滑。
+	func _shade_item(model: Node3D, id: String) -> void:
+		# 装配后模型根节点会被释放。按实际挂到刚体上的网格保存各表面材质。
 		for mesh: MeshInstance3D in DuelItemModel.meshes(model):
-			_sources[mesh] = mesh.get_surface_override_material(0)
-		model.tree_exiting.connect(_forget.bind(model), CONNECT_ONE_SHOT)
-		_shade(model)
-		return model
+			if mesh.name == &"chain_link":
+				continue
+			_items[mesh] = id
+			_sources[mesh] = []
+			for i: int in mesh.mesh.get_surface_count():
+				_sources[mesh].append(mesh.get_surface_override_material(i))
+			mesh.tree_exiting.connect(_forget.bind(mesh), CONNECT_ONE_SHOT)
+		_shade(model, id)
 
 
 	func start_race() -> void:
@@ -316,22 +378,37 @@ class StudioArena extends DuelArena:
 
 	func switch_material() -> void:
 		finish = (finish + 1) % Finish.size() as Finish
-		for model: Node3D in _items:
-			for mesh: MeshInstance3D in DuelItemModel.meshes(model):
-				mesh.material_override = null
-				mesh.set_surface_override_material(0, _sources[mesh])
-			_shade(model)
+		for mesh: MeshInstance3D in _items:
+			for i: int in _sources[mesh].size():
+				mesh.set_surface_override_material(i, _sources[mesh][i])
+			_shade(mesh, _items[mesh])
+		# 链节模板在装配时被七个实例替换。切换材质不重建链条或刚体。
+		for node: Node in get_parent().find_children("*", "MultiMeshInstance3D", true, false):
+			var chain := node as DuelJointVisual
+			if chain == null:
+				continue
+			var link := chain.multimesh.mesh
+			var source := link.surface_get_material(0) as StandardMaterial3D
+			if finish == Finish.ORIGINAL:
+				chain.material_override = DuelVisuals.toon_material(source.albedo_color)
+			else:
+				chain.material_override = DuelVisuals.toy_material(
+					link,
+					0,
+					"nunchaku",
+					source,
+					finish == Finish.GRADIENT,
+					{ },
+				)
 
 
-	func _shade(model: Node3D) -> void:
+	func _shade(model: Node3D, id: String) -> void:
 		if finish == Finish.ORIGINAL:
 			VisualPrimitives.shade_meshes(DuelItemModel.meshes(model), DuelVisuals.TOON_LUT)
 		else:
-			DuelVisuals.shade_model(model, _items[model].id, finish == Finish.GRADIENT)
+			DuelVisuals.shade_model(model, id, finish == Finish.GRADIENT)
 
 
-	func _forget(model: Node3D) -> void:
-		_items.erase(model)
-		for mesh: MeshInstance3D in DuelItemModel.meshes(model):
-			_sources.erase(mesh)
-		_release_model(model)
+	func _forget(mesh: MeshInstance3D) -> void:
+		_items.erase(mesh)
+		_sources.erase(mesh)

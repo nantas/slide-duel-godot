@@ -20,7 +20,8 @@ func test_visual_primitives_cover_motion_layout_and_shader_cache() -> void:
 
 func test_toy_finishes_preserve_source_colors_and_only_mark_the_ball() -> void:
 	var gloss: Array[float] = []
-	for id: String in ["piggy_bank", "penguin_tumbler", "rubber_ball", "soap", "hotdog"]:
+	var ids := ["piggy_bank", "penguin_tumbler", "rubber_ball", "soap", "hotdog", "nunchaku"]
+	for id: String in ids:
 		var model := auto_free(DuelItemModel.create(DuelItems.get_item(id))) as Node3D
 		DuelVisuals.shade_model(model, id)
 		var parts := DuelItemModel.meshes(model)
@@ -30,17 +31,33 @@ func test_toy_finishes_preserve_source_colors_and_only_mark_the_ball() -> void:
 			var paint := mesh.get_active_material(0) as ShaderMaterial
 			assert_object(paint).is_not_null()
 			assert_that(paint.get_shader_parameter("tint")).is_equal(source.albedo_color)
-			if id == "hotdog":
-				assert_vector(paint.get_shader_parameter("bands")).is_equal(
-					Vector4(72, 150, 214, 255)
-				)
-			else:
-				assert_object(paint.shader).is_same(DuelVisuals.TOY_SHADER)
-				assert_bool(paint.get_shader_parameter("striped")).is_equal(id == "rubber_ball")
-				if mesh == parts.front():
-					gloss.append(paint.get_shader_parameter("gloss"))
+			assert_object(paint.shader).is_same(DuelVisuals.TOY_SHADER)
+			assert_bool(paint.get_shader_parameter("striped")).is_equal(id == "rubber_ball")
+			if mesh == parts.front():
+				gloss.append(paint.get_shader_parameter("gloss"))
 	assert_float(gloss[0]).is_greater(gloss[1])
 	assert_float(gloss[1]).is_greater(gloss[2])
+
+
+func test_assembly_materials_keep_independent_colors_on_every_surface() -> void:
+	for id: String in DuelItems.SAMPLE_IDS:
+		var model := auto_free(DuelItemModel.create(DuelItems.get_item(id))) as Node3D
+		DuelVisuals.shade_model(model, id)
+		var columns: Dictionary[String, float] = { }
+		for mesh: MeshInstance3D in DuelItemModel.meshes(model):
+			for i: int in mesh.mesh.get_surface_count():
+				var source := mesh.mesh.surface_get_material(i) as StandardMaterial3D
+				var paint := mesh.get_active_material(i) as ShaderMaterial
+				assert_object(paint.shader).is_same(DuelVisuals.TOY_SHADER)
+				assert_that(paint.get_shader_parameter("tint")).is_equal(source.albedo_color)
+				var strip: Vector3 = paint.get_shader_parameter("strip")
+				assert_float(strip.x).is_between(0.001, 0.999)
+				if columns.has(source.resource_name):
+					assert_float(strip.x).is_equal(columns[source.resource_name])
+				else:
+					assert_bool(columns.values().has(strip.x)).is_false()
+					columns[source.resource_name] = strip.x
+		assert_int(columns.size()).is_equal(4)
 
 
 func test_materials_keep_their_own_patterns_and_handle_colors() -> void:

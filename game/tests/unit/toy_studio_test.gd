@@ -149,7 +149,7 @@ func test_studio_switches_sets_without_changing_view_or_material() -> void:
 	_press(KEY_3)
 	for id: String in ["stapler", "balloon"]:
 		assert_str(stage.arena.table.body_for(id).item.id).is_equal(id)
-	for first: String in ["paper_ball", "soap"]:
+	for first: String in ["paper_ball", "soap", "hotdog"]:
 		_press(KEY_N)
 		assert_str(stage.item_id).is_equal(first)
 		assert_str(stage.mode).is_equal("table")
@@ -160,7 +160,7 @@ func test_studio_switches_sets_without_changing_view_or_material() -> void:
 	shell.launch("")
 
 
-func test_every_base_item_is_selectable_in_one_studio_set() -> void:
+func test_every_item_is_selectable_in_one_studio_set() -> void:
 	var shell := auto_free(SHELL.instantiate()) as PreviewShell
 	add_child(shell)
 	shell.open_query("?case=toy_studio&item=poop_plush&mode=group")
@@ -182,7 +182,69 @@ func test_every_base_item_is_selectable_in_one_studio_set() -> void:
 			seen.append(id)
 			_press(KEY_2)
 		_tap(studio.get_node("Next"))
-	assert_array(seen).contains_exactly_in_any_order(DuelItems.DISPLAY_IDS)
+	assert_array(seen).contains_exactly_in_any_order(DuelItems.DISPLAY_IDS + DuelItems.SAMPLE_IDS)
+	shell.launch("")
+
+
+func test_plunger_starts_across_the_track_and_turns_around_its_shaft() -> void:
+	var shell := auto_free(SHELL.instantiate()) as PreviewShell
+	add_child(shell)
+	shell.open_query("?case=toy_studio&item=plunger")
+	var studio := shell.active_case as STUDIO
+	var model := studio.stage.display.get_child(0) as Node3D
+	var start := model.basis
+	assert_float(absf(start.y.x)).is_greater(0.8)
+	_press(KEY_T)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_vector(model.basis.y).is_equal(start.y)
+	assert_bool(model.basis.x.is_equal_approx(start.x)).is_false()
+	_press(KEY_4)
+	var race := studio.stage.arena.race
+	var launch: Dictionary = race.launch_record().initial[0]
+	assert_float(absf(launch.transform.basis.y.x)).is_greater(0.999)
+	assert_vector(launch.spin).is_equal(Vector3.ZERO)
+	shell.launch("")
+
+
+func test_jointed_studio_keeps_the_chain_and_all_materials_when_switching_views() -> void:
+	var shell := auto_free(SHELL.instantiate()) as PreviewShell
+	add_child(shell)
+	shell.open_query("?case=toy_studio&item=nunchaku")
+	var studio := shell.active_case as STUDIO
+	var stage := studio.stage
+	assert_str(stage.item_id).is_equal("nunchaku")
+	_check_chain(stage.display)
+	_press(KEY_2)
+	_check_chain(stage.display)
+	_press(KEY_3)
+	_check_chain(stage.arena.table.body_for("nunchaku"))
+	_press(KEY_4)
+	var race := stage.arena.race
+	assert_int(race.lane_bodies(0).size()).is_equal(2)
+	_check_chain(race.lane_body(0))
+	for id: String in ["nunchaku", "hotdog"]:
+		_tap(studio.get_node(NodePath(id.to_pascal_case())))
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		var bodies := race.lane_bodies(0)
+		var step := race.steps
+		assert_int(bodies.size()).is_equal(2)
+		if id == "hotdog":
+			assert_str(race.launch_record().initial[0].fixture).is_equal("hotdog_cradled")
+		for mode: int in [FINISH.ORIGINAL, FINISH.PLAIN, FINISH.GRADIENT]:
+			_press(KEY_M)
+			assert_int(race.steps).is_equal(step)
+			assert_array(race.lane_bodies(0)).is_equal(bodies)
+			for body: DuelBody in bodies:
+				var part := body.get_node(NodePath(body.part_id())) as Node3D
+				for mesh: MeshInstance3D in DuelItemModel.meshes(part):
+					for surface: int in mesh.mesh.get_surface_count():
+						_check_finish(mesh.get_active_material(surface), mode)
+			if id == "nunchaku":
+				_check_chain(bodies[0], mode)
+		_tap(studio.get_node("Reset"))
+		assert_int(race.lane_bodies(0).size()).is_equal(2)
 	shell.launch("")
 
 
@@ -251,6 +313,29 @@ func test_slide_uses_selected_body_and_restarts_from_the_same_pose() -> void:
 	_press(KEY_1)
 	assert_int(race.state).is_equal(DuelRace.State.EMPTY)
 	assert_str(studio.stage.item_id).is_equal("rubber_ball")
+
+
+func _check_chain(root: Node, mode := FINISH.GRADIENT) -> void:
+	var links := root.find_children("*", "MultiMeshInstance3D", true, false)
+	assert_int(links.size()).is_equal(1)
+	if links.size() == 1:
+		var chain := links.front() as DuelJointVisual
+		assert_int(chain.multimesh.instance_count).is_equal(7)
+		_check_finish(chain.material_override, mode)
+
+
+func _check_finish(material: Material, mode: int) -> void:
+	var paint := material as ShaderMaterial
+	assert_object(paint).is_not_null()
+	if mode == FINISH.ORIGINAL:
+		assert_vector(paint.get_shader_parameter("bands")).is_equal(Vector4(72, 150, 214, 255))
+	else:
+		assert_object(paint.shader).is_same(DuelVisuals.TOY_SHADER)
+		var strip: Vector3 = paint.get_shader_parameter("strip")
+		if mode == FINISH.GRADIENT:
+			assert_float(strip.x).is_greater(0.0)
+		else:
+			assert_vector(strip).is_equal(Vector3.ZERO)
 
 
 func _press(code: Key) -> void:

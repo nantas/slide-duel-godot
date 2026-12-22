@@ -12,6 +12,7 @@ const BALL_START := 3.30
 const ARM_PARTS := ["arm_upper", "arm_lower", "channel", "jaw_core", "jaw_left", "jaw_right"]
 const PIG_HOME := Vector3(-0.195, 0.0975, 0.12)
 const PENGUIN_HOME := Vector3(0.195, 0, 0.12)
+const PLUNGER_HOME := Vector3(0.36, 0.058, -0.22)
 const BALL_HOME := Vector3(0, 0.0816, 0.27)
 const WIDE_EYE := Vector3(0, 1.47, 1.58)
 const WIDE_TARGET := Vector3(0, 0.10, 0)
@@ -66,7 +67,11 @@ func pose_at(seconds: float, reduced_motion: bool) -> void:
 		var footprint: Vector3 = _shadows[model].get_meta("footprint")
 		if model == _ball:
 			footprint *= 1.0 - 1.9 * maxf(0, _ball.position.y - BALL_HOME.y)
-		var flat := Basis(Vector3.UP, model.rotation.y) * Basis.from_scale(footprint)
+		var yaw := model.rotation.y
+		if model == _plunger:
+			yaw = atan2(-model.basis.y.z, model.basis.y.x)
+			footprint = Vector3(0.42, 1, 0.16)
+		var flat := Basis(Vector3.UP, yaw) * Basis.from_scale(footprint)
 		_shadows[model].transform = model.transform.affine_inverse() * Transform3D(flat, point)
 
 
@@ -86,9 +91,8 @@ func camera_at(seconds: float, reduced_motion: bool) -> Dictionary:
 		var target := PENGUIN_HOME + Vector3(0.8 * sway, 0.12, 0)
 		return _shot(target, Vector3(0, 0.15, 0.65), 51.0)
 	if t < SOAP_START:
-		var drop := _beat(t, 1.77, 1.96, 2.08)
-		# 取景下移并后退，给吸盘落地和回摆留出字幕上方的空间。
-		return _shot(Vector3(0.36, 0.19 + 0.07 * drop, -0.22), Vector3(0.08, 0.13, 0.70), 48.0)
+		var target := PLUNGER_HOME + Vector3(0, 0.035, _plunger_travel(t) * 0.65)
+		return _shot(target, Vector3(-0.19, 0.48, 1.10), 48.0)
 	if t < STAPLER_START:
 		var target := Vector3(-0.34, 0.035, -0.17) + _soap_travel(t) * 0.78
 		return _shot(target, Vector3(-0.11, 0.31, 0.44), 49.0)
@@ -149,13 +153,19 @@ func _pose_penguin(t: float, amount: float) -> void:
 	_penguin.position = PENGUIN_HOME + rest.lerp(MOTION.position_track_interpolate(0, time), amount)
 
 
+func _plunger_travel(t: float) -> float:
+	return 0.156 * smoothstep(2.08, SOAP_START, t)
+
+
 func _pose_plunger(t: float, amount: float) -> void:
-	var lift := _beat(t, 1.77, 1.96, 2.08)
-	var recoil := _beat(t, 2.08, 2.16, 2.33)
-	var tilt := (0.18 * lift - 0.13 * recoil) * amount
-	_plunger.rotation.z = tilt
-	var height := 0.095 * absf(sin(tilt)) + 0.092 * lift * amount
-	_plunger.position = Vector3(0.36, height, -0.22) + _plunger.basis.y * 0.21
+	var lift := _beat(t, 1.77, 1.96, 2.08) * amount
+	var travel := _plunger_travel(t) * amount
+	var roll := -1.6 + smoothstep(1.77, 2.08, t) * amount + travel / 0.095
+	# 大端沿吸盘外圈滚动，细端走得稍慢，前进时略向柄尾转弯。
+	var yaw := 0.24 * travel / 0.156
+	var across := Basis(Vector3.BACK, DuelVisuals.PLUNGER_SIDE)
+	_plunger.basis = Basis(Vector3.UP, yaw) * across * Basis(Vector3.UP, roll)
+	_plunger.position = PLUNGER_HOME + Vector3(travel * yaw * 0.5, 0.092 * lift, travel)
 
 
 func _soap_travel(t: float) -> Vector3:

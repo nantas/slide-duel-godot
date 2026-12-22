@@ -334,7 +334,7 @@ func create_item_model(spec: DuelItems.Item, preview := true) -> Node3D:
 	if DuelItemModel.missing_reference(spec).is_empty():
 		model = DuelItemModel.create(spec)
 	if model != null:
-		DuelVisuals.shade_model(model, spec.id)
+		_shade_item(model, spec.id)
 		model.tree_exiting.connect(_release_model.bind(model), CONNECT_ONE_SHOT)
 	elif spec.id in DuelItems.SAMPLE_IDS or spec.id in DuelItems.PROTOTYPE_IDS:
 		model = Node3D.new()
@@ -360,6 +360,10 @@ func create_item_model(spec: DuelItems.Item, preview := true) -> Node3D:
 			rope.length,
 		)
 	return model
+
+
+func _shade_item(model: Node3D, id: String) -> void:
+	DuelVisuals.shade_model(model, id)
 
 
 func _set_warmup(active: bool) -> void:

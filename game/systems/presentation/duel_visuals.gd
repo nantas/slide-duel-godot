@@ -55,6 +55,14 @@ const STRIPS := [
 	"soap",
 	"sponge",
 	"plush_pink",
+	"crust",
+	"crumb",
+	"frankfurter",
+	"mustard",
+	"Honey wood",
+	"Walnut bands",
+	"Silver caps",
+	"Link steel",
 ]
 # 颜色相近的部件共用一条色带，材质名保留各自的模型语义。
 const SHARED_STRIPS := {
@@ -93,11 +101,21 @@ const FINISHES := {
 	"soap": Vector2(0.19, 38.0),
 	"sponge": Vector2(0.045, 8.0),
 	"poop_plush": Vector2(0.055, 7.0),
+	"hotdog": Vector2(0.065, 10.0),
+	"nunchaku": Vector2(0.12, 17.0),
+}
+const SURFACE_FINISHES := {
+	"frankfurter": Vector2(0.18, 22.0),
+	"mustard": Vector2(0.22, 26.0),
+	"Silver caps": Vector2(0.36, 38.0),
+	"Link steel": Vector2(0.32, 32.0),
 }
 const PULSE_UP := 0.10
 const PULSE_DOWN := 0.18
 const PULSE_PEAK := 1.25
 const TOUCH := 44
+# 吸盘外圈与柄尾圆头的半径分别为 95 和 22 mm，两个支点沿长轴相距约 381 mm。
+const PLUNGER_SIDE := -PI * 0.5 - atan2(0.095 - 0.022, 0.381)
 
 
 static func pulse_scale(age: float, reduced_motion: bool = false) -> float:
@@ -125,41 +143,54 @@ static func shade_model(root: Node3D, id: String, use_palette := true) -> void:
 	if not FINISHES.has(id):
 		VisualPrimitives.shade_meshes(meshes, TOON_LUT)
 		return
-	var finish: Vector2 = FINISHES[id]
 	# 同一材质可能用于不同高度的部件，例如企鹅的喙和配重扣圈。
 	var paints: Dictionary[Array, ShaderMaterial] = { }
 	for mesh: MeshInstance3D in meshes:
-		var source := mesh.get_active_material(0) as StandardMaterial3D
-		if source == null:
-			continue
-		var raw := mesh.mesh.surface_get_material(0) as StandardMaterial3D
-		var tint := raw.albedo_color
-		var strip := Vector3.ZERO
-		var surface := raw.resource_name
-		# 麦克风和搋子在 GLB 中都叫 handle，分别使用深蓝与木色。
-		if surface == "handle":
-			surface = id + "_handle"
-		var slot := STRIPS.find(SHARED_STRIPS.get(surface, surface))
-		if use_palette and slot >= 0:
-			var box := mesh.mesh.get_aabb()
-			var u := (slot + 0.5) / STRIPS.size()
-			strip = Vector3(u, box.end.y, 1.0 / maxf(box.size.y, 0.0001))
-		var key := [surface, strip]
-		if not paints.has(key):
-			var paint := ShaderMaterial.new()
-			paint.shader = TOY_SHADER
-			paint.set_shader_parameter("palette", PALETTE)
-			paint.set_shader_parameter("strip", strip)
-			paint.set_shader_parameter("roundness", ROUNDNESS.get(surface, 0.0))
-			paint.set_shader_parameter("tint", tint)
-			paint.set_shader_parameter("gloss", finish.x)
-			paint.set_shader_parameter("shine", finish.y)
-			paint.set_shader_parameter("striped", id == "rubber_ball")
-			if use_palette and source.albedo_texture != null:
-				paint.set_shader_parameter("pattern", source.albedo_texture)
-				paint.set_shader_parameter("pattern_scale", source.uv1_scale.x)
-			paints[key] = paint
-		mesh.set_surface_override_material(0, paints[key])
+		for i: int in mesh.mesh.get_surface_count():
+			var source := mesh.get_active_material(i) as StandardMaterial3D
+			if source != null:
+				var paint := toy_material(mesh.mesh, i, id, source, use_palette, paints)
+				mesh.set_surface_override_material(i, paint)
+
+
+static func toy_material(
+	mesh: Mesh,
+	index: int,
+	id: String,
+	source: StandardMaterial3D,
+	use_palette: bool,
+	paints: Dictionary[Array, ShaderMaterial],
+) -> ShaderMaterial:
+	var raw := mesh.surface_get_material(index) as StandardMaterial3D
+	var tint := raw.albedo_color
+	var strip := Vector3.ZERO
+	var surface := raw.resource_name
+	# 麦克风和搋子在 GLB 中都叫 handle，分别使用深蓝与木色。
+	if surface == "handle":
+		surface = id + "_handle"
+	var slot := STRIPS.find(SHARED_STRIPS.get(surface, surface))
+	if use_palette and slot >= 0:
+		var box := mesh.get_aabb()
+		var u := (slot + 0.5) / STRIPS.size()
+		strip = Vector3(u, box.end.y, 1.0 / maxf(box.size.y, 0.0001))
+	var key := [surface, strip]
+	if not paints.has(key):
+		var finish: Vector2 = SURFACE_FINISHES.get(surface, FINISHES[id])
+		var paint := ShaderMaterial.new()
+		paint.shader = TOY_SHADER
+		paint.set_shader_parameter("palette", PALETTE)
+		paint.set_shader_parameter("strip", strip)
+		paint.set_shader_parameter("roundness", ROUNDNESS.get(surface, 0.0))
+		paint.set_shader_parameter("tint", tint)
+		paint.set_shader_parameter("gloss", finish.x)
+		paint.set_shader_parameter("shine", finish.y)
+		paint.set_shader_parameter("striped", id == "rubber_ball")
+		paint.set_shader_parameter("rim_mark", surface == "rubber_cup" and use_palette)
+		if use_palette and source.albedo_texture != null:
+			paint.set_shader_parameter("pattern", source.albedo_texture)
+			paint.set_shader_parameter("pattern_scale", source.uv1_scale.x)
+		paints[key] = paint
+	return paints[key]
 
 
 static func contact_shadow(diameter: float) -> MeshInstance3D:

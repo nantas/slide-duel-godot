@@ -600,7 +600,7 @@
       "target": "assets/duel_local/models/plunger.glb",
       "tool": "Blender",
       "version": "5.3.1",
-      "sha256": "95e217ecc5bb013c397c14b0dbff705311240a383ad81d7d49677056dc01d39f",
+      "sha256": "546771efbeb7d2eb2c32ace29951b8cfea1f7e450d9e486d19f5ee3fdec012be",
       "license": "Project original. All rights reserved.",
       "provenance": "Original model created for this project during the nantas/slide-duel Three.js prototype; rebuilt as semantic bpy modeling code with the same parts, materials and bounds.",
       "dimensions": [
@@ -622,9 +622,9 @@
         "handle": {
           "material": "handle",
           "dimensions": [
-            0.034,
+            0.044,
             0.305,
-            0.034
+            0.044
           ],
           "center": [
             0.0,
@@ -1085,7 +1085,7 @@
       "target": "assets/duel_local/models/hotdog.glb",
       "tool": "Blender",
       "version": "5.3.1",
-      "sha256": "811f55e4fdeba314124874decec28cefa753777b20da509310c63944c6da1ee1",
+      "sha256": "db67757f2705149b1fd459828064ad42d29f667aa961d5839b200838a2ae38c6",
       "license": "Project original. All rights reserved.",
       "provenance": "Original procedural mesh. Physics reference: nantas/slide-duel@eceabcda3d5e0512a2367f8a704bc647da2994a6 src/physics/items.ts, capsule per #40.",
       "dimensions": [
@@ -1217,7 +1217,7 @@
       "target": "assets/duel_local/models/nunchaku.glb",
       "tool": "Blender",
       "version": "5.3.1",
-      "sha256": "015edee76b993bb4f04fecb1b318de962dd9d43ee46a7dcdc62159de8341d0a3",
+      "sha256": "64ee6785a79065391bf8ba590d1b2a90a9562f742427b4d64a805e428cfe9f02",
       "license": "Project original. All rights reserved.",
       "provenance": "Ported from nantas/slide-duel@eceabcda3d5e0512a2367f8a704bc647da2994a6 assets/blender/nunchaku.py and src/physics/items.ts.",
       "dimensions": [

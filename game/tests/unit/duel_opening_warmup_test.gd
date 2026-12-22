@@ -123,6 +123,12 @@ func test_visual_moves_and_stationary_reduced_camera() -> void:
 	assert_bool((plunger.get_node("handle") as Node3D).transform == Transform3D.IDENTITY).is_true()
 	warmup.pose_at(2.08, false)
 	assert_bool(plunger.position.is_equal_approx(plunger_start)).is_true()
+	var landed := plunger.basis
+	assert_float(absf(landed.y.x)).is_greater(0.9)
+	warmup.pose_at(2.39, false)
+	assert_float(plunger.position.z).is_greater(plunger_start.z + 0.1)
+	assert_float(landed.y.dot(plunger.basis.y)).is_greater(0.9)
+	assert_float(landed.x.angle_to(plunger.basis.x)).is_greater(1.0)
 	warmup.pose_at(2.82, false)
 	assert_float(soap.position.z).is_greater(soap_start.z + 0.08)
 	assert_float(soap.position.x).is_less(soap_start.x - 0.03)
