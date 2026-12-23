@@ -392,6 +392,29 @@ func test_nunchaku_slide_starts_sideways_across_track_and_rolls_consistently() -
 	shell.launch("")
 
 
+func test_original_finish_keeps_native_shadows_on_slide_and_restart() -> void:
+	var shell := auto_free(SHELL.instantiate()) as PreviewShell
+	add_child(shell)
+	for mode: String in ["n", "c"]:
+		shell.open_query(
+			"?case=toy_studio&mode=slide&item=plunger&material=original&lighting=" + mode
+		)
+		var studio := shell.active_case as STUDIO
+		var arena := studio.stage.arena
+		for action: String in ["start", "restart", "switch"]:
+			if action == "restart":
+				_tap(studio.get_node("Reset"))
+			elif action == "switch":
+				for _i: int in FINISH.size():
+					_press(KEY_M)
+			var meshes := DuelItemModel.meshes(arena.race.lane_body(0))
+			assert_bool(meshes.is_empty()).is_false()
+			for mesh: MeshInstance3D in meshes:
+				_check_finish(mesh.get_active_material(0), FINISH.ORIGINAL)
+				assert_int(mesh.cast_shadow).is_equal(GeometryInstance3D.SHADOW_CASTING_SETTING_ON)
+	shell.launch("")
+
+
 func test_plunger_slide_shadow_conforms_to_cup_and_handle_parts() -> void:
 	var shell := auto_free(SHELL.instantiate()) as PreviewShell
 	add_child(shell)

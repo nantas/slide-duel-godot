@@ -73,6 +73,33 @@ func test_opening_controls_seek_only_in_developer_preview() -> void:
 	assert_float(regular.arena.film.follow).is_equal(0.0)
 
 
+func test_default_duel_keeps_a_ground_reference_at_the_opening_apex() -> void:
+	var shell := auto_free(SHELL.instantiate()) as PreviewShell
+	add_child(shell)
+	var game := shell.active_case as DuelGame
+	game.act("start")
+	var arena := game.arena
+	var lights := arena.find_children("*", "DirectionalLight3D", true, false)
+	assert_int(lights.size()).is_equal(1)
+	var sun := lights[0] as DirectionalLight3D
+	assert_bool(sun.shadow_enabled and sun.visible).is_true()
+	var peak := DuelOpeningFilm.FALL + (78.0 - DuelOpeningFilm.RELEASE) / 30.0
+	arena.seek_opening(peak, false, 360.0 / 640.0)
+	var ball := arena.film.pose(78.0, 0).origin
+	var reference: MeshInstance3D
+	for child: Node in arena.get_children():
+		if child is MeshInstance3D and child.has_meta("colliders") and child.position.x < 0.0:
+			reference = child
+	assert_object(reference).is_not_null()
+	assert_bool(reference.visible).is_true()
+	assert_float(reference.position.z).is_equal_approx(ball.z, DuelContactShadow.TRACK_OFFSET)
+	assert_float(reference.get_meta("native_strength")).is_equal(0.0)
+	var landing := DuelOpeningFilm.FALL + (89.0 - DuelOpeningFilm.RELEASE) / 30.0
+	arena.seek_opening(landing, false, 360.0 / 640.0)
+	assert_bool(reference.visible).is_true()
+	assert_float(reference.get_meta("native_strength")).is_equal(1.0)
+
+
 func test_tall_window_uses_full_height_and_restores_preview_profile() -> void:
 	var window := get_window()
 	var previous := window.size

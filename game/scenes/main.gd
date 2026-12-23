@@ -23,6 +23,8 @@ var _can_start := false
 var _managed := false
 var _opening_controls: DuelOpeningControls
 var _inspect_opening := false
+var _lighting := ""
+var _lighting_frame := 0
 var _force_reduced := false
 
 @onready var level: DuelLevel = $Level
@@ -93,6 +95,11 @@ func _ready() -> void:
 	if _inspect_opening:
 		_opening_controls = DuelOpeningControls.new()
 		_opening_controls.attach(self)
+	if _inspect_opening and _lighting in DuelOpeningControls.LIGHTS:
+		_opening_controls.compare_lighting(_lighting, _lighting_frame)
+	else:
+		arena.set_lighting(_lighting)
+		arena.light_model(montage)
 
 
 func _process(delta: float) -> void:
@@ -152,6 +159,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func configure(params: Dictionary) -> void:
 	_managed = true
 	_inspect_opening = str(params.get("opening", "")) == "debug"
+	_lighting = str(params.get("lighting", ""))
+	_lighting_frame = int(str(params.get("frame", "0")))
 	_force_reduced = str(params.get("motion", "")) == "reduced"
 	match_seed = int(params.get("seed", match_seed))
 

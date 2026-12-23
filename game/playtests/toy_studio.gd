@@ -25,6 +25,7 @@ var _buttons: Dictionary[String, Button] = { }
 var _caption := Label.new()
 var _title := Label.new()
 var _item_name := ""
+var _lighting := ""
 
 @onready var stage: STAGE = $Stage
 
@@ -33,6 +34,25 @@ func _ready() -> void:
 	theme = Theme.new()
 	theme.default_font = UI.font("rubik", 700)
 	theme.default_font_size = 15
+	if _lighting in DuelOpeningControls.LIGHTS:
+		var lights := OptionButton.new()
+		add_child(lights)
+		lights.set_anchors_preset(PRESET_CENTER_TOP)
+		lights.offset_left = -59
+		lights.offset_right = 91
+		lights.offset_top = 4
+		lights.offset_bottom = 48
+		lights.focus_mode = FOCUS_NONE
+		_skin(lights, true, false)
+		for label: String in DuelOpeningControls.LIGHTS.values():
+			lights.add_item(label)
+		lights.select(DuelOpeningControls.LIGHTS.keys().find(_lighting))
+		lights.item_selected.connect(
+			func(index: int) -> void:
+				_lighting = DuelOpeningControls.LIGHTS.keys()[index]
+				stage.apply_lighting(_lighting),
+		)
+		_title.hide()
 	_title.text = "玩具摄影棚"
 	_title.add_theme_font_size_override("font_size", 21)
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -98,6 +118,7 @@ func _draw() -> void:
 
 
 func configure(params: Dictionary) -> void:
+	_lighting = str(params.get("lighting", ""))
 	var shot := $Stage as STAGE
 	var item := str(params.get("item", ""))
 	var mode := str(params.get("mode", ""))
@@ -194,6 +215,7 @@ func _act(key: String) -> void:
 
 
 func _refresh() -> void:
+	stage.apply_lighting(_lighting)
 	_item_name = DuelItems.get_item(stage.item_id).display_name
 	_buttons.reset.text = "再滑一次" if stage.mode == "slide" else "复位"
 	_buttons.spin.visible = stage.mode == "solo"
