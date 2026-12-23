@@ -282,15 +282,6 @@ func _bubble(value: String) -> void:
 	_text(value, 89, 14, UI.INK, _w - 174, 152)
 
 
-func _trackball() -> void:
-	var pos := Vector2(_w - 112, _h - 185)
-	_panel(Rect2(pos, Vector2(96, 96)), UI.INDIGO, UI.SKY, 48)
-	_panel(Rect2(pos + Vector2(12, 12), Vector2(72, 72)), UI.BLUE, UI.INK, 36, 4)
-	_image(_icon(5), Rect2(pos + Vector2(32, 20), Vector2(32, 32)))
-	var hint := "先点选物品" if page == 2 else "按住旋转"
-	_text(hint, pos.y + 51, 12, Color.WHITE, pos.x, 96)
-
-
 func _table(confirm: bool) -> void:
 	_score("thinking" if not confirm else "calm")
 	_bubble("已就绪" if confirm else "试玩  气球")
@@ -318,9 +309,8 @@ func _table(confirm: bool) -> void:
 	else:
 		_panel(Rect2(16, 129, _w - 32, 37))
 		_text("已出场    海绵 22.6u    订书机 19.2u", 135, 14, UI.MUTED)
-		_text("拖到这里选中", _h - 156, 16, UI.YELLOW, 16, _w - 140)
-		_image(_icon(4), Rect2((_w - 140) * 0.5, _h - 123, 32, 32))
-		_trackball()
+		_text("拖到这里选中", _h - 156, 16, UI.YELLOW)
+		_image(_icon(4), Rect2(_w * 0.5 - 16, _h - 123, 32, 32))
 
 
 func _prepare(reveal: bool) -> void:
@@ -341,7 +331,9 @@ func _prepare(reveal: bool) -> void:
 		_text("3s", 112, 36, UI.UPSET)
 		stage.deck(Rect2(20, _h * 0.38, _w - 40, _h * 0.27))
 		stage.show_item("mug", Vector2(_w * 0.5, _h * 0.46), 690, Vector3(0.68, -0.4, 0), true)
-		_trackball()
+		var anchor: Rect2 = DuelHudLayout.layout(Vector2(_w, _h), Vector4.ZERO).pose
+		_panel(anchor, UI.NAVY, UI.INK, 12, 4)
+		_text("朝向", anchor.position.y + 12, 14, Color.WHITE, anchor.position.x, anchor.size.x)
 
 
 func _race() -> void:

@@ -11,7 +11,7 @@ var ramp_hint := preload("res://systems/presentation/duel_ramp_hint.gd").new()
 @onready var montage: DuelMenuMontage = $Montage
 @onready var prep: DuelPrepController = $Prep
 @onready var hud := DuelHud.new()
-@onready var trackball := hud.trackball
+@onready var pose_picker := hud.pose_picker
 
 
 static func step_pose(pose: DuelItems.Fixture, key: String) -> void:
@@ -142,7 +142,6 @@ func update_camera(view: Dictionary, delta: float, has_anomaly: bool) -> void:
 		ramp_hint.hide()
 	if view.phase == PHASE.VS and arena.film != null:
 		hud.update_opening(arena.film, arena.warmup.ball_center(), pixels)
-	trackball.camera_basis = pixels.cameras[0].global_basis
 	if view.phase == PHASE.CONFIRM and not arena.table.pending.is_empty():
 		var bounds := arena.table.pending_bounds()
 		var projected := Rect2()
@@ -154,9 +153,22 @@ func update_camera(view: Dictionary, delta: float, has_anomaly: bool) -> void:
 
 
 func update_selection(phase: int, pending_item: String, is_held := false) -> void:
-	trackball.set_available(
-		phase == PHASE.PREPARE or (phase == PHASE.TABLETOP and not pending_item.is_empty())
-	)
+	if phase == PHASE.TABLETOP:
+		pose_picker.set_context(
+			pending_item,
+			DuelPosePresets.View.TABLETOP,
+			arena.table.selected_orientation(),
+			arena.create_item_model,
+		)
+	elif phase == PHASE.PREPARE:
+		pose_picker.set_context(
+			pending_item,
+			DuelPosePresets.View.PREPARE,
+			prep.orientation,
+			arena.create_item_model,
+		)
+	else:
+		pose_picker.set_context("", DuelPosePresets.View.TABLETOP, Quaternion.IDENTITY)
 	if phase in [PHASE.TABLETOP, PHASE.CONFIRM]:
 		arena.select(pending_item, is_held)
 	if phase != PHASE.TABLETOP:
@@ -177,24 +189,24 @@ func update_hover(phase: int, camera_point_px: Vector2) -> void:
 	arena.set_hover(arena.table.hovered_item(pixels.cameras[0], camera_point_px))
 
 
-func can_spin(phase: int) -> bool:
-	return (
-		phase == PHASE.PREPARE or (phase == PHASE.TABLETOP and not arena.table.selected.is_empty())
+func apply_pose_preset(phase: int, item_id: String, preset_id: String) -> bool:
+	if not DuelPosePresets.supports_item(item_id):
+		return false
+	var view := (
+		DuelPosePresets.View.PREPARE
+		if phase == PHASE.PREPARE
+		else DuelPosePresets.View.TABLETOP
 	)
-
-
-func apply_rotation(phase: int, turn: Quaternion, spin: Vector3, zone: String) -> void:
+	var target := DuelPosePresets.orientation(item_id, preset_id, view)
 	if phase == PHASE.TABLETOP:
-		arena.table.apply_rotation(turn, spin, zone)
+		if arena.table.apply_preset(target, hud.reduced_motion):
+			pose_picker.set_current_orientation(arena.table.selected_orientation())
+			return true
 	elif phase == PHASE.PREPARE:
-		prep.apply_rotation(turn, spin, zone)
-
-
-func end_rotation(phase: int, canceled: bool) -> void:
-	if phase == PHASE.TABLETOP:
-		arena.table.end_rotation(canceled)
-	elif phase == PHASE.PREPARE:
-		prep.end_rotation(canceled)
+		if prep.apply_preset(target):
+			pose_picker.set_current_orientation(prep.orientation)
+			return true
+	return false
 
 
 func build_anomaly_diagnostic(

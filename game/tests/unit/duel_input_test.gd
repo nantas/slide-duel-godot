@@ -257,6 +257,123 @@ func test_prep_hit_box_accepts_the_empty_margin_and_top_face_but_excludes_outsid
 	assert_bool(prep.handle_input(_touch(4, top, false), camera)).is_true()
 
 
+func test_pose_picker_layout_hides_rubber_ball_and_blocks_backdrop_penetration() -> void:
+	var picker := auto_free(DuelPosePicker.new()) as DuelPosePicker
+	picker.size = Vector2(360, 640)
+	add_child(picker)
+	var layout := VisualPrimitives.layout(Vector2(360, 640))
+	picker.set_layout(layout.pose, layout.safe)
+	picker.set_context("rubber_ball", DuelPosePresets.View.TABLETOP, Quaternion.IDENTITY)
+	assert_bool(picker.is_available()).is_false()
+	assert_bool(picker.toggle_button().visible).is_false()
+	picker.set_context("balloon", DuelPosePresets.View.TABLETOP, Quaternion.IDENTITY)
+	assert_bool(picker.is_available()).is_true()
+	assert_bool(picker.toggle_button().visible).is_true()
+	assert_vector(picker.toggle_button().size).is_equal(Vector2(48, 48))
+	assert_str(picker.toggle_button().text).is_equal("朝向")
+	assert_str(picker.active_preset_id()).is_equal("default")
+	assert_str(picker.preset_button("left").accessibility_name).is_equal("左倒")
+	assert_str((picker.preset_button("front").get_node("Caption") as Label).text).is_equal("前倾")
+	var chosen: Array[String] = []
+	picker.preset_selected.connect(chosen.append)
+	picker.toggle_button().pressed.emit()
+	assert_bool(picker.is_expanded()).is_true()
+	var strip := picker.strip_panel().get_global_rect()
+	assert_bool(layout.safe.encloses(strip)).is_true()
+	assert_float(strip.end.y).is_equal_approx(layout.safe.end.y, 0.5)
+	assert_bool(picker.toggle_button().visible).is_false()
+	var buttons := picker.preset_buttons()
+	assert_int(buttons.size()).is_equal(5)
+	for i: int in buttons.size():
+		var rect := buttons[i].get_global_rect()
+		assert_float(rect.size.x).is_greater_equal(48.0)
+		assert_float(rect.size.y).is_greater_equal(48.0)
+		assert_bool(layout.safe.encloses(rect)).is_true()
+		if i > 0:
+			var prev := buttons[i - 1].get_global_rect()
+			assert_float(rect.position.x - prev.end.x).is_equal_approx(8.0, 0.5)
+	# 点空白背景收起菜单，不穿透给桌面。
+	var backdrop := picker.get_node("PoseBackdrop") as Control
+	assert_int(backdrop.mouse_filter).is_equal(Control.MOUSE_FILTER_STOP)
+	var tap := _touch(1, Vector2(20, 20), true)
+	get_viewport().push_input(tap, true)
+	get_viewport().push_input(_touch(1, tap.position, false), true)
+	assert_bool(picker.is_expanded()).is_false()
+	assert_array(chosen).is_empty()
+	# 同一排按钮可以连续试摆，点空白收起后保留最后的选择。
+	picker.expand()
+	for preset: String in ["front", "back", "default", "left"]:
+		picker.preset_button(preset).pressed.emit()
+		assert_bool(picker.is_expanded()).is_true()
+		assert_str(picker.active_preset_id()).is_equal(preset)
+	assert_array(chosen).is_equal(["front", "back", "default", "left"])
+	get_viewport().push_input(tap, true)
+	get_viewport().push_input(_touch(1, tap.position, false), true)
+	assert_bool(picker.is_expanded()).is_false()
+	assert_str(picker.active_preset_id()).is_equal("left")
+	# 换物或切阶段自动收起菜单，并同步刷新两字模板文案与 accessibility_name。
+	picker.expand()
+	assert_bool(picker.is_expanded()).is_true()
+	picker.set_context("microphone", DuelPosePresets.View.TABLETOP, Quaternion.IDENTITY)
+	assert_bool(picker.is_expanded()).is_false()
+	assert_str(picker.preset_button("left").accessibility_name).is_equal("朝左")
+	assert_str((picker.preset_button("front").get_node("Caption") as Label).text).is_equal("朝前")
+	picker.set_context("soap", DuelPosePresets.View.TABLETOP, Quaternion.IDENTITY)
+	assert_str(picker.preset_button("left").accessibility_name).is_equal("左斜")
+	assert_str((picker.preset_button("right").get_node("Caption") as Label).text).is_equal("右斜")
+	picker.expand()
+	picker.set_attempt(2)
+	assert_bool(picker.is_expanded()).is_false()
+
+
+func test_preset_clears_spin_and_flick_preserves_orientation() -> void:
+	var prep := auto_free(DuelPrepController.new()) as DuelPrepController
+	add_child(prep)
+	var camera := auto_free(Camera3D.new()) as Camera3D
+	add_child(camera)
+	camera.position = Vector3(-0.75, 2, 0.34)
+	camera.rotation.x = -PI / 2
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = 2.0
+	var base_q := DuelPosePresets.orientation("mug", "left", DuelPosePresets.View.PREPARE)
+	assert_bool(prep.begin(1, 2, "mug", base_q)).is_true()
+	# 切换预设立即生效且不产生自旋。
+	var front_q := DuelPosePresets.orientation("mug", "front", DuelPosePresets.View.PREPARE)
+	assert_bool(prep.apply_preset(front_q)).is_true()
+	assert_bool(prep.orientation.is_equal_approx(front_q)).is_true()
+	for step: int in 295:
+		prep.step()
+	# 末 9 步内做快速有意甩动：仅赋予角速度，不改变姿态。
+	var start := prep.origin
+	assert_bool(prep.handle_input(_touch(2, camera.unproject_position(start)), camera)).is_true()
+	for i: int in range(1, 4):
+		prep.step()
+		var next_world := start + Vector3(0.0, 0.0, 0.05 * i)
+		var motion := _drag(2, camera.unproject_position(next_world))
+		assert_bool(prep.handle_input(motion, camera)).is_true()
+	assert_bool(
+		prep.handle_input(
+			_touch(2, camera.unproject_position(start + Vector3(0.0, 0.0, 0.15)), false),
+			camera,
+		)
+	).is_true()
+	while prep.remaining_steps > 0:
+		prep.step()
+	var final_pose := prep.pose()
+	assert_bool(final_pose.quaternion.is_equal_approx(front_q)).is_true()
+	assert_float(final_pose.initial_angvel.length()).is_greater(0.5)
+	assert_float(final_pose.initial_angvel.length()).is_less_equal(DuelPrepController.MAX_SPIN)
+	# 慢速移动或切预设不会误触发自旋。
+	assert_bool(prep.begin(2, 2, "mug", base_q)).is_true()
+	for step: int in 295:
+		prep.step()
+	assert_bool(prep.apply_flick(Vector3.RIGHT * 5.0)).is_true()
+	assert_bool(prep.apply_preset(front_q)).is_true()
+	while prep.remaining_steps > 0:
+		prep.step()
+	assert_vector(prep.pose().initial_angvel).is_equal(Vector3.ZERO)
+
+
 func test_drop_zone_passes_input_through_and_uses_smoothstep() -> void:
 	var zone := auto_free(DuelDropZone.new()) as DuelDropZone
 	assert_bool(zone.visible).is_true()

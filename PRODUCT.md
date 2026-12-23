@@ -20,7 +20,7 @@ adaptive
 
 主要用户为在通勤或碎片休息时间使用手机竖屏游玩的休闲对战玩家，同时兼顾桌面浏览器与本地窗口体验：
 
-- **首次接触**：需要不读长篇教程即可看懂桌面可拿物品、底部拖选区与旋转盘用法。界面通过 4 条轮播教学提示、底部发光选区与物品标签引导首次操作。
+- **首次接触**：需要不读长篇教程即可看懂桌面可拿物品、底部拖选区与朝向按钮的用法。界面通过 4 条轮播教学提示、底部发光选区与物品标签引导首次操作。
 - **熟悉进阶**：会结合本场已出场横条、基础胜率参考与对手性格倾向规划库存分配，并利用准备阶段微调位置与甩转角速度争取更佳落点或制造爆冷。
 
 ## Operating Context
@@ -29,7 +29,7 @@ adaptive
 
 - **竖屏主视口与屏幕适配**：正式对局逻辑基准为 360×640（9:16）。竖屏设备按实际宽度在 360–430 逻辑像素区间自适应高度，铺满长屏且避免信箱黑边；横屏桌面窗口则将 9:16 对局画面居中显示。
 - **Web 与移动端支持**：Web 导出通过 [web_shell.html](game/scenes/web_shell.html) 提供中文加载页、WebGL 2 检测、`touch-action: none` 防手势冲突以及安全区（safe area）内边距注入；移动端读取系统安全区。Web 端自动监听 `prefers-reduced-motion` 并遵循浏览器首次用户手势解锁音频的限制。
-- **操作方式对齐**：触屏支持单指拖选与双指配合旋转盘；桌面端用鼠标分步完成点选、转盘与拖放，并辅以键盘快捷键。
+- **操作方式对齐**：触屏和鼠标都能点选物品、选择预设朝向，再拖动试滑或出场。准备阶段可单独甩转。
 - **正式入口与内部工具隔离**：应用启动经由 [PreviewShell](game/scenes/preview_shell.gd) 默认直达正式对局 `duel_main`。开发用的物理实验室、物品展示页与自动化脚本各有独立入口，体验验收以正式对局为准。
 
 ## Gameplay & Features
@@ -42,10 +42,10 @@ adaptive
 | --- | --- | --- | --- |
 | 主菜单 | `MENU` | 标题艺术字（缺图时回退文字）、15 秒循环实机物理巡礼背景、「开始对决」主按钮、右上角静音键与音频唤醒提示 | 点击「开始对决」进入 `VS` |
 | 对阵开场 | `VS` | 随机抽取 6 件对称阵容与 AI 性格，播放对手头像老虎机、随机昵称、赛制卡与三条目标规则 | 时序演出结束自动进入 `TABLETOP` |
-| 桌面选物 | `TABLETOP` | 顶栏记分板、已出场横条、4 条新手提示（每 11 秒自动切换，可手动翻页）、桌面 6 槽物理陈列、底部拖选区与旋转盘 | 拖入底部选区并松手进入 `CONFIRM` |
+| 桌面选物 | `TABLETOP` | 顶栏记分板、已出场横条、4 条新手提示（每 11 秒自动切换，可手动翻页）、桌面 6 槽物理陈列、底部拖选区与朝向按钮 | 拖入底部选区并松手进入 `CONFIRM` |
 | 出场确认 | `CONFIRM` | 自动避让选中物品投影的确认卡，提供「再想想」与「确认出场」按钮；锁定后等待对手就绪 | 双方均就绪后进入 `REVEAL` |
 | 双方亮牌 | `REVEAL` | 公开双方物品与对手姿态，若基础胜率表有效则展开胜率条及口径说明 | 停留 1.1 秒自动进入 `PREPARE` |
-| 准备微调 | `PREPARE` | 继承确认朝向，保留窄版胜率参考；可拖动物品调整落位并继续转盘，支持末段甩转 | 首轮 8 秒、其余轮 5 秒归零同步释放进入 `RACING` |
+| 准备微调 | `PREPARE` | 继承确认朝向，保留窄版胜率参考；可拖动物品调整落位、切换预设朝向和单独甩转 | 首轮 8 秒、其余轮 5 秒归零同步释放进入 `RACING` |
 | 双轨滑行 | `RACING` | 上轨对手、下轨玩家实时滑行，顶栏展示领先量（小于 0.15u 显示「并驾齐驱」）、双方距终点读数与撞板状态 | 双方全部件停稳后结算；若读数异常则弹重试卡 |
 | 小局结算 | `ROUND_RESULT` | 胜负横幅、比分更新、距板距离（1 位小数）及「撞板反弹」「爆冷翻盘」事件徽章；完全同距时不扣库存不计分 | 停留 2.5 秒自动进入下一轮、重投或决胜终局 |
 | 同格测距 | `SAME_CELL` | 当双方前进格数 `floor(s)` 相同且距离有别时，开启上下双机位分屏与 2 位小数测距线 | 停留 3.2 秒进入下一轮或 `MATCH_RESULT` |
@@ -101,8 +101,8 @@ adaptive
 
 ### 交互操作、镜头与音频呈现
 
-- **输入与防重**：[DuelPointerDedup](game/systems/input/duel_pointer_dedup.gd) 过滤模拟点击事件并隔离单指拖拽与辅助触控。桌面由 [DuelTabletopController](game/systems/input/duel_tabletop_controller.gd) 负责抓取与物理放置，[DuelDropZone](game/systems/input/duel_drop_zone.gd) 在纵向比例达 0.60 时点亮提示、达 0.80 时进入确认态。
-- **旋转盘与准备甩转**：[DuelTrackball](game/systems/input/duel_trackball.gd) 提供 96 px 触控盘，内圈拖动执行相机相对翻转，外圈圆周拖动执行绕世界竖轴偏航，桌面端也支持方向键与 `Q` / `E` 步进旋转。准备阶段由 [DuelPrepController](game/systems/input/duel_prep_controller.gd) 负责落位平移，倒计时归零前最后 9 个物理步内的旋转手势会按上限 7.0 rad/s 转化为初始自旋角速度。键盘 `M` 切换静音（`VS` 与 `MATCH_RESULT` 除外），`F1` 在正式对局中显隐开发导航栏。
+- **输入与防重**：[DuelPointerDedup](game/systems/input/duel_pointer_dedup.gd) 过滤模拟点击事件并隔离单指拖拽与辅助触控。桌面由 [DuelTabletopController](game/systems/input/duel_tabletop_controller.gd) 负责抓取与物理放置，[DuelDropZone](game/systems/input/duel_drop_zone.gd) 在纵向比例达 0.72 时开始点亮提示，达 0.87 后松手进入确认态。
+- **朝向与准备甩转**：[朝向预设](docs/duel-round.md#朝向与试滑)按物品分为轴向滚动、翻面与滚滑、宽底滑行三组。选项从左到右为左、前、原样、后、右。气球可按扎口辨认方向，只有实心橡胶球隐藏朝向按钮。[DuelPrepController](game/systems/input/duel_prep_controller.gd) 负责落位和甩转，最后 9 个物理步内的甩转可带入最高 7.0 rad/s 的初始角速度。键盘 `M` 切换静音（`VS` 与 `MATCH_RESULT` 除外），`F1` 在正式对局中显隐开发导航栏。
 - **多机位镜头与像素化视口**：[DuelCameraRig](game/systems/presentation/duel_camera_rig.gd) 驱动四类镜头，包括由 [DuelMenuMontage](game/systems/presentation/duel_menu_montage.gd) 在独立物理空间预录的 15 秒 4 段菜单巡礼、0.95 秒桌面到发射区的弧线转场、具备 0.075 秒速度前视与领先侧倾并主动避让顶部 144 px HUD 的双轨跟拍，以及同格比较时的上下双 `SubViewport` 等比测距分屏。[DuelPixelViewport](game/systems/presentation/duel_pixel_viewport.gd) 以按设备像素比缩放的低分辨率离屏缓冲配合最近邻放大呈现复古玩具像素质感。
 - **程序化音效与材质音色**：[DuelSounds](game/systems/audio/duel_sounds.gd) 与 [DuelAudioDirector](game/systems/audio/duel_audio_director.gd) 采用 22050 Hz 程序化合成全部 20 类交互提示音及 15 件物品的撞击与连续滑行材质音色，按接触速度变化实时调制并在停稳时淡出。背景音乐包含菜单与对阵循环（`champion_now`）、胜局（`victory_lap`）与败局（`game_over`）三首本地 MP3，缺失时自动回退合成提示音。静音为运行期内存状态，结算期间静音后解除静音不会补播过期结算乐。
 

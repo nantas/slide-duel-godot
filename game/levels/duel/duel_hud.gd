@@ -1,15 +1,17 @@
 class_name DuelHud
 extends DuelStageHud
 
-var trackball := DuelTrackball.new()
+var pose_picker := DuelPosePicker.new()
 var drop_zone := DuelDropZone.new()
 var _tutorial_tap := false
 
 
 func _ready() -> void:
 	super()
-	trackball_slot().add_child(trackball)
-	trackball.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	pose_slot().add_child(pose_picker)
+	pose_picker.expanded_changed.connect(_show_pose_strip)
+	pose_picker.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	pose_picker.set_layout(pose_anchor_rect(), safe_rect())
 	drop_zone_slot().add_child(drop_zone)
 	drop_zone.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 
@@ -26,8 +28,14 @@ func bind_audio(audio: DuelAudioDirector) -> void:
 	)
 
 
+func _show_pose_strip(expanded: bool) -> void:
+	# 展开时借用出场提示的区域，不改变拖动控制器保存的提示状态。
+	drop_zone_slot().modulate.a = 0.0 if expanded else 1.0
+
+
 func _build() -> void:
 	super()
+	pose_picker.set_layout(pose_anchor_rect(), safe_rect())
 	drop_zone.bottom_inset = maxf(16, safe_insets.w)
 
 

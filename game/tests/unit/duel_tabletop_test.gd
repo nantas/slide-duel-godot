@@ -640,6 +640,57 @@ func test_trial_ramp_slides_item_downhill_without_fall_reset_or_auto_return() ->
 	assert_array(_resets).not_contains(["rubber_ball/fall_reset"])
 
 
+func test_preset_holds_pose_without_accumulation_and_restores_after_trial_ramp() -> void:
+	await _setup(["mug", "balloon"])
+	var mug := _table.body_for("mug")
+	var mug_px := _camera.unproject_position(mug.global_position)
+	# 轻点选中并离手即悬起保持，随后套用前倾预设：立即生效、不叠加、不自旋、保持选中与目标姿态。
+	assert_bool(_table.handle_input(_touch(mug_px, true), _camera)).is_true()
+	assert_bool(_table.handle_input(_touch(mug_px, false), _camera)).is_true()
+	assert_str(_table.selected).is_equal("mug")
+	await _frames(15)
+	assert_float(mug.position.y).is_greater(DuelTabletopController.TOP + mug.half().y + 0.04)
+	var front_q := DuelPosePresets.orientation("mug", "front", DuelPosePresets.View.TABLETOP)
+	assert_bool(_table.apply_preset(front_q, true)).is_true()
+	assert_bool(_table.selected_orientation().is_equal_approx(front_q)).is_true()
+	assert_bool(mug.global_basis.is_equal_approx(Basis(front_q))).is_true()
+	assert_vector(mug.angular_velocity).is_equal(Vector3.ZERO)
+	# 重复点选同一预设不叠加。
+	assert_bool(_table.apply_preset(front_q, true)).is_true()
+	assert_bool(mug.global_basis.is_equal_approx(Basis(front_q))).is_true()
+	await _frames(20)
+	assert_str(_table.selected).is_equal("mug")
+	assert_bool(mug.global_basis.is_equal_approx(Basis(front_q))).is_true()
+	assert_vector(mug.angular_velocity).is_equal(Vector3.ZERO)
+	# 拖到试滑坡松手，物品自由下滑；在试滑坡上轻点拾起并松手，恢复记住的姿态并保持悬起。
+	_pick(mug)
+	var ramp_px := _camera.unproject_position(
+		Vector3(0.0, DuelTabletopController.surface_y(-0.15), -0.15)
+	)
+	var drag_ramp := InputEventScreenDrag.new()
+	drag_ramp.index = 2
+	drag_ramp.position = ramp_px
+	assert_bool(_table.handle_input(drag_ramp, _camera)).is_true()
+	await _frames(20)
+	assert_bool(_table.handle_input(_touch(ramp_px, false), _camera)).is_true()
+	await _frames(45)
+	assert_float(mug.position.z).is_less(DuelTabletopController.START_LINE_Z)
+	var after_slide_px := _camera.unproject_position(mug.global_position)
+	assert_bool(_table.handle_input(_touch(after_slide_px, true), _camera)).is_true()
+	assert_bool(_table.handle_input(_touch(after_slide_px, false), _camera)).is_true()
+	assert_bool(mug.global_basis.is_equal_approx(Basis(front_q))).is_true()
+	await _frames(15)
+	assert_bool(mug.global_basis.is_equal_approx(Basis(front_q))).is_true()
+	# 点选原样立即复位为单位四元数。
+	assert_bool(_table.apply_preset(Quaternion.IDENTITY, true)).is_true()
+	assert_bool(mug.global_basis.is_equal_approx(Basis.IDENTITY)).is_true()
+	_pick(mug)
+	_drag(0.92)
+	_up(DuelDropZone.CONFIRM)
+	assert_int(_confirmed.size()).is_equal(1)
+	assert_bool(_confirmed[0].is_equal_approx(Quaternion.IDENTITY)).is_true()
+
+
 func test_drag_zone_and_hover_distinguish_table_ramp_and_confirm_areas() -> void:
 	await _setup(["soap"])
 	var zones: Array[String] = []
