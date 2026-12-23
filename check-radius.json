@@ -74,6 +74,7 @@
       ".agents/skills/**/*.py",
       ".githooks/commit-msg",
       ".githooks/pre-commit",
+      ".pi/agents/*.md",
       ".pi/decisions/*.json",
       "check-radius.json",
       "cog.toml",

@@ -26,14 +26,14 @@
 
 试玩结论只覆盖当时验证的内容。按[授权规范](../specs/authorization.md#版本绑定)核对正式人验的版本和范围，未覆盖的变更另列验收项。提交、推送、更新已有 PR、转正式、合并和发版分别核对权限，不能从「验证通过」推导这些授权。
 
-## 可选前置预筛（`decide`）
+## 前置预筛（`decide`）
 
-在进入人工体验、独立 `reviewer` 评审或提 PR 前，可按需使用 Pi 内置 `decide` 工具做低成本 `advisory` 预筛与风险分流，减少无效轮次并避免把大量截图或长录屏直接塞入主会话上下文。
+在产出多张截图与录屏、做同机位前后视觉对比、派发独立 `reviewer` 评审大 diff，或拟写与交接 PR 前，默认优先使用 Pi 内置 `decide` 工具做低成本 `advisory` 预筛与风险分流，减少无效轮次并避免把大量截图或长录屏直接塞入主会话上下文。
 
-- **截图与录屏健康预筛**：对 `verify_ctl.py capture` 截图、Web 预览抓图或游玩录屏，用 `op: "check"` 搭配仓库预设 `slide-duel-capture-health@1`（`.pi/decisions/slide-duel-capture-health.json`）或内置 `game.video-health@1` 过滤黑屏、纹理破损与 HUD 裁切；单次请求内联媒体总上限 `20 MiB`（单文件原始 `64 MiB`），瞬态动作或长录屏可配 `slowMo` 精确时间窗裁剪。同机位客观缺陷前后对照可用 `op: "compare"` 与 `game.ab-regression@1`，工具会自动剥离 `label` 与路径做双盲互换，判据须写候选中立的可观测目标状态（勿写 `Before`/`After`），传入拼图时仍须用 `roi` 裁去画面内文字标题。
-- **交付前 Diff 与单测断言预筛**：派发独立 `reviewer` 前，可用 `code.diff-fastpass@1` 扫描候选差异；涉及 `game/tests/unit/*.gd` 断言修改时，可用 `hc.assertion-integrity@3` 提前圈出可能削弱断言的改动供评审重点复核。
-- **PR 草稿清单预筛**：交付 `pr` 子代理或发布前，可用仓库预设 `slide-duel-pr-audit@1`（`.pi/decisions/slide-duel-pr-audit.json`）对照 [PR 提交规范](../specs/pr.md)核查 WHY/HOW/WHAT、候选 SHA、实跑验证结果与四维合并风险评分是否齐备。
-- **不可替代红线**：`decide` 仅用于前置分流，不替代 `just check affected`、`just check blender`、`just check replay`、`just check calibration`、独立 `reviewer` 评审以及人工构图与手感验收。贴图观感严格遵守 [3D 建模与贴图派发路由](../specs/subagents.md#3d-建模与贴图派发路由)，禁止任何 AI 视觉打分。
+- **截图与录屏健康预筛**：对 `verify_ctl.py capture` 截图、Web 预览抓图或游玩录屏，用 `op: "check"` 搭配仓库预设 `slide-duel-capture-health@1`（`.pi/decisions/slide-duel-capture-health.json`）或内置 `game.video-health@1` 过滤黑屏、纹理破损与 HUD 裁切；单次请求内联媒体总上限 `20 MiB`（单文件原始 `64 MiB`），瞬态动作或长录屏可配 `slowMo` 精确时间窗裁剪。同机位客观缺陷前后对照用 `op: "compare"` 与 `game.ab-regression@1`，工具会自动剥离 `label` 与路径做双盲互换，判据须写候选中立的可观测目标状态（勿写 `Before`/`After`），传入拼图时仍须用 `roi` 裁去画面内文字标题。
+- **交付前 Diff 与单测断言预筛**：派发独立 `reviewer` 或处理多文件改动前，用 `code.diff-fastpass@1` 扫描候选差异，大仓候选文件重排用 `code.file-rerank@1`（`op: "rank"`）；涉及 `game/tests/unit/*.gd` 断言修改时，用 `hc.assertion-integrity@3` 提前圈出可能削弱断言的改动供评审重点复核。
+- **PR 草稿清单预筛**：交付 `pr` 子代理或发布前，用仓库预设 `slide-duel-pr-audit@1`（`.pi/decisions/slide-duel-pr-audit.json`）对照 [PR 提交规范](../specs/pr.md)核查 WHY/HOW/WHAT、候选 SHA、实跑验证结果与四维合并风险评分是否齐备。
+- **不可替代红线**：`decide` 仅用于前置分流与排序辅助，不替代 `just check affected`、`just check blender`、`just check replay`、`just check calibration`、独立 `reviewer` 评审以及人工构图与手感验收。子代理仅调用 `check`、`compare`、`rank`，严禁自行调用 `op: "outcome"`。贴图观感严格遵守 [3D 建模与贴图派发路由](../specs/subagents.md#3d-建模与贴图派发路由)，禁止任何 AI 视觉打分。
 
 ## 检查与验收步骤
 

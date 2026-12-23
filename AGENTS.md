@@ -49,6 +49,7 @@
 ├── .agents/skills/verify-slide-duel/ # 统一 Web 预览与无头验证技能
 ├── .githooks/                 # 提交前检查和提交消息校验
 ├── .pi/agents/                # 子 Agent 角色
+├── .pi/decisions/             # decide 校准预筛预设
 ├── docs/                      # 工程文档、词汇表和架构决策
 ├── experimental/              # 试验流程
 ├── game/                      # Godot 工程
@@ -75,6 +76,8 @@
 ## 工作流程
 
 修改前先读 [开发工作流](WORKFLOW.md)。核心行为按单测规范验证，视觉表现和操作手感通过 Playtest 验收。早期体验、造型或手感迭代先按[快速人审与交付门禁分档](workflows/checks.md#快速人审与交付门禁分档)走快速人审，由 Agent 运行 `just preview` 并提供浏览器链接供体验。收到「验证通过」等明确反馈后，当回合按[快速人审后的交付](workflows/checks.md#快速人审后的交付)继续检查、评审和已获授权的 PR 交付。调整物品物理参数、共享材质或固化草稿时，按[物品物理调优与固化](workflows/physics-tuning.md)执行。新增或修改 3D 模型与贴图时，先读 [3D 模型建模](workflows/blender-models.md)与 [3D 建模与贴图派发路由](specs/subagents.md#3d-建模与贴图派发路由)，按路由显式指定 HC 角色、模型与思考档位并遵守视觉路由红线。
+
+产出多张实机截图或游玩录屏、做同机位前后视觉对比、大 diff 交审或拟写 PR 前，默认优先调用 `decide` 工具做校准预筛：实机截图与录屏体检用 `.pi/decisions/slide-duel-capture-health.json`（`slide-duel-capture-health@1`）或内置 `game.video-health@1`，同机位客观缺陷前后对照用 `game.ab-regression@1`（`op: "compare"`），大 diff 与候选文件排序用 `code.diff-fastpass@1`、`code.file-rerank@1`（`op: "rank"`），PR 草稿清单核查用 `.pi/decisions/slide-duel-pr-audit.json`（`slide-duel-pr-audit@1`）。详见[前置预筛](workflows/checks.md#前置预筛decide)。`decide` 仅作校准预筛与排序辅助，不得替代 Godot 确定性测试、机械门禁、独立冷审或人工构图与手感验收；子代理仅调用 `check`、`compare`、`rank`，不得自行调用 `op: "outcome"`。
 
 用户说「同步 DWBonk 的设计」时，按[同步流程](experimental/sync-dwbonk.md)和[审核提示词](.pi/prompts/sync-dwbonk.md)执行，先同步 `main`，再审查并适配能在骨架复用的改动。
 
