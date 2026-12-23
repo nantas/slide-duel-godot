@@ -59,6 +59,7 @@ description: 驱动重力对决的统一 Web 预览、本机调参草稿接口�
 - **静态截图与录屏体检。** 静态截图或通用巡检使用仓库预设 `workflow: "slide-duel-capture-health@1"`（`.pi/decisions/slide-duel-capture-health.json`）；包含运动进程的录屏使用内置 `workflow: "game.video-health@1"`。单次请求内联媒体总上限为 `20 MiB`（单文件原始上限 `64 MiB`），瞬态动作或较长录屏可按需用 `slowMo` 精确时间窗裁剪，或降低 `resolution`。
 - **同机位客观缺陷前后对比。** 使用 `op: "compare"` 与 `workflow: "game.ab-regression@1"`，工具会自动剥离媒体 `label` 与路径做双盲互换；判据须写成候选中立的可观测目标状态（如「边缘无灰边、HUD 无裁切」，勿写 `Before`/`After`），传入拼图时仍须用 `roi` 裁去画面内文字标题栏。
 - **不可替代边界。** `decide` 仅作低成本预筛，遇 `reject` 或 `escalate` 须拉起人工或独立视觉核查；不得用其替代 `godot_run.json` 尺寸与退出码校验、`just check` 机械门禁、人工构图与手感验收，且贴图观感严格禁止 AI 视觉打分（见 `specs/subagents.md`）。
+- **交人审阅托管。** 需要将 `capture` 截图或录屏交人工审阅时，先运行 `just preview stage <bundle_id> <产物路径...>` 托管到局域网 `/review/<bundle_id>/` 并生成 `<= 100 KB` 缩略图，再按 `specs/reporting.md` 经 `present_ui` 交付，不在面向人类的卡片里留裸 `/tmp/...` 路径。
 
 ## Cleanup
 
