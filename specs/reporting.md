@@ -27,7 +27,7 @@
 | 3D 模型与贴图审校 | [3D 模型建模](../workflows/blender-models.md)、[预演工作流](../workflows/blender-preview.md) | `decision` · `model-<item_id>` | 五视图或实机缩略图、`/review/<id>/` 原图与视频、`?case=toy_studio` / `?case=items` | 回收候选与修改点，贴图观感不跑 AI 视觉打分 |
 | 物理调参与固化签核 | [物理调优与固化](../workflows/physics-tuning.md) | `decision` · `physics-signoff-<batch>` | 受影响物品 §9 指标对比表、`review_lan_url` 审阅队列链接 | 按逐件结论执行 `just check solidify signoff` |
 | 范围、设计与越界裁定 | G2、G3、G4、G5、G9 | `decision` · `gate-<code_slug>` | 选项与后果对照、原型或录屏链接、关联 Issue/PR URL | 更新 `ui_task` 约束与后续计划 |
-| 交付验收与高危确认 | G6、G7、E 类操作 | `decision` · `deliver-pr-<N>` / `confirm-e-<slug>` | 40 位候选 SHA、四维风险表、GitHub PR/Issue 与 `?case=` 链接 | 按规范写入 PR 决策评论或执行获批操作 |
+| 交付验收与高危确认 | G6、发版 G7、E 类操作 | `decision` · `deliver-pr-<N>` / `confirm-e-<slug>` | 40 位候选 SHA、四维风险表、GitHub PR/Issue 与 `?case=` 链接 | G6 通过后立即登记记录、将草稿 PR 转为 Ready 并交用户自行合并（不发起代合并确认）；高危或发版项按获批范围执行 |
 | 调研、里程碑与结案 | [调查问题](../workflows/investigate.md)、G8、「我回来了」 | `brief` · `brief-<topic>`（同主题原地更新） | 结论首段、已交付 PR/Issue 链接、待决卡链接与折叠证据 | 静默已读，结案时同步 `ui_task complete` |
 
 仅需单句澄清且无选项对比、或 `present_ui` 不可用时，才直接在终端提问。

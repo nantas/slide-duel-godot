@@ -108,7 +108,7 @@ Harness 按[书写规范](specs/authoring.md)分层。正文遵循[文风](specs
 
 ### 提交
 
-暂存改动后运行 `just check affected`。直接交付且合入时已满足结案条件、关闭已获授权的 Issue，在提交或 PR 中逐行填写 `Closes #N`。其他工单按[结案复核](workflows/closeout.md)处理。经用户授权后执行提交、推送、发布工单或修改远程状态。[提交规范](specs/commit.md) · [PR 提交规范](specs/pr.md)
+暂存改动后运行 `just check affected`。直接交付且合入时已满足结案条件、关闭已获授权的 Issue，在提交或 PR 中逐行填写 `Closes #N`。其他工单按[结案复核](workflows/closeout.md)处理。经用户授权后执行提交、推送、发布工单或修改远程状态。PR 人工验收（G6）通过后，由 Agent 直接将草稿 PR 转为正式（Ready）并交用户自行合并；禁止 Agent 替用户合并 PR。[提交规范](specs/commit.md) · [PR 提交规范](specs/pr.md) · [授权规范](specs/authorization.md#研发-pr-合入授权)
 
 ### 本地产物
 
