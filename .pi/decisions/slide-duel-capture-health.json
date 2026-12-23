@@ -1,0 +1,45 @@
+{
+  "id": "slide-duel-capture-health@1",
+  "op": "check",
+  "version": "1",
+  "description": "Advisory visual health pre-screen for slide-duel-godot GPU captures, Web previews, and playtest recordings.",
+  "defaultMode": "advisory",
+  "thresholds": {
+    "denyBelow": 0.25,
+    "affirmAbove": 0.8
+  },
+  "combinator": "all_affirm",
+  "allowCallerChecks": true,
+  "normalizeWebm": true,
+  "redZones": [
+    "subjective_3d_aesthetic",
+    "dense_clutter_count"
+  ],
+  "timeoutMs": 30000,
+  "questions": {
+    "render_intact": {
+      "type": "bool",
+      "instructions": "Does the capture or recording render complete 3D/UI visuals without black screens, blank canvas, severe shader corruption, or frozen error dialogs?",
+      "criteria": {
+        "true": "Rendered 3D scene and UI frames are intact with no black screen, blank canvas, severe texture/shader corruption, or crash dialog.",
+        "false": "Capture shows a black or blank screen, severe rendering/shader corruption, or an error/crash dialog."
+      }
+    },
+    "scene_objects_visible": {
+      "type": "bool",
+      "instructions": "Are the expected slide-duel gameplay or playtest elements (such as the sliding track/ramp, 3D toy objects, or catalog preview items) clearly visible in frame?",
+      "criteria": {
+        "true": "Expected track, ramp, 3D toys, or catalog preview elements are clearly visible inside the viewport.",
+        "false": "Expected gameplay or playtest scene objects are missing, completely off-screen, or obscured."
+      }
+    },
+    "ui_unclipped": {
+      "type": "bool",
+      "instructions": "Are all visible HUD labels, buttons, or dialog overlays (if any are present) legible and inside the viewport bounds without being cut off at screen edges or colliding into unreadable text? Intentional modal dialogs overlaying the 3D playfield are normal.",
+      "criteria": {
+        "true": "Either no UI overlays are present, or all visible UI text, buttons, and modal dialogs fit inside viewport bounds and remain legible.",
+        "false": "Visible UI text, buttons, or HUD readouts are clipped off-screen or overlap other text into unreadable garble."
+      }
+    }
+  }
+}

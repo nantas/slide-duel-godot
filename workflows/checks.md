@@ -16,6 +16,15 @@
   - **人验入口**：适用浏览器体验的人工验收项，由 Agent 先运行 `just preview` 同步至当前候选，并提供含对应 `?case=<场景名>` 的浏览器链接；纯规则差异核对或无法走 Web 预览的验收项，按[汇报规范](../specs/reporting.md#请求决定)提供差异范围或本机入口。
 - **减弱动态默认不随版本附加**：后续功能迭代、快速人审、交付录制与验收默认不再额外制作、验收或维护「减弱动态（`&motion=reduced`）」版本，也不在无明确需求时为新演出同步补齐减弱动态分支；仅在用户明确提出相关需求时再单独设计与验收。
 
+## 可选前置预筛（`decide`）
+
+在进入人工体验、独立 `reviewer` 评审或提 PR 前，可按需使用 Pi 内置 `decide` 工具做低成本 `advisory` 预筛与风险分流，减少无效轮次并避免把大量截图或长录屏直接塞入主会话上下文。
+
+- **截图与录屏健康预筛**：对 `verify_ctl.py capture` 截图、Web 预览抓图或游玩录屏，用 `op: "check"` 搭配仓库预设 `slide-duel-capture-health@1`（`.pi/decisions/slide-duel-capture-health.json`）或内置 `game.video-health@1` 过滤黑屏、纹理破损与 HUD 裁切；单次请求内联媒体总上限 `20 MiB`（单文件原始 `64 MiB`），瞬态动作或长录屏可配 `slowMo` 精确时间窗裁剪。同机位客观缺陷前后对照可用 `op: "compare"` 与 `game.ab-regression@1`，工具会自动剥离 `label` 与路径做双盲互换，判据须写候选中立的可观测目标状态（勿写 `Before`/`After`），传入拼图时仍须用 `roi` 裁去画面内文字标题。
+- **交付前 Diff 与单测断言预筛**：派发独立 `reviewer` 前，可用 `code.diff-fastpass@1` 扫描候选差异；涉及 `game/tests/unit/*.gd` 断言修改时，可用 `hc.assertion-integrity@3` 提前圈出可能削弱断言的改动供评审重点复核。
+- **PR 草稿清单预筛**：交付 `pr` 子代理或发布前，可用仓库预设 `slide-duel-pr-audit@1`（`.pi/decisions/slide-duel-pr-audit.json`）对照 [PR 提交规范](../specs/pr.md)核查 WHY/HOW/WHAT、候选 SHA、实跑验证结果与四维合并风险评分是否齐备。
+- **不可替代红线**：`decide` 仅用于前置分流，不替代 `just check affected`、`just check blender`、`just check replay`、`just check calibration`、独立 `reviewer` 评审以及人工构图与手感验收。贴图观感严格遵守 [3D 建模与贴图派发路由](../specs/subagents.md#3d-建模与贴图派发路由)，禁止任何 AI 视觉打分。
+
 ## 检查与验收步骤
 
 1. **选择验证**。早期体验轮次按[快速人审](#快速人审与交付门禁分档)只选定向检查；准备交付时按[检查](../specs/check-radius.md#检查命令)和[单测](../specs/coding.md#单元测试)选查，按候选差异选查转[按变更运行检查](#按变更运行检查)。以实际文件为例：纯贴图资产（如 `game/assets/ui/duel_controls.svg`）仅触发 `unit`；GDScript 改动（如 `game/systems/physics/duel_track.gd`、`game/systems/presentation/duel_hud_layout.gd`）触发 `fmt`、`lint`、`architecture` 与 `unit`；场景改动（如 `game/levels/duel/duel_level.tscn`）触发 `architecture` 与 `unit`。体验验收可[运行游戏](../README.md#运行游戏)，专项体验走对应 [Playtest](../README.md#体验测试playtest)。

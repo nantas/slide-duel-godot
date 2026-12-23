@@ -1,0 +1,48 @@
+{
+  "id": "slide-duel-pr-audit@1",
+  "op": "check",
+  "version": "1",
+  "description": "Advisory pre-flight checklist audit for slide-duel-godot PR drafts against specs/pr.md.",
+  "defaultMode": "advisory",
+  "thresholds": {
+    "denyBelow": 0.25,
+    "affirmAbove": 0.8
+  },
+  "combinator": "all_affirm",
+  "allowCallerChecks": true,
+  "timeoutMs": 15000,
+  "questions": {
+    "has_why_how_what": {
+      "type": "bool",
+      "instructions": "Does the PR draft clearly cover WHY (goal and reason), HOW (approach and visible behavior), and WHAT (added, changed, or removed files and changes)?",
+      "criteria": {
+        "true": "The PR draft explicitly includes clear WHY, HOW, and WHAT sections or equivalent structured summaries.",
+        "false": "One or more of WHY, HOW, or WHAT is missing or left as empty placeholders."
+      }
+    },
+    "has_candidate_version": {
+      "type": "bool",
+      "instructions": "Does the PR draft explicitly identify a concrete candidate commit SHA or commit link for the verified version?",
+      "criteria": {
+        "true": "A concrete candidate commit SHA or commit URL is explicitly recorded in the PR draft.",
+        "false": "No concrete candidate commit SHA or commit link is present."
+      }
+    },
+    "has_concrete_verification": {
+      "type": "bool",
+      "instructions": "Does the PR draft report concrete verification commands and real observed results (exit status, pass/fail counts, or explicit diff/media evidence) rather than vague claims?",
+      "criteria": {
+        "true": "Concrete verification commands and observed results or explicit diff/media evidence are listed.",
+        "false": "Verification results are missing, placeholder-only, or purely vague without concrete commands or outcomes."
+      }
+    },
+    "has_four_dim_risk_score": {
+      "type": "bool",
+      "instructions": "Does the PR draft include a 4-dimension merge risk score covering impact scope, reversibility, unit test rationale, and human acceptance dependency with rationale?",
+      "criteria": {
+        "true": "All 4 merge risk dimensions with scores and short rationales are present.",
+        "false": "The 4-dimension merge risk score is missing, incomplete, or lacks rationale."
+      }
+    }
+  }
+}

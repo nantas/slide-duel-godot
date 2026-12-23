@@ -52,6 +52,14 @@ description: 驱动重力对决的统一 Web 预览、本机调参草稿接口�
 - **调参接口证据。** `draft-get.json`、`draft-set-sample.json`（POST `200` 且再读 `exists: true`）、`draft-check-origin-guard.json`（跨源 POST 与 DELETE 均返回 `403`）、`draft-clear.json`（DELETE `200` 且再读 `exists: false`），配合浏览器刷新 `?case=physics_lab` 前后的草稿横幅截图。
 - **自动截图与无头物理证据。** `capture-smoke.json`、`capture-items.json`、`capture-items-tall.json` 及其子目录下的 PNG 截图与 `godot_run.json`（含各张 PNG 的 SHA-256）；`headless-duel-replay.json`（三步退出码全为 `0` 及双端回放轨迹目录）；`headless-calibration.json`（退出码 `0`、指纹与 `100%` 收尾率）。
 
+## Pre-screen（可选）
+
+在 `capture` 截图或实机录屏生成后，若需批量初筛画面健康或减少多图占用主会话上下文，可调用 `decide` 工具做 `advisory` 预筛。
+
+- **静态截图与录屏体检。** 静态截图或通用巡检使用仓库预设 `workflow: "slide-duel-capture-health@1"`（`.pi/decisions/slide-duel-capture-health.json`）；包含运动进程的录屏使用内置 `workflow: "game.video-health@1"`。单次请求内联媒体总上限为 `20 MiB`（单文件原始上限 `64 MiB`），瞬态动作或较长录屏可按需用 `slowMo` 精确时间窗裁剪，或降低 `resolution`。
+- **同机位客观缺陷前后对比。** 使用 `op: "compare"` 与 `workflow: "game.ab-regression@1"`，工具会自动剥离媒体 `label` 与路径做双盲互换；判据须写成候选中立的可观测目标状态（如「边缘无灰边、HUD 无裁切」，勿写 `Before`/`After`），传入拼图时仍须用 `roi` 裁去画面内文字标题栏。
+- **不可替代边界。** `decide` 仅作低成本预筛，遇 `reject` 或 `escalate` 须拉起人工或独立视觉核查；不得用其替代 `godot_run.json` 尺寸与退出码校验、`just check` 机械门禁、人工构图与手感验收，且贴图观感严格禁止 AI 视觉打分（见 `specs/subagents.md`）。
+
 ## Cleanup
 
 无论本轮全部完成还是中途失败，结束前必须执行清理命令，且浏览器侧需调用 `task.finish({ keep: [] })` 关闭本次 `ego-browser` TaskSpace。
