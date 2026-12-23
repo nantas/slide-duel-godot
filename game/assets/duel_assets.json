@@ -1085,7 +1085,7 @@
       "target": "assets/duel_local/models/hotdog.glb",
       "tool": "Blender",
       "version": "5.3.1",
-      "sha256": "db67757f2705149b1fd459828064ad42d29f667aa961d5839b200838a2ae38c6",
+      "sha256": "70930e1dd7261be1d07367f00a17ecb3cf51c0d7404ef83736acabb06e33e062",
       "license": "Project original. All rights reserved.",
       "provenance": "Original procedural mesh. Physics reference: nantas/slide-duel@eceabcda3d5e0512a2367f8a704bc647da2994a6 src/physics/items.ts, capsule per #40.",
       "dimensions": [
@@ -1143,19 +1143,19 @@
               "size": [
                 0.162,
                 0.018,
-                0.07
+                0.019
               ]
             },
             {
               "shape": "box",
               "offset": [
                 0,
-                0.0045,
+                0.009,
                 -0.03325
               ],
               "size": [
                 0.164,
-                0.045,
+                0.036,
                 0.0175
               ]
             },
@@ -1163,12 +1163,12 @@
               "shape": "box",
               "offset": [
                 0,
-                0.0045,
+                0.009,
                 0.03325
               ],
               "size": [
                 0.164,
-                0.045,
+                0.036,
                 0.0175
               ]
             }

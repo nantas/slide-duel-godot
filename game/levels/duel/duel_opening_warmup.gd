@@ -26,6 +26,7 @@ var _plunger: Node3D
 var _ball: Node3D
 var _arm: Array[Node3D] = []
 var _shadows: Dictionary[Node3D, MeshInstance3D] = { }
+var _shadow_colliders: Dictionary[Node3D, Array] = { }
 
 
 static func _beat(t: float, start: float, peak: float, end: float) -> float:
@@ -63,16 +64,21 @@ func pose_at(seconds: float, reduced_motion: bool) -> void:
 	var featured := _featured(t)
 	for model: Node3D in _shadows:
 		model.visible = (reduced_motion and t < BALL_START) or model == featured
-		var point := Vector3(model.position.x + 0.015, 0.002, model.position.z + 0.012)
-		var footprint: Vector3 = _shadows[model].get_meta("footprint")
-		if model == _ball:
-			footprint *= 1.0 - 1.9 * maxf(0, _ball.position.y - BALL_HOME.y)
-		var yaw := model.rotation.y
-		if model == _plunger:
-			yaw = atan2(-model.basis.y.z, model.basis.y.x)
-			footprint = Vector3(0.42, 1, 0.16)
-		var flat := Basis(Vector3.UP, yaw) * Basis.from_scale(footprint)
-		_shadows[model].transform = model.transform.affine_inverse() * Transform3D(flat, point)
+		var colliders: Array[DuelItems.Collider] = []
+		colliders.assign(_shadow_colliders[model])
+		DuelContactShadow.update_on_surface(
+			_shadows[model],
+			colliders,
+			model.transform,
+			Transform3D.IDENTITY,
+			0.002,
+			0.0,
+			10.0,
+			0.55,
+			Vector2(0.06, 0.05),
+			model.transform.affine_inverse(),
+			true,
+		)
 
 
 func camera_at(seconds: float, reduced_motion: bool) -> Dictionary:
@@ -196,8 +202,8 @@ func _model(id: String) -> Node3D:
 	model.name = id.to_pascal_case()
 	DuelVisuals.shade_model(model, id)
 	add_child(model)
-	var shadow := DuelVisuals.contact_shadow(1.12)
-	shadow.set_meta("footprint", Vector3(item.dimensions.x, 1.0, item.dimensions.z))
+	var shadow := DuelContactShadow.create()
 	model.add_child(shadow)
 	_shadows[model] = shadow
+	_shadow_colliders[model] = item.colliders
 	return model

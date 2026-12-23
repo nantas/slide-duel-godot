@@ -36,6 +36,31 @@ func test_hotdog_assembly_has_clearance_and_one_untranslated_mesh_per_body() -> 
 		assert_float(gap).is_equal_approx(0.0025, 0.000001)
 
 
+func test_bun_support_matches_the_narrow_base_and_raised_sides() -> void:
+	var spec := DuelAssembly.spec_for(DuelItems.get_item("hotdog"))
+	var bun := spec.parts[0]
+	var source := DuelPhysicsCatalog.load_snapshot_from_file("res://assets/duel_assets.json")
+	var boxes: Array = source.blender_models.hotdog.parts.bun.colliders
+	assert_int(bun.colliders.size()).is_equal(boxes.size())
+	for i: int in boxes.size():
+		var collider := bun.colliders[i]
+		var center: Array = boxes[i].offset
+		var size: Array = boxes[i].size
+		assert_str(collider.shape).is_equal("cuboid")
+		assert_vector(collider.offset).is_equal(Vector3(center[0], center[1], center[2]))
+		assert_vector(collider.half_extents * 2).is_equal(Vector3(size[0], size[1], size[2]))
+	var base := bun.colliders[0].bounds()
+	assert_float(base.size.z).is_equal_approx(0.019, 0.00001)
+	for side: DuelItems.Collider in bun.colliders.slice(1):
+		assert_float(side.bounds().position.y).is_greater(base.position.y)
+	# 侧倾时支点从窄底边移到侧腹，滚到侧面仍有平面支撑。
+	var upright := bun.deck_support_extent(Basis.IDENTITY, Vector3.UP)
+	var tilted := bun.deck_support_extent(Basis(Vector3.RIGHT, PI / 6.0), Vector3.UP)
+	var sideways := bun.deck_support_extent(Basis(Vector3.RIGHT, PI / 2.0), Vector3.UP)
+	assert_float(tilted).is_less(sideways)
+	assert_float(upright).is_less(tilted)
+
+
 func test_catalog_uses_cached_geometry_and_preserves_each_explicit_mass() -> void:
 	for id: String in DuelItems.IDS:
 		var item := DuelItems.get_item(id)

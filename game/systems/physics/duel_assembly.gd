@@ -12,7 +12,8 @@ static func spec_for(item: DuelItems.Item, snapshot: Dictionary = { }) -> Assemb
 	var spec := AssemblySpec.new()
 	spec.id = item.id
 	if item.id == "hotdog":
-		var wall_half := Vector3(0.082, 0.0225, 0.00875)
+		# 底部只留中央窄面，侧倾时由两边抬高的外沿接续支撑。
+		var wall_half := Vector3(0.082, 0.018, 0.00875)
 		var bun := PartSpec.custom(
 			"bun",
 			[
@@ -20,14 +21,14 @@ static func spec_for(item: DuelItems.Item, snapshot: Dictionary = { }) -> Assemb
 				.Collider
 				.new(
 					"cuboid",
-					Vector3(0.081, 0.009, 0.035),
+					Vector3(0.081, 0.009, 0.0095),
 					Vector3(0, -0.018, 0),
 					0.008,
 					Vector3.ZERO,
 					2.0,
 				),
-				DuelItems.Collider.new("cuboid", wall_half, Vector3(0, 0.0045, -0.03325), 0.0075),
-				DuelItems.Collider.new("cuboid", wall_half, Vector3(0, 0.0045, 0.03325), 0.0075),
+				DuelItems.Collider.new("cuboid", wall_half, Vector3(0, 0.009, -0.03325), 0.0075),
+				DuelItems.Collider.new("cuboid", wall_half, Vector3(0, 0.009, 0.03325), 0.0075),
 			],
 			"foam_plush",
 			0.06,

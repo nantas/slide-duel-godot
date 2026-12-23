@@ -105,6 +105,7 @@ func configure(params: Dictionary) -> void:
 		shot.item_id = item
 	if mode in STAGE.MODES:
 		shot.mode = mode
+	shot.hotdog_flat = str(params.get("pose", "")) == "flat"
 	shot.pixel = str(params.get("pixel", "")) == "1"
 	shot.dark = str(params.get("bg", "")) == "dark"
 	match str(params.get("material", "")):

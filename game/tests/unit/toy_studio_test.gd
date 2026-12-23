@@ -315,6 +315,125 @@ func test_slide_uses_selected_body_and_restarts_from_the_same_pose() -> void:
 	assert_str(studio.stage.item_id).is_equal("rubber_ball")
 
 
+func test_hotdog_flat_slide_rolls_the_bun_from_rest_and_repeats() -> void:
+	var shell := auto_free(SHELL.instantiate()) as PreviewShell
+	add_child(shell)
+	shell.open_query("?case=toy_studio&mode=slide&item=hotdog&pose=flat")
+	var studio := shell.active_case as STUDIO
+	var race := studio.stage.arena.race
+	var initial: Array = race.launch_record().initial
+	assert_str(initial[0].fixture).is_equal(DuelItems.baseline_fixture("hotdog").id)
+	assert_vector(initial[0].spin).is_equal(Vector3.ZERO)
+	assert_vector(initial[0].velocity).is_equal(Vector3.ZERO)
+	var bun := race.lane_body(0)
+	assert_str(bun.part_id()).is_equal("bun")
+	var turned_over := false
+	for step: int in 90:
+		await get_tree().physics_frame
+		if bun.basis.y.y < 0.0:
+			turned_over = true
+			break
+	assert_bool(turned_over).is_true()
+	_tap(studio.get_node("Reset"))
+	assert_array(race.launch_record().initial).is_equal(initial)
+	shell.launch("")
+
+
+func test_nunchaku_slide_starts_sideways_across_track_and_rolls_consistently() -> void:
+	var baseline := DuelItems.baseline_fixture("nunchaku")
+	assert_float(absf(Basis(baseline.quaternion).y.z)).is_greater(0.999)
+	var shell := auto_free(SHELL.instantiate()) as PreviewShell
+	add_child(shell)
+	shell.open_query("?case=toy_studio&mode=slide&item=nunchaku")
+	var studio := shell.active_case as STUDIO
+	var race := studio.stage.arena.race
+	var initial: Array = race.launch_record().initial
+	assert_int(initial.size()).is_equal(1)
+	assert_str(initial[0].item).is_equal("nunchaku")
+	assert_vector(initial[0].velocity).is_equal(Vector3.ZERO)
+	assert_vector(initial[0].spin).is_equal(Vector3.ZERO)
+	var bodies := race.lane_bodies(0)
+	assert_int(bodies.size()).is_equal(2)
+	for body: DuelBody in bodies:
+		assert_float(absf(body.basis.y.x)).is_greater(0.99)
+		assert_float(absf(body.basis.y.y)).is_less(0.01)
+	assert_float(absf(bodies[0].position.z - bodies[1].position.z)).is_greater(0.14)
+	assert_float(absf(bodies[0].position.y - bodies[1].position.y)).is_less(0.002)
+	var joints := race.lane_joint_states(0)
+	assert_int(joints.size()).is_equal(1)
+	assert_float(joints[0].distance).is_less_equal(joints[0].length + 0.002)
+	var start_a := bodies[0].position
+	var start_b := bodies[1].position
+	var max_roll_a := 0.0
+	var max_roll_b := 0.0
+	for _tick: int in 45:
+		await get_tree().physics_frame
+		max_roll_a = maxf(
+			max_roll_a,
+			absf(bodies[0].angular_velocity.dot(bodies[0].basis.y.normalized())),
+		)
+		max_roll_b = maxf(
+			max_roll_b,
+			absf(bodies[1].angular_velocity.dot(bodies[1].basis.y.normalized())),
+		)
+	var disp_a := bodies[0].position.distance_to(start_a)
+	var disp_b := bodies[1].position.distance_to(start_b)
+	print(
+		"nunchaku_side 45-step: roll_a=%.3f rad/s roll_b=%.3f rad/s disp_a=%.3f m disp_b=%.3f m"
+		% [max_roll_a, max_roll_b, disp_a, disp_b]
+	)
+	assert_float(max_roll_a).is_greater(1.0)
+	assert_float(max_roll_b).is_greater(1.0)
+	assert_float(disp_a).is_greater(0.15)
+	assert_float(disp_b).is_greater(0.15)
+	_tap(studio.get_node("Reset"))
+	assert_int(race.state).is_equal(DuelRace.State.QUEUED)
+	assert_array(race.launch_record().initial).is_equal(initial)
+	shell.launch("")
+
+
+func test_plunger_slide_shadow_conforms_to_cup_and_handle_parts() -> void:
+	var shell := auto_free(SHELL.instantiate()) as PreviewShell
+	add_child(shell)
+	shell.open_query("?case=toy_studio&mode=slide&item=plunger")
+	var studio := shell.active_case as STUDIO
+	var stage := studio.stage
+	var arena := stage.arena
+	var race := arena.race
+	var body := race.lane_body(0)
+	await get_tree().process_frame
+	var shadow := _race_shadow(arena)
+	assert_object(shadow).is_not_null()
+	var paint := shadow.material_override as ShaderMaterial
+	assert_object(paint).is_not_null()
+	var part_count := int(paint.get_shader_parameter("part_count"))
+	assert_int(part_count).is_equal(4)
+	var bounds: PackedVector4Array = paint.get_shader_parameter("part_bounds")
+	assert_int(bounds.size()).is_greater_equal(4)
+	var cup_radius := maxf(bounds[0].z, bounds[0].w)
+	var handle_width := minf(bounds[2].z, bounds[2].w)
+	var handle_length := maxf(bounds[2].z, bounds[2].w)
+	assert_float(cup_radius).is_greater(handle_width * 3.0)
+	assert_float(handle_length).is_greater(handle_width * 4.0)
+	var first_origin := shadow.global_position
+	for _tick: int in 18:
+		await get_tree().physics_frame
+	await get_tree().process_frame
+	assert_float(shadow.global_position.distance_to(first_origin)).is_greater(0.05)
+	assert_float(shadow.global_position.distance_to(body.global_position)).is_less(0.35)
+	shell.launch("")
+
+
+func _race_shadow(arena: DuelArena) -> MeshInstance3D:
+	for child: Node in arena.get_children():
+		if child is MeshInstance3D:
+			var mesh := child as MeshInstance3D
+			var mat := mesh.material_override as ShaderMaterial
+			if mat != null and mat.shader == DuelVisuals.SHADOW_SHADER:
+				return mesh
+	return null
+
+
 func _check_chain(root: Node, mode := FINISH.GRADIENT) -> void:
 	var links := root.find_children("*", "MultiMeshInstance3D", true, false)
 	assert_int(links.size()).is_equal(1)

@@ -66,7 +66,7 @@ var _advance_sent := false
 var _table_time := 0.0
 var _tip := 0
 var _tip_time := 0.0
-var _wall_at := INF
+var _wall_at := [INF, INF]
 var _countdown := 0.0
 var _live := Vector2.ZERO
 var _layout: Dictionary
@@ -132,7 +132,7 @@ func present(view: Dictionary, selection: Dictionary = { }, can_start: bool = fa
 		_stage = view.phase
 		_clock = 0.0
 		_advance_sent = false
-		_wall_at = INF
+		_wall_at = [INF, INF]
 		_live = Vector2.ZERO
 		_retry = false
 		if _stage == PHASE.VS:
@@ -217,8 +217,10 @@ func update_race(player: Dictionary, ai: Dictionary) -> void:
 	):
 		return
 	_live = Vector2(player_s, ai_s)
-	if ai.hit_wall and is_inf(_wall_at):
-		_wall_at = _clock
+	if player.get("hit_wall", false) and is_inf(_wall_at[0]):
+		_wall_at[0] = _clock
+	if ai.get("hit_wall", false) and is_inf(_wall_at[1]):
+		_wall_at[1] = _clock
 	_update_race()
 	_update_faces()
 
@@ -412,8 +414,7 @@ func _update_dynamic() -> void:
 		PHASE.RACING:
 			_update_race()
 		PHASE.ROUND_RESULT:
-			if not reduced_motion:
-				_content.get_node("Result").modulate.a = smoothstep(0.0, 0.45, _clock)
+			_update_round_result()
 
 
 func _update_faces() -> void:
@@ -429,7 +430,7 @@ func _update_faces() -> void:
 			_table_time,
 			_selection.get("locked", false),
 			rates[lane] / 100.0,
-			is_finite(_wall_at),
+			is_finite(_wall_at[1]),
 		)
 		var slot := _portraits[lane]
 		if mood != _moods[lane] or slot.get_child_count() == 0:
@@ -457,7 +458,7 @@ func _update_faces() -> void:
 	if _stage == PHASE.PREPARE:
 		age += DURATIONS[PHASE.REVEAL]
 	if _stage == PHASE.RACING:
-		age = _clock - _wall_at if is_finite(_wall_at) else INF
+		age = _clock - _wall_at[1] if is_finite(_wall_at[1]) else INF
 	var info := DuelPresentation.derive_bubble(_view, _table_time, age, rates.y / 100.0)
 	var message: String = info.get("text", "")
 	var key: String = info.get("icon", "") + message
@@ -524,6 +525,11 @@ func _update_countdown() -> void:
 	label.scale = Vector2.ONE * (
 		1.0 + 0.09 * sin(_clock * TAU * 2.0) if urgent and not reduced_motion else 1.0
 	)
+	var lights := _content.get_node_or_null("StartLights") as SKIN.StartLights
+	if lights != null:
+		var lit := DuelHudCues.start_lights_lit(_countdown)
+		lights.visible = lit > 0
+		lights.display(lit, DuelHudCues.start_light_pulse(_countdown, reduced_motion))
 
 
 func _update_race() -> void:
@@ -536,3 +542,65 @@ func _update_race() -> void:
 	)
 	for lane: int in 2:
 		_content.get_node("Lane%d" % lane).text = "%.1fu" % (DuelMatch.FINISH - _live[lane])
+		var cue := _content.get_node_or_null("WallCue%d" % lane) as Control
+		var ring := _content.get_node_or_null("WallRing%d" % lane) as SKIN.WallRing
+		var age: float = _clock - _wall_at[lane]
+		var active := (
+			is_finite(_wall_at[lane]) and age >= 0.0 and age < DuelHudCues.WALL_CUE_DURATION
+		)
+		if cue != null:
+			cue.visible = active
+			if active:
+				if reduced_motion:
+					cue.scale = Vector2.ONE
+					cue.modulate.a = 1.0
+				else:
+					var pop := 1.0 + 0.10 * sin(PI * clampf(age / 0.18, 0.0, 1.0))
+					cue.scale = Vector2.ONE * pop
+					cue.modulate.a = (
+						1.0
+						- smoothstep(
+							DuelHudCues.WALL_CUE_DURATION - 0.25,
+							DuelHudCues.WALL_CUE_DURATION,
+							age,
+						)
+					)
+		if ring != null:
+			ring.visible = active
+			if active:
+				var ring_alpha := (
+					1.0
+					if reduced_motion
+					else 1.0 - smoothstep(0.4, DuelHudCues.WALL_CUE_DURATION, age)
+				)
+				ring.display(ring_alpha)
+
+
+func _update_round_result() -> void:
+	var card := _content.get_node_or_null("Result") as Control
+	if card == null:
+		return
+	card.modulate.a = 1.0 if reduced_motion else smoothstep(0.0, 0.45, _clock)
+	var result: Dictionary = _view.round_result
+	var verdict := card.get_node_or_null("Verdict") as Control
+	if verdict != null:
+		verdict.scale = Vector2.ONE * (
+			DuelHudCues.beat_scale(_clock, DuelHudCues.RESULT_VERDICT_BEAT, reduced_motion)
+			if DuelHudCues.has_round_winner(result)
+			else 1.0
+		)
+	var wall_badge := card.get_node_or_null("BadgeWall") as Control
+	if wall_badge != null:
+		wall_badge.scale = Vector2.ONE * DuelHudCues.beat_scale(
+			_clock,
+			DuelHudCues.RESULT_WALL_BEAT,
+			reduced_motion,
+		)
+	var upset_badge := card.get_node_or_null("BadgeUpset") as Control
+	if upset_badge != null:
+		var upset_beat := (
+			DuelHudCues.RESULT_UPSET_AFTER_WALL_BEAT
+			if wall_badge != null
+			else DuelHudCues.RESULT_UPSET_DIRECT_BEAT
+		)
+		upset_badge.scale = Vector2.ONE * DuelHudCues.beat_scale(_clock, upset_beat, reduced_motion)

@@ -146,6 +146,13 @@ func test_collision_shells_are_closed_and_backstop_starts_at_35u() -> void:
 	assert_int(supports).is_equal(2)
 
 
+func test_book_slides_down_the_curve_without_reversing_at_support_edges() -> void:
+	await _check_book_slide(DuelItems.baseline_fixture("book"))
+	# 这三个带自旋的姿态分别撞过弧段内边和直道入口。
+	for name: String in ["book_gp_3", "book_gp_4", "book_gp_10"]:
+		await _check_book_slide(DuelItems.gameplay_fixture("book", name))
+
+
 func test_deep_overlap_is_recovered_along_each_mesh_face_normal_only() -> void:
 	for i: int in DuelTrack.SEGMENTS:
 		var start := DuelTrack.frame(DuelTrack.ARC * i / DuelTrack.SEGMENTS).origin
@@ -360,3 +367,27 @@ func test_contains_part_rejects_start_triangle_and_allows_lower_wall() -> void:
 			Vector3(1.409717, -2.723063, 2.868474),
 		)
 	).is_true()
+
+
+func _check_book_slide(pose: DuelItems.Fixture) -> void:
+	var race := auto_free(DuelRace.new()) as DuelRace
+	add_child(race)
+	assert_bool(race.prepare_single("book", pose)).is_true()
+	assert_bool(race.release()).is_true()
+	var slowest := 0.0
+	var reached_flat := false
+	for step: int in DuelRace.WRAP_STEP:
+		await get_tree().physics_frame
+		var lane := race.telemetry(0)
+		var point: Vector3 = lane.anchor_world
+		if point.z >= DuelTrack.FLAT_Z:
+			reached_flat = true
+			break
+		if race.state in [DuelRace.State.ABORTED, DuelRace.State.FINISHED]:
+			break
+		if lane.contacts > 0:
+			var tangent := DuelTrack.frame(DuelTrack.distance_at(point.z)).basis.z
+			slowest = minf(slowest, tangent.dot(lane.velocity))
+	assert_float(slowest).is_greater_equal(0.0)
+	assert_bool(reached_flat).is_true()
+	remove_child(race)

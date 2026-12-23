@@ -198,6 +198,7 @@ static func contact_shadow(diameter: float) -> MeshInstance3D:
 	plane.size = Vector2.ONE * diameter
 	var paint := ShaderMaterial.new()
 	paint.shader = SHADOW_SHADER
+	paint.set_shader_parameter("part_count", 0)
 	var shadow := MeshInstance3D.new()
 	shadow.name = "Shadow"
 	shadow.mesh = plane

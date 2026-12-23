@@ -15,6 +15,7 @@ const ITEMS_STAGE := preload("res://playtests/items_stage.gd")
 
 var item_id := "piggy_bank"
 var mode := "solo"
+var hotdog_flat := false
 var pixel := false
 var dark := false
 var spinning := false
@@ -24,9 +25,8 @@ var _rig := DuelCameraRig.new()
 var _ramp_hint := preload("res://systems/presentation/duel_ramp_hint.gd").new()
 var _angle := DEFAULT_ANGLE
 var _roll := 0.0
-var _shadows: Array[Rect2] = []
+var _shadows: Array[Dictionary] = []
 var _backdrop := GradientTexture2D.new()
-var _contact := GradientTexture2D.new()
 
 @onready var display: Node3D = $Display
 
@@ -37,15 +37,6 @@ func _ready() -> void:
 	_backdrop.fill = GradientTexture2D.FILL_RADIAL
 	_backdrop.fill_from = Vector2(0.5, 0.5)
 	_backdrop.fill_to = Vector2(1.0, 1.0)
-	_contact.width = 128
-	_contact.height = 64
-	_contact.gradient = Gradient.new()
-	_contact.gradient.set_color(0, Color(UI.INK, 0.52))
-	_contact.gradient.set_color(1, Color(UI.INK, 0.0))
-	_contact.gradient.interpolation_mode = Gradient.GRADIENT_INTERPOLATE_CUBIC
-	_contact.fill = GradientTexture2D.FILL_RADIAL
-	_contact.fill_from = Vector2(0.5, 0.5)
-	_contact.fill_to = Vector2(1.0, 0.5)
 	add_child(_rig)
 	add_child(pixels)
 	pixels.add_child(_ramp_hint)
@@ -60,8 +51,7 @@ func _process(delta: float) -> void:
 		else:
 			_angle.y += delta * 0.85
 		_turn()
-		if item_id == "nunchaku":
-			frame_shot()
+		frame_shot()
 	elif mode == "slide" and arena.race.state == DuelRace.State.RUNNING:
 		_follow()
 
@@ -74,8 +64,7 @@ func _gui_input(event: InputEvent) -> void:
 		spinning = false
 		_angle += Vector2(drag.y, drag.x) * (TAU / size.x)
 		_turn()
-		if item_id in ["plunger", "nunchaku"]:
-			frame_shot()
+		frame_shot()
 
 
 func _draw() -> void:
@@ -114,8 +103,7 @@ func _draw() -> void:
 		true,
 	)
 	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
-	for shadow: Rect2 in _shadows:
-		draw_texture_rect(_contact, Rect2(shadow.position - shadow.size, shadow.size * 2.0), false)
+	DuelContactShadow.draw_2d(self, _shadows, UI.INK)
 
 
 func group_index() -> int:
@@ -170,12 +158,18 @@ func reset() -> void:
 		"slide":
 			var race := arena.race
 			var pose := DuelItems.baseline_fixture(item_id)
-			if item_id == "hotdog":
+			if item_id == "hotdog" and not hotdog_flat:
 				pose = DuelItems.sample_fixture(item_id, "hotdog_cradled")
 			elif item_id == "plunger":
 				# 沿用自然落下的起点，让吸盘与柄尾横跨赛道。
 				pose = DuelItems.Fixture.new("plunger_side")
 				pose.quaternion = Quaternion(Vector3.BACK, PI * 0.5)
+			elif item_id == "nunchaku":
+				# 两根棍子长轴横跨赛道平躺，前后错开，链条不预拉。
+				pose = DuelItems.Fixture.new("nunchaku_side")
+				pose.quaternion = (
+					Basis(Vector3.UP, PI * 0.5) * Basis(Vector3.RIGHT, PI * 0.5)
+				).get_rotation_quaternion()
 			if race.prepare_single(item_id, pose):
 				arena.show_launch({ "player_item": item_id })
 				if race.release():
@@ -273,7 +267,7 @@ func _turn() -> void:
 func _place(index: int, offset: Vector2, scale_px: float, yaw := 0.0, pitch := 0.26) -> void:
 	var model := display.get_child(index) as Node3D
 	var id: String = lineup()[index] if mode == "group" else item_id
-	var dims := DuelItems.get_item(id).dimensions
+	var item := DuelItems.get_item(id)
 	var center := offset * minf(size.x, size.y)
 	model.position = Vector3(center.x / scale_px, -center.y / scale_px, 0)
 	if mode == "group":
@@ -283,30 +277,10 @@ func _place(index: int, offset: Vector2, scale_px: float, yaw := 0.0, pitch := 0
 		if index == 2:
 			model.position.z = 0.22
 	var floor_center := size * 0.5 + center
-	if id == "plunger":
-		# 只在吸盘外缘和圆柄尾端接地处画影子。
-		for end: Vector2 in [Vector2(-0.193, 0.095), Vector2(0.188, 0.022)]:
-			var point := model.basis.y * end.x
-			var contact := Vector2(point.x, -point.y + end.y) * scale_px
-			_shadows.append(Rect2(floor_center + contact, Vector2(1.15, 0.28) * end.y * scale_px))
-		return
-	if id == "nunchaku":
-		for origin: Vector3 in DuelItems.STICK_ORIGINS:
-			var point := model.basis * (origin + Vector3.DOWN * 0.134)
-			var contact := Vector2(point.x, -point.y) * scale_px
-			_shadows.append(Rect2(floor_center + contact, Vector2(0.05, 0.012) * scale_px))
-		return
-	var width := dims.x
-	var drop := dims.y * 0.48
-	# 扁平物品按摆放角度投影。气球只在扎口下留一小片影子。
-	if id in ["stapler", "book", "soap", "sponge", "hotdog"]:
-		var projected := Transform3D(model.basis, Vector3.ZERO) * AABB(-dims * 0.5, dims)
-		width = projected.size.x * 0.86
-		drop = projected.size.y * 0.42
-	elif id == "balloon":
-		width *= 0.58
-	var feet := floor_center + Vector2.DOWN * drop * scale_px
-	_shadows.append(Rect2(feet, Vector2(0.51, 0.11) * width * scale_px))
+	var squash := 0.42 if mode == "group" else 0.28
+	_shadows.append_array(
+		DuelContactShadow.project_2d(item.colliders, model.basis, floor_center, scale_px, squash)
+	)
 
 
 func _follow() -> void:

@@ -19,10 +19,9 @@ def color(rgb):
 
 def bun(position):
     # 从底面向上绕过一侧的烤皮，回到内瓤。截面为 (Z, Y)，单位毫米。
-    wall = [
-        (31, -27), (38, -24), (42, -15), (42, 9), (40, 20),
-        (35, 26), (31, 27), (27, 24), (24.5, 17), (24.5, -9),
-    ]
+    arch = [(8, -27), (22, -24), (34, -18)]
+    crust = arch + [(42, -9), (42, 9), (40, 20), (35, 26)]
+    wall = crust + [(31, 27), (27, 24), (24.5, 17), (24.5, -9)]
     profile = wall + [(-z, y) for z, y in reversed(wall)]
     # 两头向槽底收拢，保留 49 mm 槽宽和 2.5 mm 装配间隙。
     end = [(51, 1), (66, 0.90), (76, 0.64), (82, 0.26)]
@@ -31,14 +30,15 @@ def bun(position):
     for x, scale in [(-x, s) for x, s in reversed(end)] + end:
         start = len(vertices)
         for index, (z, y) in enumerate(profile):
-            side = 24.5 if z > 0 else -24.5
+            # 槽宽以内只收高度，避免窄底在首尾向两侧分叉。
+            side = max(-24.5, min(z, 24.5))
             height = (y + 9) * scale - 9
             depth = side + (z - side) * scale
             vertices.append((x / 1000, height / 1000, depth / 1000))
             if start:
                 i = start + index
                 j = start + (index + 1) % count
-                if 6 <= index < count - 7:
+                if len(crust) <= index < count - len(crust) - 1:
                     crumb.add(len(faces))
                 faces.append((i - count, i, j, j - count))
     faces.extend([tuple(range(count)), tuple(reversed(range(start, start + count)))])
@@ -47,9 +47,11 @@ def bun(position):
     ], crumb)
     mesh = bpy.data.meshes['bun']
     mesh.set_sharp_from_angle(angle=radians(43))
-    # 宽底、槽底和两端的切面保持平整。
+    # 拱底各折面、槽底和两端的切面保持平整。
     for face in mesh.polygons:
-        if face.index >= len(faces) - 2 or face.index % count in (len(wall) - 1, count - 1):
+        edge = face.index % count
+        if (face.index >= len(faces) - 2 or edge == len(wall) - 1
+                or edge < len(arch) or edge >= count - 1 - len(arch)):
             face.use_smooth = False
 
 

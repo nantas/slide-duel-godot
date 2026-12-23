@@ -94,7 +94,9 @@ just preview
 - 顶点着色器将 U 固定到列中心，按部件局部包围盒把顶部映射到 V=0、底部映射到 V=1。企鹅的喙与扣圈共用颜色，分别用足整条色带。取色跟随物品翻转，使用线性过滤并禁用重复。GLB 自身 UV 保留给离线工具。
 - 摄影棚内用 `M` 切换「渐变色带」「原材质」「纯色柔光」。比较渐变与纯色时保持造型、光照与法线一致。原材质使用四档明暗，像素化由 `P` 独立控制。观察球体翻滚时，确认色带、外轮廓和地面影子能分别说明旋转、形状和离地高度。
 
-[接触影](../game/systems/presentation/duel_contact_shadow.gdshader)贴合桌面或赛道，随离地高度缩小。正式对局和摄影棚共用[双轨视口](../game/systems/presentation/duel_pixel_viewport.gd)。默认按逻辑分辨率绘制，两个 3D 子视口都使用 [4× MSAA](toy-art-study.md#webgl-2-慢转对照)。同格分屏前向上补齐偶数行，保持两条赛道等高。整数降采样时关闭 MSAA，按最近邻放大。HUD 独立绘制，触摸射线和测距投影沿用原有比例换算。
+[接触影](../game/systems/presentation/duel_contact_shadow.gd)按物品各部分的形状和朝向投到承托面上。弧坡按圆心到物品的方向找最近的坡面，直道用水平面。吸盘、细柄和柄尾各有宽度，书本的长边跟着书脊转动。热狗分开后，红肠与面包各自投影。物品腾空时，[着色器](../game/systems/presentation/duel_contact_shadow.gdshader)逐渐淡化影子，边缘也随之变软。投影只用于显示，不改变碰撞体、质心和计分锚点。
+
+正式对局和摄影棚共用[双轨视口](../game/systems/presentation/duel_pixel_viewport.gd)。默认按逻辑分辨率绘制，两个 3D 子视口都使用 [4× MSAA](toy-art-study.md#webgl-2-慢转对照)。同格分屏前向上补齐偶数行，保持两条赛道等高。整数降采样时关闭 MSAA，按最近邻放大。HUD 独立绘制，触摸射线和测距投影沿用原有比例换算。
 
 运行 `just preview` 后打开 `?case=toy_studio`，对照单件、合照、选物尺寸和试滑。再打开 `?case=duel_main&opening=debug`，按数字键 2、3、4、5、7 查看热身、提起、俯冲前、双轨和读尺，空格暂停，左右键逐帧，Tab 隐藏调镜信息。按[离线预演工作流](../workflows/blender-preview.md)核对形体，材质和运动以 Web 实机为准。切换新旧几何时分别加载对应版本的 GLB，保持镜头、采样时间和画幅相同。
 
@@ -127,7 +129,7 @@ just preview
 | `mug` | 米白马克杯，侧把手 | 245×189×171 | `ceramic` | 直立圆柱和三个把手盒 |
 | `soap` | 薄荷绿肥皂，顶面下凹 | 187×70.4×127.6 | `soap_wax` | 圆角盒 |
 | `rubber_ball` | 橙色实心橡胶球，偏心环带 | 163.2×163.2×163.2 | `solid_rubber` | 球 |
-| `paper_ball` | 白色折面纸团 | 174.8×165.6×170.2 | `crumpled_paper` | 两个盒，其中一个按 XYZ 欧拉角旋转 |
+| `paper_ball` | 白色折面纸团 | 174.8×165.6×170.2 | `crumpled_paper` | 横向短圆柱与偏置的圆角盒，盒体保留原来的旋转角度。见[纸团滚动对照](toy-art-study.md#纸团滚动对照) |
 | `book` | 蓝色硬壳书，黄星和红书签 | 240×48×336 | `paperback` | 圆角盒 |
 | `microphone` | 动圈麦克风，金属网罩 | 96×310×96 | `mic_metal` | 球头、两段圆柱柄和尾球 |
 | `plunger` | 马桶搋子，木柄与砖红吸盘 | 190×420×190 | `rubber_cup` | 三个圆柱和柄端球，配重集中在吸盘 |

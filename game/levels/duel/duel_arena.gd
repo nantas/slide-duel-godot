@@ -95,47 +95,7 @@ func _process(delta: float) -> void:
 	if not table.visible and race.state == DuelRace.State.EMPTY and not _shadows.is_empty():
 		_clear_shadows()
 	for body: DuelBody in _shadows:
-		var shadow := _shadows[body]
-		var point := body.position
-		if body.get_parent() == table:
-			var surf_y := DuelTabletopController.surface_y(point.z)
-			var tilt := (
-				-DuelTabletopController.RAMP_ANGLE
-				if DuelTabletopController.is_on_ramp(point.z)
-				else 0.0
-			)
-			shadow.position = Vector3(point.x + 0.015, surf_y + 0.003, point.z + 0.012)
-			shadow.rotation = Vector3(tilt, 0.0, 0.0)
-			var size := body.item.dimensions
-			var axes := body.basis.transposed()
-			var lift := point.y - surf_y - 0.5 * axes.y.abs().dot(size)
-			shadow.scale = Vector3(
-				maxf(0.07, axes.x.abs().dot(size)),
-				1,
-				maxf(0.07, axes.z.abs().dot(size)),
-			) * _shadow_scale(lift)
-			shadow.visible = (
-				absf(point.x) < DuelTabletopController.HALF.x
-				and absf(point.z) < DuelTabletopController.HALF.z
-			)
-			if body.item.id == _selected:
-				var footprint := clampf(maxf(size.x, size.z) * 0.66, 0.11, 0.22) / 0.15
-				var pulse := 1.0 + (0.07 if _selected_held else 0.04) * sin(_fx_clock * 6.5)
-				_selection.position = Vector3(point.x, surf_y + 0.011, point.z)
-				_selection.rotation = Vector3(tilt, 0.0, 0.0)
-				_selection.scale = Vector3.ONE * (footprint * pulse)
-			if body.item.id == _hovered and _hovered != _selected:
-				var hover_scale := clampf(maxf(size.x, size.z) * 0.66, 0.11, 0.22) / 0.15
-				_hover_ring.position = Vector3(point.x, surf_y + 0.009, point.z)
-				_hover_ring.rotation = Vector3(tilt, 0.0, 0.0)
-				_hover_ring.scale = Vector3.ONE * hover_scale
-		else:
-			shadow.transform = _on_track(point, 0.009)
-			var height := (point - shadow.position).dot(shadow.basis.y)
-			shadow.visible = height < 0.65
-			if shadow.visible and body.assembly != null:
-				var support := body.assembly.part.deck_support_extent(body.basis, shadow.basis.y)
-				shadow.scale = Vector3.ONE * _shadow_scale(height - support)
+		_update_shadow(body)
 
 
 func show_menu() -> void:
@@ -180,8 +140,8 @@ func show_opening(center := TABLE) -> void:
 		var model := create_item_model(item)
 		add_child(model)
 		_demo.append(model)
-		var shadow := DuelVisuals.contact_shadow(maxf(item.dimensions.x, item.dimensions.z) * 1.15)
-		shadow.set_meta("rest_height", item.dimensions.y * 0.5)
+		var shadow := DuelContactShadow.create()
+		shadow.set_meta("colliders", item.colliders)
 		add_child(shadow)
 		_demo_shadows.append(shadow)
 
@@ -201,14 +161,23 @@ func seek_opening(seconds: float, reduced: bool, aspect: float) -> Dictionary:
 		var model := _demo[lane]
 		var shadow := _demo_shadows[lane]
 		model.visible = demo
-		shadow.visible = demo and frame >= 48.0
+		var show_shadow := demo and frame >= 48.0
 		if demo:
 			var anchor := film.pose(frame, lane)
 			model.transform = film.actor(seconds, reduced) if lane == 0 else anchor
-			shadow.transform = _on_track(anchor.origin, 0.008)
-			var height := (model.position - shadow.position).dot(shadow.basis.y)
-			var rest: float = shadow.get_meta("rest_height")
-			shadow.scale = Vector3.ONE * _shadow_scale(height - rest)
+			if show_shadow:
+				var colliders: Array[DuelItems.Collider] = shadow.get_meta("colliders")
+				DuelContactShadow.update_on_track(
+					shadow,
+					colliders,
+					model.transform,
+					DuelContactShadow.TRACK_OFFSET,
+					0.65,
+				)
+			else:
+				shadow.visible = false
+		else:
+			shadow.visible = false
 	if demo:
 		return film.camera_at(frame, aspect, reduced)
 	var t := maxf(0, seconds - DuelOpeningFilm.WARMUP)
@@ -781,21 +750,78 @@ func _on_track(point: Vector3, offset: float) -> Transform3D:
 	return frame.translated_local(Vector3.UP * offset)
 
 
-func _shadow_scale(lift: float) -> float:
-	return 1.0 - 0.65 * smoothstep(0.0, 0.55, lift)
-
-
 func _shadow(parent: Node3D, body: DuelBody) -> MeshInstance3D:
-	var radius := 0.09
-	if parent == table:
-		radius = 0.52
-	elif body.item != null:
-		var size := body.item.dimensions
-		radius = clampf(maxf(size.x, size.z) * 0.52, 0.05, 0.15)
-	var shadow := DuelVisuals.contact_shadow(2.0 * radius)
+	var shadow := DuelContactShadow.create()
 	parent.add_child(shadow)
 	_shadows[body] = shadow
+	_update_shadow(body)
 	return shadow
+
+
+func _update_shadow(body: DuelBody) -> void:
+	var shadow := _shadows[body]
+	var point := body.position
+	var colliders: Array[DuelItems.Collider] = (
+		body.assembly.part.colliders
+		if body.assembly != null and body.assembly.part != null
+		else (body.item.colliders if body.item != null else [])
+	)
+	if body.get_parent() == table:
+		var inside := (
+			absf(point.x) < DuelTabletopController.HALF.x
+			and absf(point.z) < DuelTabletopController.HALF.z
+		)
+		if inside and not colliders.is_empty():
+			var surface := DuelContactShadow.table_surface(
+				point,
+				DuelTabletopController.TOP,
+				DuelTabletopController.START_LINE_Z,
+				DuelTabletopController.RAMP_ANGLE,
+				DuelTabletopController.RAMP_LENGTH,
+			)
+			DuelContactShadow.update_on_surface(
+				shadow,
+				colliders,
+				body.transform,
+				surface,
+				DuelContactShadow.TABLE_OFFSET,
+				0.0,
+				10.0,
+				0.65,
+				Vector2(0.06, 0.05),
+			)
+		else:
+			shadow.visible = false
+		if body.item != null:
+			var surf_y := DuelTabletopController.surface_y(point.z)
+			var tilt := (
+				-DuelTabletopController.RAMP_ANGLE
+				if DuelTabletopController.is_on_ramp(point.z)
+				else 0.0
+			)
+			var size := body.item.dimensions
+			if body.item.id == _selected:
+				var footprint := clampf(maxf(size.x, size.z) * 0.66, 0.11, 0.22) / 0.15
+				var pulse := 1.0 + (0.07 if _selected_held else 0.04) * sin(_fx_clock * 6.5)
+				_selection.position = Vector3(point.x, surf_y + 0.011, point.z)
+				_selection.rotation = Vector3(tilt, 0.0, 0.0)
+				_selection.scale = Vector3.ONE * (footprint * pulse)
+			if body.item.id == _hovered and _hovered != _selected:
+				var hover_scale := clampf(maxf(size.x, size.z) * 0.66, 0.11, 0.22) / 0.15
+				_hover_ring.position = Vector3(point.x, surf_y + 0.009, point.z)
+				_hover_ring.rotation = Vector3(tilt, 0.0, 0.0)
+				_hover_ring.scale = Vector3.ONE * hover_scale
+	else:
+		if colliders.is_empty():
+			shadow.visible = false
+		else:
+			DuelContactShadow.update_on_track(
+				shadow,
+				colliders,
+				body.transform,
+				DuelContactShadow.TRACK_OFFSET,
+				0.65,
+			)
 
 
 func _disc(parent: Node3D, radius: float, color: Color) -> MeshInstance3D:

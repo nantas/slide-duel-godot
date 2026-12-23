@@ -25,10 +25,12 @@ const WALL_HEIGHT := 1.2
 const DECK_SURFACE := Vector2(1.0, 0.0)
 const WALL_SURFACE := Vector2(0.05, 0.02)
 const STOP_SURFACE := Vector2(0.06, 0.86)
-const RECESS := 0.006
-const OVERLAP := 0.10
-const FLAT_OVERLAP := 0.02
 const CLEARANCE := 0.002
+# 弧面切向承托盒与穿透恢复共用接触余量，三角网格在其下方封底。
+const RECESS := CLEARANCE
+const SHELL_DEPTH := 0.04
+# 直道向上游延伸 0.5 m 时，端棱比弧面低约 43 mm，藏在封底层内。
+const OVERLAP := 0.50
 const STOP_SIZE := Vector3(WIDTH + 6.0 * UNIT + WALL * 2.0, 0.7 + THICKNESS, 0.5)
 const STOP_CENTER := Vector3(0, -DROP + STOP_SIZE.y / 2.0 - THICKNESS, END + STOP_SIZE.z / 2.0)
 const BOX_MIN := Vector3(-WIDTH / 2.0 + 0.015, 0.014 + 0.002, 0.02 + 0.015)
@@ -221,7 +223,13 @@ static func placement(item: DuelItems.Item, lane: int, pose: DuelItems.Fixture) 
 
 
 # 断面沿环绕顺序连接，首尾封口。渲染自行决定采样数。
-static func faces(width: float, bottom: float, top: float, samples: int) -> PackedVector3Array:
+static func faces(
+	width: float,
+	bottom: float,
+	top: float,
+	samples: int,
+	min_top_y := -INF,
+) -> PackedVector3Array:
 	var result := PackedVector3Array()
 	var previous := PackedVector3Array()
 	var half := width * 0.5
@@ -235,6 +243,9 @@ static func faces(width: float, bottom: float, top: float, samples: int) -> Pack
 				Vector3(-half, top, 0),
 			]
 		)
+		# 保持直道标高，让水平面向上游延伸到埋在弧坡下的交线。
+		for index: int in [2, 3]:
+			section[index].y = maxf(section[index].y, min_top_y)
 		if i == 0:
 			_quad(result, section[0], section[1], section[2], section[3])
 		else:
@@ -338,7 +349,7 @@ func _init(standalone := true) -> void:
 
 func _ready() -> void:
 	var deck := ConcavePolygonShape3D.new()
-	deck.set_faces(faces(WIDTH, -THICKNESS, 0.0, SEGMENTS))
+	deck.set_faces(faces(WIDTH, -THICKNESS, -SHELL_DEPTH, SEGMENTS, -DROP))
 	var wall := ConcavePolygonShape3D.new()
 	wall.set_faces(faces(WALL, 0.0, WALL_HEIGHT, SEGMENTS))
 	for lane: int in CENTERS.size():
@@ -489,16 +500,13 @@ func _air_box(size: Vector3, bottom_front: Vector3) -> void:
 	air_walls.append(_static_body(box, center, WALL_SURFACE))
 
 
-# 闭合三角网格仍是薄壳。沿坡内缩的相交实心段承托离散步内陷入壳面的薄底物品。
+# 相邻承托盒在各自的切平面上延伸，薄底物品跨段时只会碰到朝上的大面。
 func _add_backing(deck: StaticBody3D) -> void:
 	for i: int in SEGMENTS + 1:
 		var start := ARC * i / SEGMENTS
 		var end := ARC * (i + 1) / SEGMENTS if i < SEGMENTS else distance_at(END)
 		var center := frame((start + end) * 0.5)
 		var before := OVERLAP if i > 0 else 0.0
-		# 直道上游端过长会在接平处额外阻挡滚动物品。
-		if i == SEGMENTS:
-			before = FLAT_OVERLAP
 		var after := OVERLAP if i < SEGMENTS else 0.0
 		var shape := BoxShape3D.new()
 		shape.margin = 0.0

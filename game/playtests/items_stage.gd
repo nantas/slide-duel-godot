@@ -8,7 +8,7 @@ var _viewport := SubViewport.new()
 var _overlay := Control.new()
 var _focus: Node3D
 var _spec: DuelItems.Item
-var _shadows: Array[Rect2] = []
+var _entries: Array[Dictionary] = []
 var _deck: Rect2
 var _track := Rect2()
 var _inspect := false
@@ -67,6 +67,7 @@ func _gui_input(event: InputEvent) -> void:
 	if delta != Vector2.ZERO:
 		_focus.rotate_y(delta.x * 0.012)
 		_focus.rotate_x(delta.y * 0.012)
+		queue_redraw()
 		_overlay.queue_redraw()
 
 
@@ -92,10 +93,7 @@ func _draw() -> void:
 		_draw_track()
 	if _deck.has_area():
 		_draw_deck()
-	for shadow: Rect2 in _shadows:
-		draw_set_transform(shadow.position, 0.0, shadow.size)
-		for index: int in 8:
-			draw_circle(Vector2.ZERO, 1.0 - index * 0.08, Color(0.02, 0.05, 0.15, 0.105))
+	DuelContactShadow.draw_2d(self, projected_shadows(), Color(0.02, 0.05, 0.15))
 	draw_set_transform(Vector2.ZERO)
 
 
@@ -128,16 +126,21 @@ func show_item(
 	_viewport.add_child(pivot)
 	pivot.add_child(model)
 	# 对照页有多行，限制前后错层的深度，避免后排越过相机。
-	var depth := 70.0 * (mini(_shadows.size(), 5) - 2)
+	var depth := 70.0 * (mini(_entries.size(), 5) - 2)
 	pivot.position = Vector3(point.x - size.x * 0.5, size.y * 0.5 - point.y, depth)
 	pivot.basis = Basis.from_euler(angles, EULER_ORDER_XYZ).scaled(Vector3.ONE * scale_px)
 	var box := DuelItemModel.bounds(model)
 	model.position = -item.scoring_anchor if _track.has_area() else -box.get_center()
-	var projected := Transform3D(pivot.basis, Vector3.ZERO) * AABB(-box.size * 0.5, box.size)
-	var width := minf(projected.size.x, item.dimensions.length() * scale_px) * 0.52
-	_shadows.append(
-		Rect2(point + Vector2(0, projected.size.y * 0.39), Vector2(width, width * 0.21))
+	_entries.append(
+		{
+			"pivot": pivot,
+			"item": item,
+			"point": point,
+			"scale_px": scale_px,
+			"model_offset": model.position,
+		}
 	)
+	queue_redraw()
 	if focused:
 		_focus = pivot
 		_spec = item
@@ -146,7 +149,29 @@ func show_item(
 
 func pose(orientation: Quaternion) -> void:
 	_focus.basis = Basis(orientation).scaled(_focus.scale)
+	queue_redraw()
 	_overlay.queue_redraw()
+
+
+func projected_shadows() -> Array[Dictionary]:
+	var shadows: Array[Dictionary] = []
+	for entry: Dictionary in _entries:
+		var pivot: Node3D = entry.pivot
+		if not is_instance_valid(pivot):
+			continue
+		var item: DuelItems.Item = entry.item
+		var basis := pivot.basis.orthonormalized()
+		shadows.append_array(
+			DuelContactShadow.project_2d(
+				item.colliders,
+				basis,
+				entry.point,
+				entry.scale_px,
+				0.26,
+				entry.model_offset,
+			)
+		)
+	return shadows
 
 
 func inspect(enabled: bool) -> void:

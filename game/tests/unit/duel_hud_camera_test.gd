@@ -1030,6 +1030,68 @@ func test_stage_hud_ignores_anomalous_or_nan_race_telemetry() -> void:
 	assert_bool("nan" in lead.text.to_lower()).is_false()
 
 
+func test_stage_cues_preserve_safe_area_and_reduced_motion_across_phone_sizes() -> void:
+	for size: Vector2 in [Vector2(360, 640), Vector2(390, 844)]:
+		for reduced: bool in [false, true]:
+			var game := _game()
+			game.start_match()
+			game.advance()
+			_pick(game)
+			game.confirm()
+			game.advance_tabletop(8)
+			var race := auto_free(DuelRace.new()) as DuelRace
+			add_child(race)
+			assert_bool(race.prepare(723, 1, game.placement())).is_true()
+			game.advance()
+			var hud := _hud(size)
+			hud.reduced_motion = reduced
+			_check_layout(hud, game, PHASE.PREPARE)
+			hud.set_countdown(2.4)
+			var lights := _node(hud, "StartLights") as Control
+			assert_object(lights).is_not_null()
+			assert_bool(lights.visible).is_true()
+			assert_int(lights.lit_count).is_equal(1)
+			if reduced:
+				assert_float(lights.pulse).is_equal(0.0)
+			game.release()
+			_check_layout(hud, game, PHASE.RACING)
+			var lanes := [race.telemetry(0), race.telemetry(1)]
+			lanes[0]["s"] = 33.0
+			lanes[0]["hit_wall"] = true
+			lanes[1]["s"] = 32.0
+			lanes[1]["hit_wall"] = true
+			hud.update_race(lanes[0], lanes[1])
+			hud.advance_time(0.10)
+			var cue0 := _node(hud, "WallCue0") as Control
+			var cue1 := _node(hud, "WallCue1") as Control
+			assert_bool(cue0.visible).is_true()
+			assert_bool(cue1.visible).is_true()
+			if reduced:
+				assert_vector(cue0.scale).is_equal(Vector2.ONE)
+				assert_vector(cue1.scale).is_equal(Vector2.ONE)
+			var margin := 8 if size.x < 375 else 16
+			var safe := Rect2(margin, 12, size.x - margin * 2, size.y - 28)
+			assert_bool(safe.encloses(cue0.get_global_rect())).is_true()
+			assert_bool(safe.encloses(cue1.get_global_rect())).is_true()
+			assert_bool(cue0.get_global_rect().intersects(cue1.get_global_rect())).is_false()
+			var mute_rect := _node(hud, "Mute").get_global_rect()
+			assert_bool(cue0.get_global_rect().intersects(mute_rect)).is_false()
+			game.settle(32.5, 25.0, true, false)
+			_check_layout(hud, game, PHASE.ROUND_RESULT)
+			hud.advance_time(0.12)
+			var verdict := _node(hud, "Verdict") as Control
+			if reduced:
+				assert_vector(verdict.scale).is_equal(Vector2.ONE)
+			else:
+				assert_float(verdict.scale.x).is_greater(1.0)
+			hud.advance_time(0.24)
+			var wall_badge := _node(hud, "BadgeWall") as Control
+			if reduced:
+				assert_vector(wall_badge.scale).is_equal(Vector2.ONE)
+			else:
+				assert_float(wall_badge.scale.x).is_greater(1.0)
+
+
 func test_reduced_descent_has_clear_view_above_the_launch_curve() -> void:
 	var film := DuelOpeningFilm.new()
 	var lowest := INF

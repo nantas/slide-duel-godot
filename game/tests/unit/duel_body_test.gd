@@ -195,3 +195,81 @@ func test_only_physical_backstop_contacts_latch_even_after_rebound() -> void:
 		var data := ball.telemetry()
 		assert_vector(data.anchor_world).is_equal(ball.global_transform * ball.item.scoring_anchor)
 		assert_float(data.s).is_equal(data.anchor_world.z / 0.25)
+
+
+func test_paper_ball_rolls_with_irregular_facets_on_track() -> void:
+	var item := DuelItems.get_item("paper_ball")
+	var current_spec := DuelAssembly.spec_for(item)
+	var legacy_colliders: Array[DuelItems.Collider] = [
+		DuelItems.Collider.new("cuboid", Vector3(0.0736, 0.069, 0.0713)),
+		DuelItems
+		.Collider
+		.new(
+			"cuboid",
+			Vector3.ONE * 0.0598,
+			Vector3(0.0115, 0.0092, -0.0092),
+			0.0,
+			Vector3(0.45, 0.55, 0.3),
+		),
+	]
+	var legacy_part := DuelAssembly.PartSpec.custom(
+		"paper_ball",
+		legacy_colliders,
+		item.material,
+		item.mass,
+		Transform3D.IDENTITY,
+		item.scoring_anchor,
+		item.center_of_mass,
+		false,
+		Color.WHITE,
+		1.0,
+		current_spec.parts[0].air_drag,
+	)
+	var legacy_spec := DuelAssembly.AssemblySpec.new()
+	legacy_spec.id = "paper_ball"
+	legacy_spec.parts = [legacy_part]
+	var shared_pose := DuelTrack.placement(item, 0, DuelItems.baseline_fixture("paper_ball"))
+	var current_run := await _run_single_roll(current_spec, shared_pose)
+	var legacy_run := await _run_single_roll(legacy_spec, shared_pose)
+	assert_bool(bool(current_run.settled)).is_true()
+	assert_bool(bool(current_run.anomaly)).is_false()
+	assert_bool(bool(legacy_run.settled)).is_true()
+	assert_float(float(current_run.roll_rad)).is_greater(float(legacy_run.roll_rad))
+	assert_float(float(current_run.distance)).is_greater(float(legacy_run.distance))
+
+
+func _run_single_roll(spec: DuelAssembly.AssemblySpec, pose: Transform3D) -> Dictionary:
+	var race := auto_free(DuelRace.new()) as DuelRace
+	add_child(race)
+	var acc := { "roll_rad": 0.0 }
+	race.sampled.connect(
+		func(_step: int, lanes: Array[Dictionary]) -> void:
+			if lanes.is_empty():
+				return
+			var sample := lanes[0]
+			if int(sample.get("contacts", 0)) > 0:
+				var spin: Vector3 = sample.spin
+				acc.roll_rad += maxf(0.0, spin.x) * DuelRace.STEP,
+	)
+	var launch := {
+		"item": "paper_ball",
+		"fixture": "paired_baseline",
+		"ratios": Vector3.ZERO,
+		"transform": pose,
+		"velocity": Vector3.ZERO,
+		"spin": Vector3.ZERO,
+	}
+	assert_bool(race.prepare_assemblies([spec], [launch], "single")).is_true()
+	assert_bool(race.release()).is_true()
+	for _tick: int in 900:
+		await get_tree().physics_frame
+		if race.state in [DuelRace.State.FINISHED, DuelRace.State.ABORTED]:
+			break
+	var final_state := race.telemetry(0)
+	remove_child(race)
+	return {
+		"settled": bool(final_state.get("settled", false)),
+		"anomaly": race.state == DuelRace.State.ABORTED or bool(final_state.get("anomaly", false)),
+		"distance": float(final_state.get("s", 0.0)),
+		"roll_rad": float(acc.roll_rad),
+	}
