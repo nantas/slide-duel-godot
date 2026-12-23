@@ -121,11 +121,15 @@ func scoreboard() -> void:
 	if not racing:
 		var name_width := _text_width(_view.nickname, 11)
 		middle = minf(center.x, _header.end.x - diameter - name_width - 38)
-		_score_value(Vector2(middle, center.y - 10 if timed else center.y), 16 if timed else 22)
+		_score_value(Vector2(middle, center.y - 15 if timed else center.y), 16 if timed else 22)
 		if timed:
-			var timer := _label("", Rect2(middle - 30, center.y, 60, 20), 16, UI.YELLOW)
+			var timer := _label("", Rect2(middle - 30, center.y - 2, 60, 22), 16, UI.YELLOW)
 			timer.name = "Countdown"
 			SKIN.shadow(timer)
+			var lights := SKIN.StartLights.new()
+			lights.name = "StartLights"
+			lights.visible = false
+			_place(lights, Rect2(middle - 22, center.y + 23, 44, 8))
 		var tool_x := maxf(_header.position.x, _layout.mute.end.x + 8)
 		var round_rect := Rect2(tool_x, _layout.mute.position.y + 10, 58, 24)
 		_bar(round_rect, UI.LINE, UI.INDIGO)
@@ -170,6 +174,32 @@ func scoreboard() -> void:
 		row.position.x += 39
 		row.size.x = 36
 		_label("", row, 11, UI.MUTED).name = "Lane1"
+		var cue_w := maxf(72.0, _text_width("玩家撞板", 12) + 20.0)
+		var cue_y: float = _layout.mute.position.y + 10.0
+		for lane: int in 2:
+			var player := lane == 0
+			var face_x := _header.position.x if player else _header.end.x - diameter
+			var ring := SKIN.WallRing.new()
+			ring.name = "WallRing%d" % lane
+			ring.visible = false
+			_place(ring, Rect2(face_x, center.y - diameter / 2.0, diameter, diameter))
+			var cue_x := (
+				maxf(_header.position.x, _layout.mute.end.x + 8.0)
+				if player
+				else _header.end.x - cue_w
+			)
+			var cue_rect := Rect2(cue_x, cue_y, cue_w, 24.0)
+			var cue := _panel(cue_rect, UI.WALL, 12, null, UI.SKY if player else UI.ORANGE, 2)
+			cue.name = "WallCue%d" % lane
+			cue.pivot_offset = Vector2(0.0 if player else cue_rect.size.x, cue_rect.size.y * 0.5)
+			cue.visible = false
+			_label(
+				"玩家撞板" if player else "对手撞板",
+				Rect2(Vector2.ZERO, cue_rect.size),
+				12,
+				UI.INK,
+				cue,
+			)
 	if _stage != PHASE.SAME_CELL:
 		var bubble := SKIN.ComicBubble.new()
 		bubble.name = "Bubble"
@@ -397,20 +427,33 @@ func round_result() -> void:
 	var result: Dictionary = _view.round_result
 	var banner := "平局，重新投放" if result.exact_tie else "本轮%s胜" % _winner(result.winner)
 	var events := _events(result)
-	var card := _bar(_row(124, 72 if events.is_empty() else 98))
+	var has_winner := CUES.has_round_winner(result)
+	var accent_color := CUES.winner_color(result)
+	var card := _panel(
+		_row(124, 72 if events.is_empty() else 98),
+		Color(UI.INDIGO, 0.94),
+		14,
+		null,
+		accent_color,
+		2,
+	)
 	card.name = "Result"
+	if has_winner:
+		var strip := _panel(Rect2(14, 0, card.size.x - 28, 4), accent_color, 2, card)
+		strip.name = "WinnerAccent"
 	var center := card.size.x * 0.5
 	var title_width := _text_width(banner, 22)
 	var title := Rect2(center - (title_width + 70) * 0.5, 8, title_width, 30)
-	var verdict := _label(banner, title, 22, UI.YELLOW, card)
+	var verdict := _label(banner, title, 22, accent_color, card)
 	verdict.name = "Verdict"
+	verdict.pivot_offset = verdict.size * 0.5
 	SKIN.shadow(verdict)
 	var score := Rect2(title.end.x + 8, 8, 62, 30)
-	_panel(score, UI.INDIGO, 15, card, UI.LINE)
+	_panel(score, UI.INDIGO, 15, card, accent_color if has_winner else UI.LINE)
 	_label(_score(), score, 16, Color.WHITE, card)
 	var distances := "玩家 %.1fu vs 对手 %.1fu" % [result.player.remaining, result.ai.remaining]
 	_label(distances, Rect2(0, 40, card.size.x, 22), 12, Color.WHITE, card)
-	_badges(events, card, Vector2(center, 66))
+	_badges(events, card, Vector2(center, 66), false, true)
 
 
 func same_cell() -> void:
@@ -434,7 +477,8 @@ func same_cell() -> void:
 	var distances := "对手 %.2fu    玩家 %.2fu" % [result.ai.s, result.player.s]
 	var width := _text_width(distances, 12)
 	var left := center - (width + 56) / 2
-	_label(_winner(result.winner) + "胜 ·", Rect2(left, 27, 50, 18), 12, Color.WHITE, seam)
+	var win_color := UI.SKY if result.winner == SIDE.PLAYER else UI.ORANGE
+	_label(_winner(result.winner) + "胜 ·", Rect2(left, 27, 50, 18), 12, win_color, seam)
 	_label(distances, Rect2(left + 56, 27, width, 18), 12, Color.WHITE, seam).name = "Advance"
 
 
@@ -638,13 +682,28 @@ func _events(result: Dictionary, compact := false) -> Dictionary:
 	return events
 
 
-func _badges(events: Dictionary, parent: Control, at: Vector2, compact := false) -> void:
+func _badges(
+	events: Dictionary,
+	parent: Control,
+	at: Vector2,
+	compact := false,
+	named := false,
+) -> void:
 	var stride := 42 if compact else 74
 	var rect := Rect2(at.x - events.size() * stride / 2.0 + 2, at.y, stride - 4, 22)
 	for text: String in events:
-		_panel(rect, events[text], 11, parent)
-		var label := _label(text, rect, 12, UI.INK, parent)
-		if events[text] == UI.UPSET:
+		var color: Color = events[text]
+		var host := parent
+		var box := rect
+		if named:
+			host = Control.new()
+			host.name = "BadgeWall" if color == UI.WALL else "BadgeUpset"
+			host.pivot_offset = rect.size * 0.5
+			_place(host, rect, parent)
+			box = Rect2(Vector2.ZERO, rect.size)
+		_panel(box, color, 11, host)
+		var label := _label(text, box, 12, UI.INK, host)
+		if color == UI.UPSET:
 			label.name = "Upset"
 		rect.position.x += stride
 

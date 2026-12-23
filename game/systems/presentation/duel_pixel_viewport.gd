@@ -9,17 +9,14 @@ var views: Array[SubViewport] = []
 var pixel_scale := 1
 var split := false
 var _screens: Array[LaneScreen] = []
-var _dpr := 1.0
 var _rulers: Array[Line2D] = []
 var _pins: Array[Polygon2D] = []
 
 
-static func resolution(display: Vector2i, dpr: float) -> Dictionary:
-	var k := maxi(1, roundi(2.0 * dpr))
-	return {
-		"scale": k,
-		"low": Vector2i(ceili(float(display.x) / k), 2 * ceili(display.y / (2.0 * k))),
-	}
+## 每个 3D 像素占用的逻辑像素数与设备 DPR 无关。向上补齐偶数行，保证两条赛道等高。
+static func resolution(display: Vector2i, step: int = 1) -> Vector2i:
+	var k := maxi(1, step)
+	return Vector2i(ceili(float(display.x) / k), 2 * ceili(display.y / (2.0 * k)))
 
 
 func _ready() -> void:
@@ -28,7 +25,6 @@ func _ready() -> void:
 	for lane: int in 2:
 		var view := SubViewport.new()
 		view.world_3d = get_viewport().find_world_3d()
-		view.msaa_3d = Viewport.MSAA_DISABLED
 		view.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 		view.use_taa = false
 		view.gui_disable_input = true
@@ -61,11 +57,20 @@ func _ready() -> void:
 	_resize()
 
 
-func configure(dual: bool, dpr: float = 1.0) -> void:
-	if split == dual and is_equal_approx(dpr, _dpr):
+func enable_transparent_background(lane: int) -> void:
+	views[lane].transparent_bg = true
+	# MSAA 已按覆盖率加权边缘颜色，叠到背景上时不能再乘一次透明度。
+	var blend := CanvasItemMaterial.new()
+	blend.blend_mode = CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA
+	_screens[lane].material = blend
+
+
+func configure(dual: bool, step: int = 1) -> void:
+	step = maxi(1, step)
+	if split == dual and step == pixel_scale:
 		return
 	split = dual
-	_dpr = dpr
+	pixel_scale = step
 	_resize()
 
 
@@ -107,14 +112,13 @@ func is_pin_visible(lane: int) -> bool:
 func _resize() -> void:
 	if views.is_empty() or size.x < 2 or size.y < 2:
 		return
-	var config := resolution(Vector2i(size.ceil()), _dpr)
-	pixel_scale = config.scale
-	var low: Vector2i = config.low
+	var low := resolution(Vector2i(size.ceil()), pixel_scale)
 	if split:
 		low.y = low.y >> 1
 	for lane: int in 2:
 		var enabled := lane == PLAYER or split
 		views[lane].size = low
+		views[lane].msaa_3d = Viewport.MSAA_4X if pixel_scale == 1 else Viewport.MSAA_DISABLED
 		var mode := SubViewport.UPDATE_ALWAYS if enabled else SubViewport.UPDATE_DISABLED
 		views[lane].render_target_update_mode = mode
 		_screens[lane].visible = enabled

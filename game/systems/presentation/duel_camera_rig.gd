@@ -72,7 +72,7 @@ static func turnaround(seconds: float, center: Vector3 = TABLE) -> Dictionary:
 	var arch := sin(PI * t)
 	var target := center.lerp(LAUNCH, t) + Vector3.RIGHT * 0.94 * arch
 	var yaw := lerpf(-90, 90, t)
-	var pitch := lerpf(68, 44, t) + 24.0 * arch
+	var pitch := lerpf(60, 44, t) + 24.0 * arch
 	var pose := _pose(target, yaw, pitch, lerpf(0.0, 1.65, t), lerpf(0.0, 1.85, t))
 	pose.hide_opponent = yaw >= 35.0
 	return pose
@@ -156,7 +156,7 @@ func update(
 	delta: float,
 	lanes: Array = [],
 	montage: DuelMenuMontage = null,
-	dpr: float = 1.0,
+	pixel_step: int = 1,
 ) -> void:
 	if _phase != view.phase:
 		if view.phase == PHASE.REVEAL:
@@ -184,7 +184,7 @@ func update(
 		if _phase in [PHASE.REVEAL, PHASE.PREPARE]:
 			_turn_elapsed += delta
 	menu_clock = fposmod(_elapsed, 15.0) if _phase == PHASE.MENU else 0.0
-	pixels.configure(_phase == PHASE.SAME_CELL, dpr)
+	pixels.configure(_phase == PHASE.SAME_CELL, pixel_step)
 	if montage != null:
 		montage.visible = _phase == PHASE.MENU
 	if pixels.size.x < 2 or pixels.size.y < 2:
@@ -248,6 +248,13 @@ func update(
 					settled,
 					chase,
 				)
+				if not settled:
+					# 飞起时保留一部分坡面的高度参照，瞄准点不跟球心一起升到最高处。
+					var lift := 0.0
+					for point: Vector3 in chase:
+						var floor_y := DuelTrack.frame(DuelTrack.distance_at(point.z)).origin.y
+						lift += clampf(point.y - floor_y - 0.20, 0.0, 0.85)
+					pose.target.y -= 0.25 * lift * smoothstep(0, FOLLOW_SECONDS, _elapsed)
 				_smooth_target = _smooth_target.lerp(pose.target, alpha)
 				_smooth_roll = lerpf(_smooth_roll, pose.roll * portrait, alpha)
 				pose.target = _smooth_target
@@ -320,7 +327,7 @@ func _frame_overview(pose: Dictionary, aspect: float, menu: bool) -> void:
 	var rear := Vector3(-stage.x, STAGE_FLOOR, -3.56)
 	var rail := Vector3(STAGE_HALF_WIDTH - 1, -DuelTrack.DROP + 0.70, DuelTrack.END + 0.5)
 	var foot := Vector3(-rail.x, STAGE_FLOOR, 0)
-	# 逐顶点求解可容纳高台、桁架、两轨和终点的最小透视视锥。
+	# 逐顶点求解可容纳高台、桥墩、两轨和终点的最小透视视锥。
 	for bounds: AABB in [AABB(rear, stage - rear), AABB(foot, rail - foot)]:
 		for index: int in 8:
 			var point := inverse * bounds.get_endpoint(index)
@@ -349,11 +356,12 @@ func _tabletop_transform(pose: Dictionary, screen: Vector2, turn: float) -> Tran
 	var distance := maxf(pose.width / aspect, pose.height) * 0.5 / slope
 	var outer := DuelTabletopController.OUTER_HALF
 	var rail_y := DuelTabletopController.RAIL_HEIGHT
+	var rail_center := outer.x - DuelTabletopController.RAIL * 0.5
 	for side: float in [-1.0, 1.0]:
-		# 水平方向以桌面中部（z = 0）撑满屏宽，保证竖屏中部无左右黑边；转场时过渡到发射盒。
+		# 取景到两侧护栏中线，推近陈列区。纵向仍保留整桌和 HUD 的空间。
 		for depth: float in [-1.0, 1.0]:
 			var box := Vector3(side * 0.64, 0.05 - depth * 0.25, depth * 0.35 - 0.18)
-			var mid_local := inverse * Vector3(side * outer.x, 0.0, 0.0).lerp(box, turn)
+			var mid_local := inverse * Vector3(side * rail_center, 0.0, 0.0).lerp(box, turn)
 			distance = maxf(distance, (absf(mid_local.x) + margin) / horizontal + mid_local.z)
 			for height_y: float in [0.0, rail_y]:
 				var corner := Vector3(side * outer.x, height_y, depth * outer.z)

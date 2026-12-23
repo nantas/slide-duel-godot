@@ -12,7 +12,8 @@ signal dropped(item_id: String)
 const TOP := 0.78
 const HALF := Vector3(0.74, 0, 0.92)
 const START_LINE_Z := 0.14
-const RAMP_ANGLE_DEG := 14.5
+const RAMP_ANGLE_DEG := 25.0
+const RAMP_FRICTION := 0.38
 const RAMP_ANGLE := deg_to_rad(RAMP_ANGLE_DEG)
 const RAMP_SLOPE := tan(RAMP_ANGLE)
 const RAMP_LENGTH := START_LINE_Z + HALF.z
@@ -141,18 +142,13 @@ func _ready() -> void:
 	)
 	var ramp_basis := Basis(Vector3.RIGHT, -RAMP_ANGLE)
 	var ramp_top_center := Vector3(0.0, TOP - RAMP_DROP * 0.5, START_LINE_Z - RAMP_LENGTH * 0.5)
-	var deck_surface := (
-		DuelPhysicsCatalog.track_surface("deck")
-		if DuelPhysicsCatalog.has_track_surface("deck")
-		else DuelTrack.DECK_SURFACE
-	)
 	_surface(
 		"table",
 		Vector3(width, deck_thickness, RAMP_LENGTH / cos(RAMP_ANGLE)),
 		ramp_top_center - ramp_basis.y * (deck_thickness * 0.5),
 		ramp_basis,
-		deck_surface.x,
-		deck_surface.y,
+		RAMP_FRICTION,
+		0.0,
 	)
 	# 左右与后侧围栏加厚加高并延伸至斜面底端以下，防止快甩或试滑飞出；前侧保持实体低沿便于拖入选区。
 	for side: float in [-1.0, 1.0]:
@@ -257,6 +253,15 @@ func setup(
 
 func body_for(item_id: String) -> DuelBody:
 	return _props.get(item_id)
+
+
+func ramp_occupied() -> bool:
+	if _drag_zone == "ramp":
+		return true
+	for prop: Prop in _props.values():
+		if is_on_ramp(prop.position.z):
+			return true
+	return false
 
 
 func pending_bounds() -> AABB:
@@ -396,10 +401,14 @@ func end_rotation(canceled: bool) -> void:
 		_spinning = false
 
 
-# 只扩大拾取范围，保留物品原有的物理碰撞体。重叠时取离相机最近的命中点。
+# 优先命中物品本身，空隙才用扩大后的拾取范围，避免前排热区挡住后排。
 func _pick(camera: Camera3D, pixel: Vector2) -> Prop:
 	var ray := camera.project_ray_origin(pixel)
 	var end := ray + camera.project_ray_normal(pixel) * camera.far
+	var query := PhysicsRayQueryParameters3D.create(ray, end, PROP_LAYER)
+	var hit_body := get_world_3d().direct_space_state.intersect_ray(query).get("collider") as Prop
+	if hit_body != null and hit_body.get_parent() == self:
+		return hit_body
 	var nearest: Prop
 	var distance := INF
 	for prop: Prop in _props.values():
@@ -506,7 +515,8 @@ func _release(confirm: bool) -> void:
 	_set_ratio(0.0)
 	prop.sleeping = false
 	var target := _constrain(prop.position, prop.half(), 0.0)
-	if target != prop.position:
+	# 拖动已在到达容差内时，不因边缘的毫米级偏差重新接管刚体。
+	if target.distance_to(prop.position) > ARRIVED:
 		prop.home = target
 		prop.homing = true
 		_mark(prop, "oob_return")
@@ -588,6 +598,9 @@ func _follow(prop: Prop, dt: float) -> void:
 	var point := prop.position
 	var glow := DuelDropZone.glow(_ratio)
 	var target := _constrain(_target, half, OVERHANG * glow)
+	# 拖上试滑坡时给物品上坡侧留足空间，避免底板还搭在平桌上。
+	if held == prop.item.id and is_on_ramp(target.z):
+		target.z = minf(target.z, START_LINE_Z - half.z)
 	var rotating := (_spinning or _lift_once) and selected == prop.item.id
 	var lift := LIFT if rotating else lerpf(DRAG_LIFT, LIFT, glow)
 	var pointer_velocity := Vector3.ZERO
@@ -606,7 +619,7 @@ func _follow(prop: Prop, dt: float) -> void:
 	elif held == prop.item.id and not rotating:
 		var track := _pointer_velocity(TRACK_WINDOW, TRACK_STALE)
 		pointer_velocity = Vector3(track.x, 0.0, track.y)
-	target.y = maxf(surface_y(point.z), surface_y(target.z)) + half.y + lift
+	target.y = surface_y(maxf(point.z, target.z) + half.z) + half.y + lift
 	prop.linear_velocity = drag_velocity(
 		point,
 		target,

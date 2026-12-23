@@ -1,0 +1,27 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://playtests/toy_studio.gd" id="1_studio"]
+[ext_resource type="Script" path="res://playtests/toy_studio_stage.gd" id="2_stage"]
+
+[node name="ToyStudio" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_studio")
+
+[node name="Stage" type="Control" parent="."]
+clip_contents = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = 110.0
+offset_bottom = -174.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("2_stage")
+
+[node name="Display" type="Node3D" parent="Stage"]

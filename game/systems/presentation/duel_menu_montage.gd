@@ -22,7 +22,7 @@ func _ready() -> void:
 		if model == null:
 			model = _placeholder(spec)
 		else:
-			DuelVisuals.shade_model(model)
+			DuelVisuals.shade_model(model, spec.id)
 			model.tree_exiting.connect(_detach.bind(model), CONNECT_ONE_SHOT)
 		var i := _models.size()
 		var x: float = DuelTrack.CENTERS[0]

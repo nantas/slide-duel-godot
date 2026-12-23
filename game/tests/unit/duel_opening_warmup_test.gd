@@ -20,6 +20,21 @@ func test_fixed_cast_uses_independent_models_without_gameplay_bodies() -> void:
 	assert_array(_poses(warmup)).is_not_equal(before)
 
 
+func test_ball_shadow_stays_on_table_and_shrinks_during_lift() -> void:
+	var warmup := _warmup()
+	warmup.pose_at(3.3, false)
+	var ball := warmup.get_node("RubberBall") as Node3D
+	var shadow := ball.get_node("Shadow") as MeshInstance3D
+	var start := shadow.global_transform
+	assert_object(shadow.material_override).is_instanceof(ShaderMaterial)
+	warmup.pose_at(4.43, false)
+	assert_float(shadow.global_position.y).is_equal_approx(start.origin.y, 0.0001)
+	assert_float(shadow.global_basis.x.length()).is_less(start.basis.x.length())
+	assert_float(shadow.global_basis.z.length()).is_less(start.basis.z.length())
+	warmup.pose_at(3.3, false)
+	assert_bool(shadow.global_transform.is_equal_approx(start)).is_true()
+
+
 func test_random_seek_restores_all_parts_and_clamps_both_ends() -> void:
 	var warmup := _warmup()
 	var first := _poses(warmup)
@@ -108,6 +123,12 @@ func test_visual_moves_and_stationary_reduced_camera() -> void:
 	assert_bool((plunger.get_node("handle") as Node3D).transform == Transform3D.IDENTITY).is_true()
 	warmup.pose_at(2.08, false)
 	assert_bool(plunger.position.is_equal_approx(plunger_start)).is_true()
+	var landed := plunger.basis
+	assert_float(absf(landed.y.x)).is_greater(0.9)
+	warmup.pose_at(2.39, false)
+	assert_float(plunger.position.z).is_greater(plunger_start.z + 0.1)
+	assert_float(landed.y.dot(plunger.basis.y)).is_greater(0.9)
+	assert_float(landed.x.angle_to(plunger.basis.x)).is_greater(1.0)
 	warmup.pose_at(2.82, false)
 	assert_float(soap.position.z).is_greater(soap_start.z + 0.08)
 	assert_float(soap.position.x).is_less(soap_start.x - 0.03)
@@ -136,6 +157,8 @@ func test_visual_moves_and_stationary_reduced_camera() -> void:
 
 
 func test_world_camera_frames_the_featured_meshes_on_both_phone_sizes() -> void:
+	var game := DuelMatch.new(DuelItems.validated_fixture_ids(), 723)
+	game.start_match()
 	var warmup := _warmup()
 	warmup.position = Vector3(-4.0, 0.78, 1.2)
 	var viewport := auto_free(SubViewport.new()) as SubViewport
@@ -152,6 +175,11 @@ func test_world_camera_frames_the_featured_meshes_on_both_phone_sizes() -> void:
 	}
 	for size: Vector2i in [Vector2i(360, 640), Vector2i(390, 844)]:
 		viewport.size = size
+		var hud := auto_free(DuelStageHud.new()) as DuelStageHud
+		hud.size = Vector2(size)
+		add_child(hud)
+		hud.present(game.snapshot())
+		var caption := hud.find_child("OpeningCaption", true, false) as Control
 		for id: String in shots:
 			var model := warmup.get_node(NodePath(id.to_pascal_case())) as Node3D
 			for time: float in shots[id]:
@@ -169,6 +197,12 @@ func test_world_camera_frames_the_featured_meshes_on_both_phone_sizes() -> void:
 				assert_float(bounds.size.x).override_failure_message(message).is_greater(
 					size.x * 0.45
 				)
+				if id == "plunger":
+					hud.seek_opening(DuelOpeningFilm.WARMUP + time)
+					assert_bool(caption.visible).is_true()
+					assert_float(bounds.end.y) \
+							.override_failure_message("吸盘被字幕挡住 %s @ %s s" % [size, time]) \
+							.is_less(caption.position.y)
 
 
 func test_lift_cut_matches_projected_center_outline_and_tremor() -> void:

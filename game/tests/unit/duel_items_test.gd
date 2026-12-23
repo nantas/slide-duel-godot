@@ -310,5 +310,57 @@ func test_nested_transform_displacement_and_wrong_orientation_are_detected() -> 
 	assert_str(DuelItemModel.alignment_error(item, DuelItemModel.bounds(root))).contains("尺寸不符")
 
 
+func test_paper_ball_colliders_stay_non_spherical_and_compact() -> void:
+	var item := DuelItems.get_item("paper_ball")
+	assert_int(item.colliders.size()).is_equal(2)
+	assert_str(item.colliders[0].shape).is_not_equal("ball")
+	assert_str(item.colliders[1].shape).is_not_equal("ball")
+	assert_vector(item.colliders[1].rotation).is_equal(Vector3(0.45, 0.55, 0.3))
+	var visual_center := Vector3(0.0115, 0.0092, -0.0092)
+	var center_error := (item.collision_bounds().get_center() - visual_center).abs()
+	assert_float(center_error[center_error.max_axis_index()]).is_less_equal(
+		DuelItemModel.CENTER_TOLERANCE,
+	)
+	var legacy_colliders: Array[DuelItems.Collider] = [
+		DuelItems.Collider.new("cuboid", Vector3(0.0736, 0.069, 0.0713)),
+		DuelItems
+		.Collider
+		.new("cuboid", Vector3.ONE * 0.0598, visual_center, 0.0, Vector3(0.45, 0.55, 0.3)),
+	]
+	var current_stats := _support_span(DuelAssembly.PartSpec.new(item), visual_center)
+	var legacy_stats := _support_span(
+		DuelAssembly
+		.PartSpec
+		.custom(
+			"legacy_paper_ball",
+			legacy_colliders,
+			item.material,
+			item.mass,
+			Transform3D.IDENTITY,
+			item.scoring_anchor,
+			item.center_of_mass,
+		),
+		visual_center,
+	)
+	assert_float(current_stats.max_r).is_less(legacy_stats.max_r)
+	assert_float(current_stats.ratio).is_less(legacy_stats.ratio)
+	assert_float(current_stats.max_r - current_stats.min_r).is_greater(0.01)
+
+
+func _support_span(part: DuelAssembly.PartSpec, origin: Vector3) -> Dictionary:
+	var min_r := INF
+	var max_r := 0.0
+	var golden := PI * (3.0 - sqrt(5.0))
+	for i: int in 128:
+		var y := 1.0 - (float(i) / 127.0) * 2.0
+		var rad := sqrt(maxf(0.0, 1.0 - y * y))
+		var theta := golden * float(i)
+		var dir := Vector3(cos(theta) * rad, y, sin(theta) * rad).normalized()
+		var r := part.deck_support_extent(Basis.IDENTITY, -dir) - origin.dot(dir)
+		min_r = minf(min_r, r)
+		max_r = maxf(max_r, r)
+	return { "min_r": min_r, "max_r": max_r, "ratio": max_r / maxf(min_r, 0.000001) }
+
+
 func _vector(values: Array) -> Vector3:
 	return Vector3(values[0], values[1], values[2])

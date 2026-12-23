@@ -239,10 +239,11 @@ func _dive(frame: float, ball: Vector3, eye: Vector3, target: Vector3) -> Dictio
 	var pitch := deg_to_rad(13.0 + 68.0 * smoothstep(28, 42, frame))
 	pitch = lerpf(pitch, slope, smoothstep(35, 51, frame))
 	var start := (eye - ball).dot((eye - target).normalized())
-	var depth := lerpf(start, 0.95, smoothstep(RELEASE, 103.0, frame))
+	var depth := lerpf(start, 0.85, smoothstep(RELEASE, 103.0, frame))
 	var bias := -acos(clampf(start / eye.distance_to(ball), 0.0, 1.0))
 	bias *= 1.0 - smoothstep(40, 68, frame)
-	bias += deg_to_rad(16.0 * _pulse(frame, 65, 79, 89) + 12.0 * _pulse(frame, 89, 95, 106))
+	# 第一次高弹时镜头留在坡底。让球升到上半幅，给落点和黄板留出字幕以上的空间。
+	bias += deg_to_rad(34.0 * _pulse(frame, 62, 78, 92) + 12.0 * _pulse(frame, 89, 95, 106))
 	var boom := depth / cos(bias)
 	# 镜头退至弧面附近时，由相机轨道圆和跟随半径的交点限制最低仰角。
 	var center := Vector3(ball.x, DuelTrack.RADIUS - DuelTrack.DROP, DuelTrack.FLAT_Z)
@@ -256,7 +257,7 @@ func _dive(frame: float, ball: Vector3, eye: Vector3, target: Vector3) -> Dictio
 	var pos := ball + Vector3(0, sin(pitch), -cos(pitch)) * boom * distance
 	pos.y += height + maxf(0.0, ball.y - pos.y) * follow
 	var axis := Basis.looking_at(ball - pos) * Basis(Vector3.RIGHT, -bias)
-	var fov := 46.0 + 31.0 * smoothstep(26, 47, frame)
+	var fov := 46.0 + 31.0 * smoothstep(26, 47, frame) + 20.0 * smoothstep(58, 74, frame)
 	return { "transform": Transform3D(axis, pos), "fov": fov + fov_offset }
 
 
@@ -269,7 +270,7 @@ func _finish(
 ) -> Dictionary:
 	var side := smoothstep(TURN, RULER, frame)
 	var solo := 0.0 if reduced else smoothstep(WIN, SOLO, frame)
-	var yaw := deg_to_rad(90.0 if reduced else lerpf(49.0, 90.0, side))
+	var yaw := deg_to_rad(90.0 if reduced else lerpf(57.0, 90.0, side))
 	var approach := rad_to_deg(REDUCED_EYE.angle_to(Vector3.LEFT)) if reduced else 48.0
 	var tilt := deg_to_rad(lerpf(approach, 19.0, side) - 6.0 * solo)
 	var right := Vector3(-cos(yaw), 0, sin(yaw))

@@ -172,3 +172,57 @@ class ComicBubble extends Label:
 					PackedVector2Array([Vector2(-4, 2), Vector2(0, -7), Vector2(4, 2)]),
 					UI.BLUE,
 				)
+
+
+class StartLights extends Control:
+	var lit_count := 0
+	var pulse := 0.0
+
+
+	func display(lit: int, pulse_amount: float) -> void:
+		if lit_count == lit and is_equal_approx(pulse, pulse_amount):
+			return
+		lit_count = lit
+		pulse = pulse_amount
+		queue_redraw()
+
+
+	func _draw() -> void:
+		var y := size.y * 0.5
+		var span := size.x - 16.0
+		for i: int in 3:
+			var center := Vector2(8.0 + span * i * 0.5, y)
+			if i < lit_count:
+				if pulse > 0.0 and i == lit_count - 1:
+					draw_circle(
+						center,
+						3.0 + 1.4 * pulse,
+						Color(UI.YELLOW, 0.55 * pulse),
+						true,
+						-1,
+						true,
+					)
+				draw_circle(center, 3.0, UI.UPSET, true, -1, true)
+				draw_circle(center, 3.0, UI.INK, false, 1.0, true)
+				draw_circle(center, 1.2, UI.YELLOW, true, -1, true)
+			else:
+				draw_circle(center, 2.8, Color(UI.INK, 0.85), true, -1, true)
+				draw_circle(center, 2.8, UI.LINE, false, 1.0, true)
+
+
+class WallRing extends Control:
+	var intensity := 0.0
+
+
+	func display(amount: float) -> void:
+		if is_equal_approx(intensity, amount):
+			return
+		intensity = amount
+		queue_redraw()
+
+
+	func _draw() -> void:
+		if intensity <= 0.0:
+			return
+		var radius := minf(size.x, size.y) * 0.5 - 1.5
+		draw_circle(size * 0.5, radius, Color(UI.WALL, 0.92 * intensity), false, 3.0, true)

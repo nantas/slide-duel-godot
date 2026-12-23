@@ -259,7 +259,7 @@ func test_menu_rematch_and_return_keep_all_attempts_with_real_races() -> void:
 	assert_bool(game.table.visible or game.race.visible).is_false()
 	assert_int(game.hud.winrate_table.size()).is_equal(15 * 15)
 	assert_bool(game.pixels.views[0].find_world_3d() == game.arena.get_world_3d()).is_true()
-	assert_bool(game.pixels.views[0].size == Vector2i(180, 320)).is_true()
+	assert_bool(game.pixels.views[0].size == Vector2i(360, 640)).is_true()
 	var mute := game.hud.find_child("Mute", true, false) as Button
 	mute.pressed.emit()
 	assert_bool(game.audio.is_muted() and game.hud.muted).is_true()
@@ -313,7 +313,7 @@ func test_menu_rematch_and_return_keep_all_attempts_with_real_races() -> void:
 			expected.append(record.duplicate(true))
 			if game.snapshot().phase == PHASE.SAME_CELL:
 				assert_bool(game.pixels.split).is_true()
-				assert_vector(game.pixels.views[1].size).is_equal(Vector2i(180, 160))
+				assert_vector(game.pixels.views[1].size).is_equal(Vector2i(360, 320))
 				game.hud.advance_time(3.2)
 				game.hud.advance_time(3.2)
 				await get_tree().process_frame
@@ -366,6 +366,50 @@ func test_menu_rematch_and_return_keep_all_attempts_with_real_races() -> void:
 	assert_int(game.snapshot().phase).is_equal(PHASE.MENU)
 	assert_bool(game.montage.visible).is_true()
 	assert_int(game.race.state).is_equal(DuelRace.State.EMPTY)
+
+
+func test_table_pick_prefers_the_visible_paper_ball_over_the_balloon_margin() -> void:
+	var game := _main(17)
+	game.act("start")
+	game.act("advance")
+	for size: Vector2i in [Vector2i(360, 640), Vector2i(390, 844)]:
+		game.get_viewport().size = size
+		await get_tree().process_frame
+		await get_tree().physics_frame
+		var camera := game.pixels.cameras[0]
+		for id: String in ["paper_ball", "balloon"]:
+			var body := game.table.body_for(id)
+			var center := camera.unproject_position(body.global_position)
+			assert_str(game.table.hovered_item(camera, center)).is_equal(id)
+
+
+func test_ramp_hint_respects_reduced_motion_and_clears_the_trial_path() -> void:
+	var game := _start_round()
+	var hint := game.level.ramp_hint
+	await get_tree().process_frame
+	assert_bool(hint.is_visible_in_tree()).is_true()
+	assert_int(hint.mouse_filter).is_equal(Control.MOUSE_FILTER_IGNORE)
+	assert_bool(hint.is_processing()).is_true()
+	game.hud.reduced_motion = true
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_bool(hint.is_visible_in_tree()).is_true()
+	assert_bool(hint.is_processing()).is_false()
+	var body := game.table.body_for("rubber_ball")
+	var start := _screen(game, body.global_position)
+	var end := _screen(
+		game,
+		game.table.to_global(Vector3(0, DuelTabletopController.surface_y(-0.3), -0.3)),
+	)
+	_touch(game, 0, start, true)
+	_drag(game, 0, start, end)
+	for i: int in 45:
+		await get_tree().physics_frame
+	assert_bool(hint.is_visible_in_tree()).is_false()
+	_touch(game, 0, end, false)
+	await get_tree().process_frame
+	assert_bool(game.table.ramp_occupied()).is_true()
+	assert_bool(hint.is_visible_in_tree()).is_false()
 
 
 func test_two_fingers_keep_table_orientation_and_release_both_lanes_on_countdown_zero() -> void:

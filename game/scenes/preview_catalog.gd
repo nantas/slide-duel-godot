@@ -37,6 +37,15 @@ const CASES := [
 		"params": { },
 	},
 	{
+		"id": "toy_studio",
+		"title": "玩具摄影棚",
+		"group": "showcase",
+		"description": "转动玩具，比较材质，在赛道上试滑。",
+		"scene_path": "res://playtests/toy_studio.tscn",
+		"viewport_profile": "portrait_360x640",
+		"params": { },
+	},
+	{
 		"id": "items",
 		"title": "物品图鉴与音效板",
 		"group": "showcase",

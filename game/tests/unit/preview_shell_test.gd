@@ -88,9 +88,9 @@ func test_tall_window_uses_full_height_and_restores_preview_profile() -> void:
 	window.size = Vector2i(780, 1688)
 	await get_tree().process_frame
 	await get_tree().process_frame
-	assert_int(game.pixels.pixel_scale).is_equal(2)
+	assert_int(game.pixels.pixel_scale).is_equal(1)
 	var center := game.hud.size * 0.5
-	assert_vector(game.pixels.camera_point(center)).is_equal(center / 2)
+	assert_vector(game.pixels.camera_point(center)).is_equal(center)
 	shell.launch("smoke")
 	await get_tree().process_frame
 	assert_vector(window.content_scale_size).is_equal(Vector2i(1280, 720))

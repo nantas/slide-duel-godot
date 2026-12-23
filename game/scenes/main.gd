@@ -51,8 +51,8 @@ func _ready() -> void:
 			):
 				window.size = DESIGN_SIZE
 				window.move_to_center()
-		level.sync_window_display(window, DESIGN_SIZE)
-		var sync_display := level.sync_window_display.bind(window, DESIGN_SIZE)
+		var sync_display := level.sync_window_display.bind(window, DESIGN_SIZE, _force_reduced)
+		sync_display.call()
 		window.size_changed.connect(sync_display, CONNECT_DEFERRED)
 	if _force_reduced:
 		hud.reduced_motion = true

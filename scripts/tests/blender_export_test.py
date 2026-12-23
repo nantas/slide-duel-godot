@@ -232,8 +232,13 @@ class BlenderExportTest(unittest.TestCase):
     def test_display_model_rejects_contract_drift(self):
         self.load_model('mug')
         handle = self.spec['parts']['handle']
-        for key, value, reason in [('material', 'glaze', '材质不符'), ('dimensions', [0.0753, 0.1, 0.032], '尺寸'),
-                                   ('center', [0.1234, 0, 0], '中心')]:
+        # 从当前模型规格偏移 3 mm，确保尺寸与中心各自越过 2 mm 的部件容差。
+        dimensions = handle['dimensions'].copy()
+        center = handle['center'].copy()
+        dimensions[0] -= 0.003
+        center[0] += 0.003
+        for key, value, reason in [('material', 'glaze', '材质不符'), ('dimensions', dimensions, '尺寸'),
+                                   ('center', center, '中心')]:
             with self.subTest(key=key):
                 old = handle[key]
                 handle[key] = value

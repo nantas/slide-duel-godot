@@ -367,7 +367,7 @@ func _attempt() -> bool:
 	var finished: bool = after.match_winner != DuelMatch.Side.NONE
 	if after.phase == PHASE.SAME_CELL:
 		var display := Vector2i(_game.pixels.size.ceil())
-		var expected_low: Vector2i = DuelPixelViewport.resolution(display, 1.0).low
+		var expected_low: Vector2i = DuelPixelViewport.resolution(display)
 		var expected_split := Vector2i(expected_low.x, expected_low.y >> 1)
 		if (
 			not _game.pixels.split or _sounds.count("sameCell") != 1

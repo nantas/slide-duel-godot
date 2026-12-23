@@ -73,7 +73,9 @@ func test_hotdog_slide_and_inverted_launches_settle_and_score_valid_parts() -> v
 			assert_float(bodies[0].position.z).is_greater(launches[lane].transform.origin.z)
 			assert_float(max_gaps[lane]).is_less(DuelItems.get_item("hotdog").dimensions.z * 0.5)
 		else:
-			assert_float(gap).is_greater(DuelItems.get_item("hotdog").dimensions.x)
+			# 拱底面包在反扣分离后会随斜坡继续翻滚，故既校验过程分离超过整件长度，也校验停稳后未重新归槽。
+			assert_float(max_gaps[lane]).is_greater(DuelItems.get_item("hotdog").dimensions.x)
+			assert_float(gap).is_greater(DuelItems.get_item("hotdog").dimensions.z * 0.5)
 
 
 func test_twenty_seven_consecutive_steps_strictly_below_both_speed_limits() -> void:

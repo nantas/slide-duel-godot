@@ -1,77 +1,112 @@
-"""企鹅不倒翁：蓝色配重底座、黑色躯干与双鳍、白色肚皮护盾、双眼与高光和橙色喙。
-
-源坐标为 Z-up，脸朝 -Y。肚皮从略微放大的躯干上截取，因此贴合躯干棱面。
-"""
+"""企鹅不倒翁。Z 向上，脸朝 -Y。水滴形外壳、心形白腹和前掠的翼片。"""
 
 from __future__ import annotations
 
+from math import radians
 from pathlib import Path
 import sys
 
+from mathutils.bvhtree import BVHTree
+from mathutils.geometry import barycentric_transform
+
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).parent))
-from math import cos, pi, sin
-
-from _export_lib import export, extrude2d, loft, material, revolve, solid_part
+from _export_lib import export, extrude2d, loft, material, revolve, solid_part, union
 
 
-BASE = [(0, -0.120), (0.024, -0.120), (0.047, -0.111), (0.069, -0.092), (0.085, -0.070), (0.090, -0.053), (0, -0.053)]
+# 配重弧底向上展开到最宽处。金边与上下两段共用同一个十二边截面。
+BASE = [(0.017, -0.120), (0.047, -0.112), (0.071, -0.095), (0.086, -0.074), (0.090, -0.057)]
+RIM = [(0.090, -0.057), (0.090, -0.052)]
+# 高度、半宽、半深，单位米。前胸逐渐展开成两眼的落脚面，后背一直保持弧形。
 BODY = [
-    (0, -0.053), (0.090, -0.053), (0.091, -0.037), (0.087, -0.015), (0.080, 0.012), (0.075, 0.044),
-    (0.071, 0.073), (0.061, 0.095), (0.041, 0.113), (0.021, 0.119), (0, 0.120),
+    (-0.052, 0.081, 0.0925), (-0.032, 0.082, 0.091), (-0.008, 0.078, 0.086),
+    (0.029, 0.066, 0.0745), (0.081, 0.062, 0.0685), (0.106, 0.047, 0.050), (0.120, 0.022, 0.023),
 ]
-# 肚皮护盾正视轮廓。顶部两道眉弧在额头中央下探。
-SHIELD = [
-    (-0.075, -0.053), (0.075, -0.053), (0.073, -0.034), (0.066, -0.012), (0.055, 0.011), (0.051, 0.028),
-    (0.051, 0.047), (0.050, 0.063), (0.045, 0.076), (0.037, 0.084), (0.027, 0.086), (0.018, 0.082),
-    (0.009, 0.075), (0, 0.072), (-0.009, 0.075), (-0.018, 0.082), (-0.027, 0.086), (-0.037, 0.084),
-    (-0.045, 0.076), (-0.050, 0.063), (-0.051, 0.047), (-0.051, 0.028), (-0.055, 0.011), (-0.066, -0.012),
-    (-0.073, -0.034),
+WAIST = [(0.50, -0.8660254), (0.8660254, -0.50), (1, 0), (0.8660254, 0.50), (0.50, 0.8660254)]
+CHEEK = [(0.62, -1), (0.92, -0.55), (1, 0), (0.89, 0.51), (0.53, 0.87)]
+# 白腹上沿向两眼之间下探，收腰处与翼根保持间距。
+BIB = [
+    (0, -0.047), (0.043, -0.046), (0.062, -0.038), (0.066, -0.022), (0.055, 0.011),
+    (0.050, 0.029), (0.053, 0.065), (0.045, 0.081), (0.032, 0.088), (0.020, 0.087), (0, 0.073),
 ]
-# 鳍的椭圆截面 (高度, 外移, X 半径, Y 半径)：向外下方偏移并在两端收圆。
-WING = [
-    (-0.044, 0.092, 0.005, 0.008), (-0.038, 0.094, 0.014, 0.016), (-0.023, 0.092, 0.018, 0.021),
-    (0.000, 0.084, 0.019, 0.022), (0.023, 0.072, 0.017, 0.021), (0.043, 0.060, 0.014, 0.017),
-    (0.058, 0.050, 0.008, 0.014),
+# 截面中心由肩向前下方展开。翼尖与腹部留空，正面可见两侧凹口。
+FIN = [
+    (-0.035, 0.102, -0.022, 0.005, 0.009), (-0.025, 0.100, -0.018, 0.010, 0.018),
+    (0.006, 0.092, -0.009, 0.013, 0.023), (0.038, 0.073, 0.000, 0.015, 0.021),
+    (0.052, 0.061, 0.002, 0.009, 0.012),
 ]
-EYE = [(0, -0.015), (0.006, -0.013), (0.009, -0.009), (0.011, 0), (0.009, 0.009), (0.006, 0.013), (0, 0.015)]
-GLINT = [(0, -0.0026), (0.002, -0.0016), (0.0026, 0), (0.002, 0.0016), (0, 0.0026)]
-BEAK = [(0, -0.012), (0.009, -0.010), (0.014, -0.006), (0.017, -0.001), (0.017, 0.001), (0.014, 0.007), (0.008, 0.011), (0, 0.012)]
+WING_SECTION = [(0.38, -1), (1, -0.42), (1, 0.45), (0.38, 1), (-0.65, 0.76), (-1, 0), (-0.65, -0.76)]
+# 喙的中脊前伸，下颚短于上颚。
+BEAK = [(0.021, -0.064), (0.022, -0.077), (0.008, -0.0925),
+        (-0.008, -0.0925), (-0.022, -0.077), (-0.021, -0.064)]
 
 
-def wing(side):
-    return loft([(z, [(side * x + rx * cos(k * pi / 6), 0.003 + ry * sin(k * pi / 6)) for k in range(12)])
-                 for z, x, rx, ry in WING])
+def soften(obj):
+    obj.data.shade_smooth()
+    obj.data.set_sharp_from_angle(angle=radians(44))
 
 
-def eye(side):
-    return revolve(EYE, 8).scale(1, 0.54, 1).rot(0, side * 6, side * 25).move(side * 0.028, -0.066, 0.059)
-
-
-def glint(side):
-    return revolve(GLINT, 8).move(side * 0.028, -0.0716, 0.065)
+def shell_normals(source, *objects):
+    # 在切分前的整壳上插值。两色边界和翼根处的新顶点也能接续同一片高光。
+    triangles = source.loop_triangles
+    surface = BVHTree.FromPolygons([v.co for v in source.vertices], [t.vertices for t in triangles],
+                                   all_triangles=True)
+    for obj in objects:
+        mesh = obj.data
+        mesh.shade_smooth()
+        normals = []
+        for vertex in mesh.vertices:
+            point, _, index, distance = surface.find_nearest(vertex.co)
+            if distance > 1e-6:
+                normals.append(vertex.normal)
+                continue
+            a, b, c = (source.vertices[i] for i in triangles[index].vertices)
+            normal = barycentric_transform(point, a.co, b.co, c.co, a.normal, b.normal, c.normal)
+            normals.append(normal.normalized())
+        mesh.normals_split_custom_set_from_vertices(normals)
 
 
 def build(parts):
-    base = revolve(BASE, 12).scale(0.90, 1.027777778, 1)
-    body = revolve(BODY, 12).scale(0.90, 1, 1)
-    # 正视轮廓经 rot(90, 0, 180) 立起，沿 -Y 穿过躯干前半。
-    shield = extrude2d(SHIELD, -0.100, -0.010).rot(90, 0, 180)
-    belly = body.scale(1.012, 1.011, 1).move(0, -0.0005, 0).intersect(shield)
-    eyes = eye(-1).add(eye(1))
-    highlights = glint(-1).add(glint(1))
-    beak = revolve(BEAK, 12).scale(1, 0.79, 1).move(0, -0.079, 0.034)
-    solid_part('base_blue', base, material('base_blue', (0.54, 0.64, 0.87), 0.90))
-    shell = body.add(wing(-1)).add(wing(1)).cut(belly).cut(eyes).cut(beak)
-    solid_part('body', shell, material('body_black', (0.15, 0.16, 0.19), 0.88))
-    solid_part('belly', belly.cut(eyes).cut(beak), material('belly_white', (0.95, 0.96, 0.98), 0.89))
-    eye_black = material('eye_black', (0.10, 0.11, 0.14), 0.84)
-    solid_part('eyes', eye(-1).cut(highlights), eye_black)
-    solid_part('eyes_2', eye(1).cut(highlights), eye_black)
-    eye_highlight = material('eye_highlight', (1.0, 1.0, 1.0), 0.87)
-    solid_part('highlights', glint(-1), eye_highlight)
-    solid_part('highlights_2', glint(1), eye_highlight)
-    solid_part('beak', beak, material('beak', (0.94, 0.67, 0.28), 0.85))
+    base = revolve(BASE, 12).scale(0.90, 0.0925 / 0.090, 1)
+    rim = revolve(RIM, 12).scale(0.90, 0.0925 / 0.090, 1)
+    sections = []
+    for z, rx, ry in BODY:
+        blend = max(0, min(1, (z + 0.052) / 0.081))
+        right = [(x + (u - x) * blend, y + (v - y) * blend) for (x, y), (u, v) in zip(WAIST, CHEEK)]
+        outline = [(0, -1)] + right + [(0, 1)] + [(-x, y) for x, y in reversed(right)]
+        sections.append((z, [(x * rx, y * ry) for x, y in outline]))
+    body = loft(sections)
+    outline = BIB + [(-x, z) for x, z in reversed(BIB[1:-1])]
+    stamp = extrude2d(outline, -0.100, -0.035).rot(90, 0, 180)
+    belly = body.intersect(stamp)
+    fin = loft([(z, [(x + rx * a, y + ry * b) for a, b in WING_SECTION]) for z, x, y, rx, ry in FIN])
+    fins = fin.mirror('x'), fin
+    beak = loft([(z, [(x * scale, (y + 0.070) * scale - 0.070) for x, y in BEAK])
+                 for z, scale in [(0.017, 0.34), (0.026, 0.94), (0.030, 1), (0.042, 0.36)]])
+
+    eye = revolve([(0.011, 0), (0.011, 0.002), (0.009, 0.005)], 10).scale(1, 1.21, 1)
+    spot = revolve([(0.004, 0.005), (0.004, 0.006)], 8).move(-0.0025, 0.003, 0)
+    eyes, glints = [], []
+    for side in (-1, 1):
+        center = (side * 0.027, -0.0715, 0.055)
+        eyes.append(eye.rot(83.42, 0, 0).move(*center))
+        glints.append(spot.rot(83.42, 0, 0).move(*center))
+
+    shell = body.cut(stamp).cut(union(*fins))
+    gold = material('beak', (1.0, 0.65, 0.16), 0.38)
+    soften(solid_part('base_blue', base, material('base_blue', (0.27, 0.40, 0.80), 0.36)))
+    solid_part('base_rim', rim, gold)
+    coat = solid_part('body', shell, material('body_black', (0.115, 0.145, 0.30), 0.40))
+    bib = solid_part('belly', belly.cut(beak), material('belly_white', (1.0, 0.965, 0.90), 0.42))
+    shell_normals(body.mesh, coat, bib)
+    solid_part('beak', beak, gold)
+    fin_blue = material('fin_blue', (0.21, 0.24, 0.51), 0.38)
+    black = material('eye_black', (0.09, 0.075, 0.16), 0.31)
+    white = material('eye_highlight', (1, 1, 1), 0.30)
+    for i, suffix in enumerate(('', '_2')):
+        soften(solid_part('fin' + suffix, fins[i], fin_blue))
+        solid_part('eyes' + suffix, eyes[i], black)
+        solid_part('highlights' + suffix, glints[i], white)
 
 
 if __name__ == '__main__':

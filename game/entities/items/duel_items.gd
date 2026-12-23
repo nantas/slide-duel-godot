@@ -343,12 +343,18 @@ static func _build_item(id: String) -> Item:
 				"paper",
 				0.035,
 				[
-					Collider.new("cuboid", Vector3(0.0736, 0.069, 0.0713)),
+					Collider.new(
+						"cylinder",
+						Vector3(0.08, 0.06, 0.08),
+						Vector3(0.009, 0.007, -0.007),
+						0.0,
+						Vector3(0.0, 0.0, PI * 0.5),
+					),
 					Collider.new(
 						"cuboid",
-						Vector3.ONE * 0.0598,
+						Vector3(0.052, 0.05, 0.052),
 						Vector3(0.0115, 0.0092, -0.0092),
-						0.0,
+						0.004,
 						Vector3(0.45, 0.55, 0.3),
 					),
 				],

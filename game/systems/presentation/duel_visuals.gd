@@ -33,10 +33,89 @@ const EMOTIONS := [
 ]
 const MUSIC := ["champion_now", "victory_lap", "game_over"]
 const TOON_LUT := [72, 150, 214, 255]
+const TOY_SHADER := preload("res://systems/presentation/duel_toy.gdshader")
+const PALETTE := preload("res://assets/duel_local/textures/toy_palette.png")
+# 从左至右，每列取中线。眼睛高光等未登记的部件保留 GLB 纯色。
+const STRIPS := [
+	"body_pink",
+	"snout_pink",
+	"cheek_pink",
+	"ear_inner",
+	"detail_dark",
+	"body_black",
+	"fin_blue",
+	"belly_white",
+	"base_blue",
+	"beak",
+	"rubber",
+	"eye_black",
+	"paper",
+	"rubber_cup",
+	"plunger_handle",
+	"soap",
+	"sponge",
+	"plush_pink",
+	"crust",
+	"crumb",
+	"frankfurter",
+	"mustard",
+	"Honey wood",
+	"Walnut bands",
+	"Silver caps",
+	"Link steel",
+]
+# 颜色相近的部件共用一条色带，材质名保留各自的模型语义。
+const SHARED_STRIPS := {
+	"cream": "belly_white",
+	"pages": "belly_white",
+	"cover": "base_blue",
+	"bookmark": "ear_inner",
+	"microphone_handle": "body_black",
+	"arm_upper": "fin_blue",
+	"base": "body_black",
+	"balloon": "cheek_pink",
+}
+# 主体略微柔化高光过渡。耳朵、喙、金边等硬转角保留原法线。
+const ROUNDNESS := {
+	"body_pink": 0.32,
+	"body_black": 0.40,
+	"belly_white": 0.40,
+	"base_blue": 0.36,
+	"rubber": 0.54,
+	"balloon": 0.38,
+	"plush_pink": 0.14,
+}
+const SHADOW_SHADER := preload("res://systems/presentation/duel_contact_shadow.gdshader")
+# x 为高光强度，y 为高光指数。陶瓷反光集中，橡胶反光宽而弱。
+const FINISHES := {
+	"piggy_bank": Vector2(0.25, 24.0),
+	"mug": Vector2(0.29, 32.0),
+	"microphone": Vector2(0.18, 24.0),
+	"book": Vector2(0.055, 10.0),
+	"stapler": Vector2(0.17, 22.0),
+	"balloon": Vector2(0.40, 36.0),
+	"penguin_tumbler": Vector2(0.14, 15.0),
+	"rubber_ball": Vector2(0.095, 8.0),
+	"paper_ball": Vector2(0.025, 9.0),
+	"plunger": Vector2(0.11, 15.0),
+	"soap": Vector2(0.19, 38.0),
+	"sponge": Vector2(0.045, 8.0),
+	"poop_plush": Vector2(0.055, 7.0),
+	"hotdog": Vector2(0.065, 10.0),
+	"nunchaku": Vector2(0.12, 17.0),
+}
+const SURFACE_FINISHES := {
+	"frankfurter": Vector2(0.18, 22.0),
+	"mustard": Vector2(0.22, 26.0),
+	"Silver caps": Vector2(0.36, 38.0),
+	"Link steel": Vector2(0.32, 32.0),
+}
 const PULSE_UP := 0.10
 const PULSE_DOWN := 0.18
 const PULSE_PEAK := 1.25
 const TOUCH := 44
+# 吸盘外圈与柄尾圆头的半径分别为 95 和 22 mm，两个支点沿长轴相距约 381 mm。
+const PLUNGER_SIDE := -PI * 0.5 - atan2(0.095 - 0.022, 0.381)
 
 
 static func pulse_scale(age: float, reduced_motion: bool = false) -> float:
@@ -47,7 +126,6 @@ static func layout(size: Vector2, insets: Vector4 = Vector4.ZERO) -> Dictionary:
 	return VisualPrimitives.layout(size, insets)
 
 
-## 分面直接按世界光照量化，避免受环境光和多光源叠加影响。保留模型的局部三平面纹理。
 static func clear_shader_cache() -> void:
 	VisualPrimitives.clear_shader_cache()
 
@@ -60,8 +138,73 @@ static func toon_material(
 	return VisualPrimitives.toon_material(color, texture, tile)
 
 
-static func shade_model(root: Node3D) -> void:
-	VisualPrimitives.shade_meshes(DuelItemModel.meshes(root), TOON_LUT)
+static func shade_model(root: Node3D, id: String, use_palette := true) -> void:
+	var meshes := DuelItemModel.meshes(root)
+	if not FINISHES.has(id):
+		VisualPrimitives.shade_meshes(meshes, TOON_LUT)
+		return
+	# 同一材质可能用于不同高度的部件，例如企鹅的喙和配重扣圈。
+	var paints: Dictionary[Array, ShaderMaterial] = { }
+	for mesh: MeshInstance3D in meshes:
+		for i: int in mesh.mesh.get_surface_count():
+			var source := mesh.get_active_material(i) as StandardMaterial3D
+			if source != null:
+				var paint := toy_material(mesh.mesh, i, id, source, use_palette, paints)
+				mesh.set_surface_override_material(i, paint)
+
+
+static func toy_material(
+	mesh: Mesh,
+	index: int,
+	id: String,
+	source: StandardMaterial3D,
+	use_palette: bool,
+	paints: Dictionary[Array, ShaderMaterial],
+) -> ShaderMaterial:
+	var raw := mesh.surface_get_material(index) as StandardMaterial3D
+	var tint := raw.albedo_color
+	var strip := Vector3.ZERO
+	var surface := raw.resource_name
+	# 麦克风和搋子在 GLB 中都叫 handle，分别使用深蓝与木色。
+	if surface == "handle":
+		surface = id + "_handle"
+	var slot := STRIPS.find(SHARED_STRIPS.get(surface, surface))
+	if use_palette and slot >= 0:
+		var box := mesh.get_aabb()
+		var u := (slot + 0.5) / STRIPS.size()
+		strip = Vector3(u, box.end.y, 1.0 / maxf(box.size.y, 0.0001))
+	var key := [surface, strip]
+	if not paints.has(key):
+		var finish: Vector2 = SURFACE_FINISHES.get(surface, FINISHES[id])
+		var paint := ShaderMaterial.new()
+		paint.shader = TOY_SHADER
+		paint.set_shader_parameter("palette", PALETTE)
+		paint.set_shader_parameter("strip", strip)
+		paint.set_shader_parameter("roundness", ROUNDNESS.get(surface, 0.0))
+		paint.set_shader_parameter("tint", tint)
+		paint.set_shader_parameter("gloss", finish.x)
+		paint.set_shader_parameter("shine", finish.y)
+		paint.set_shader_parameter("striped", id == "rubber_ball")
+		paint.set_shader_parameter("rim_mark", surface == "rubber_cup" and use_palette)
+		if use_palette and source.albedo_texture != null:
+			paint.set_shader_parameter("pattern", source.albedo_texture)
+			paint.set_shader_parameter("pattern_scale", source.uv1_scale.x)
+		paints[key] = paint
+	return paints[key]
+
+
+static func contact_shadow(diameter: float) -> MeshInstance3D:
+	var plane := PlaneMesh.new()
+	plane.size = Vector2.ONE * diameter
+	var paint := ShaderMaterial.new()
+	paint.shader = SHADOW_SHADER
+	paint.set_shader_parameter("part_count", 0)
+	var shadow := MeshInstance3D.new()
+	shadow.name = "Shadow"
+	shadow.mesh = plane
+	shadow.material_override = paint
+	shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return shadow
 
 
 static func music_path(track: String) -> String:
