@@ -99,12 +99,17 @@ class PhysicsSolidifyTest(unittest.TestCase):
                 encoding="utf-8",
             )
 
-            summary = physics_solidify.solidify(root, run_report=False, port=8099)
+            with mock.patch.object(physics_solidify, "_detect_lan_ip", return_value="192.168.50.12"):
+                summary = physics_solidify.solidify(root, run_report=False, port=8099)
             self.assertEqual(summary["status"], "solidified")
             self.assertEqual(summary["affected_items"], ["mug", "piggy_bank"])
             self.assertEqual(
                 summary["review_url"],
                 "http://127.0.0.1:8099/?case=physics_lab&review=mug,piggy_bank&compare=baseline",
+            )
+            self.assertEqual(
+                summary["review_lan_url"],
+                "http://192.168.50.12:8099/?case=physics_lab&review=mug,piggy_bank&compare=baseline",
             )
 
             # Baseline preserves old value; catalog has new value; draft cleared & archived
@@ -116,7 +121,30 @@ class PhysicsSolidifyTest(unittest.TestCase):
             self.assertEqual(new_cat["materials"]["ceramic"]["friction"], 0.44)
             self.assertFalse(draft_path.exists())
             self.assertTrue((root / physics_solidify.TUNING_DIR_REL / physics_solidify.LAST_DRAFT_NAME).is_file())
-            self.assertTrue((root / physics_solidify.TUNING_DIR_REL / physics_solidify.SUMMARY_NAME).is_file())
+            summary_on_disk = json.loads(
+                (root / physics_solidify.TUNING_DIR_REL / physics_solidify.SUMMARY_NAME).read_text(encoding="utf-8")
+            )
+            self.assertEqual(summary_on_disk["review_lan_url"], summary["review_lan_url"])
+
+    def test_solidify_no_changes_returns_both_local_and_lan_review_urls(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cat_path = root / physics_solidify.CATALOG_REL
+            cat_path.parent.mkdir(parents=True, exist_ok=True)
+            cat_path.write_text(json.dumps(self.real_catalog, indent=2), encoding="utf-8")
+
+            draft_path = root / physics_solidify.TUNING_DIR_REL / physics_solidify.DRAFT_NAME
+            draft_path.parent.mkdir(parents=True, exist_ok=True)
+            draft_path.write_text(
+                json.dumps({"note": "无改动", "catalog": self.real_catalog}, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+
+            with mock.patch.object(physics_solidify, "_detect_lan_ip", return_value="10.0.0.42"):
+                summary = physics_solidify.solidify(root, run_report=False, port=8099)
+            self.assertEqual(summary["status"], "no_changes")
+            self.assertEqual(summary["review_url"], "http://127.0.0.1:8099/?case=physics_lab")
+            self.assertEqual(summary["review_lan_url"], "http://10.0.0.42:8099/?case=physics_lab")
 
     def test_validation_rejects_missing_required_track_surfaces(self):
         schema_path = self.repo_root / physics_solidify.SCHEMA_REL

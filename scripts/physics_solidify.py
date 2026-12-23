@@ -547,6 +547,17 @@ def format_report_markdown(report: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _detect_lan_ip() -> str:
+    try:
+        from scripts import web_preview
+    except ImportError:
+        try:
+            import web_preview  # type: ignore[no-redef]
+        except ImportError:
+            return "127.0.0.1"
+    return web_preview.detect_lan_ip()
+
+
 def solidify(
     root: Path,
     *,
@@ -569,12 +580,14 @@ def solidify(
         raise SolidifyError("草稿校验未通过：\n- " + "\n- ".join(errors))
 
     diff = compute_diff(before, after)
+    lan_ip = _detect_lan_ip()
     if not diff["has_changes"]:
         return {
             "status": "no_changes",
             "affected_items": [],
             "affected_parts": [],
             "review_url": f"http://127.0.0.1:{port}/?case=physics_lab",
+            "review_lan_url": f"http://{lan_ip}:{port}/?case=physics_lab",
         }
 
     metrics_delta: dict[str, Any] = {}
@@ -613,6 +626,7 @@ def solidify(
 
     review_csv = ",".join(diff["affected_items"])
     review_url = f"http://127.0.0.1:{port}/?case=physics_lab&review={review_csv}&compare=baseline"
+    review_lan_url = f"http://{lan_ip}:{port}/?case=physics_lab&review={review_csv}&compare=baseline"
     summary = {
         "status": "solidified",
         "solidified_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -627,6 +641,7 @@ def solidify(
         "affected_parts": diff["affected_parts"],
         "metrics_delta": metrics_delta,
         "review_url": review_url,
+        "review_lan_url": review_lan_url,
     }
     _write_json_atomic(tuning_dir / SUMMARY_NAME, summary)
     return summary
