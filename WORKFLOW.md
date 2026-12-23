@@ -27,8 +27,8 @@
 - [L2 汇总交付](workflows/deliver-l2.md)用于按依赖推进子单和汇总候选，组织整体验收。
 - [研发 PR 交付](workflows/pull-request.md)用于准备、发布或跟进研发 PR，并交人验收。
 - [PR 正文写入](workflows/pr-edit.md)用于提交并推送受审候选、创建草稿或更新 PR 正文、上传媒体并读回核对。
-- [研发 PR 合入](workflows/merge.md)用于在取得合入授权后完成核对、合并、复验、回填和汇报。
-- [PR 合入与复验](workflows/merge-verify.md)供研发和发布分支的合入工作流调用，用于转正式、核对 G6 人工验收记录、合并并复验。
+- [研发 PR 合入](workflows/merge.md)用于在验收通过后将草稿 PR 转为正式（Ready）交用户亲自合并，并在用户合入后完成复验、回填、同步和清理。
+- [PR 合入与复验](workflows/merge-verify.md)供研发和发布分支的合入工作流调用，用于核对 G6 验收并转为 Ready（不代合并），以及用户合入后的提交复验。
 - [合入后分支清理](workflows/branch-cleanup.md)用于 PR 合入并复验通过后同步本地目标分支、移除本次检出和清理源分支。
 - [结案复核](workflows/closeout.md)用于最后一条关联 PR 合入或关闭后，或交付对账时，复核结案条件并回填。
 - [设计需求交验](workflows/design-acceptance.md)用于在声明设计需求的 PR 合入并复验后回填交付、发布初筛并推进阶段。
@@ -37,7 +37,7 @@
 ## 发版与维护
 
 - [发版](workflows/release.md)用于推进 alpha、beta、rc 和正式版，并向 `main` 补入变更记录。
-- [发布分支合入](workflows/release-branch-merge.md)用于合入目标为 `release/*` 的 PR，并推进适用的 hotfix 正向补修。
+- [发布分支合入](workflows/release-branch-merge.md)用于将目标为 `release/*` 的 PR 转为 Ready 交用户 squash 合并，并在合入后复验与推进适用的 hotfix 正向补修。
 - [老版本修复跟进](workflows/backport.md)用于评估并移植已合入 `main` 的修复，向原工单或来源回填结果。
 
 ## 试验流程
