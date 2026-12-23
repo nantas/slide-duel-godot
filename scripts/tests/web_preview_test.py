@@ -148,6 +148,198 @@ class WebPreviewTest(unittest.TestCase):
         ):
             self.assertEqual(web_preview.detect_lan_ip(), "127.0.0.1")
 
+    def test_detect_lan_ip_skips_tun_and_link_local_in_favor_of_rfc1918(self):
+        # UDP returns Clash/Mihomo 198.18.0.1 TUN; macOS en0 has real RFC1918 LAN IP
+        with mock.patch.object(web_preview, "_udp_local_ip", return_value="198.18.0.1"), mock.patch.object(
+            web_preview, "_ipconfig_addr", side_effect=lambda iface: "192.168.10.25" if iface == "en0" else ""
+        ), mock.patch.object(web_preview.sys, "platform", "darwin"):
+            self.assertEqual(web_preview.detect_lan_ip(), "192.168.10.25")
+
+        # UDP returns link-local 169.254.1.2 and TUN 198.19.255.1; Linux has no ipconfig -> 127.0.0.1
+        with mock.patch.object(
+            web_preview, "_udp_local_ip", side_effect=["169.254.1.2", "198.19.255.1"]
+        ), mock.patch.object(web_preview.sys, "platform", "linux"):
+            self.assertEqual(web_preview.detect_lan_ip(), "127.0.0.1")
+
+        # UDP returns RFC1918 172.20.10.4 -> returned immediately
+        with mock.patch.object(web_preview, "_udp_local_ip", return_value="172.20.10.4"):
+            self.assertEqual(web_preview.detect_lan_ip(), "172.20.10.4")
+
+    def test_review_route_serving_range_head_and_security(self):
+        import http.client
+
+        repo = self.make_repo()
+        with tempfile.TemporaryDirectory() as review_tmp:
+            with mock.patch.dict(os.environ, {web_preview.REVIEW_ROOT_ENV: review_tmp}):
+                bundle_dir = web_preview.review_root(repo) / "demo-bundle"
+                bundle_dir.mkdir(parents=True)
+                (bundle_dir / "index.html").write_text("<h1>Demo Gallery</h1>", encoding="utf-8")
+                png_bytes = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
+                (bundle_dir / "shot.png").write_bytes(png_bytes)
+                mp4_bytes = bytes(range(64))
+                (bundle_dir / "clip.mp4").write_bytes(mp4_bytes)
+                (bundle_dir / "secret.txt").write_text("nope", encoding="utf-8")
+                outside = Path(review_tmp) / "outside.png"
+                outside.write_bytes(png_bytes)
+                (bundle_dir / "escape.png").symlink_to(outside)
+
+                server = web_preview.make_server("127.0.0.1", 0, web_preview.web_dir(repo), repo)
+                port = server.server_address[1]
+                thread = threading.Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                self.addCleanup(server.shutdown)
+                self.addCleanup(server.server_close)
+
+                def request(method: str, path: str, headers: dict | None = None):
+                    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+                    try:
+                        conn.request(method, path, headers=headers or {})
+                        resp = conn.getresponse()
+                        body = resp.read()
+                        return resp.status, dict(resp.getheaders()), body
+                    finally:
+                        conn.close()
+
+                # 302 redirect on /review/<bundle_id> without trailing slash
+                st, hdrs, _ = request("GET", "/review/demo-bundle")
+                self.assertEqual(st, 302)
+                self.assertEqual(hdrs.get("Location"), "/review/demo-bundle/")
+
+                # /review/<bundle_id>/ serves index.html
+                st, hdrs, body = request("GET", "/review/demo-bundle/")
+                self.assertEqual(st, 200)
+                self.assertEqual(hdrs.get("Content-Type"), "text/html; charset=utf-8")
+                self.assertEqual(hdrs.get("Accept-Ranges"), "bytes")
+                self.assertIn(b"Demo Gallery", body)
+
+                # PNG and full MP4
+                st, hdrs, body = request("GET", "/review/demo-bundle/shot.png")
+                self.assertEqual(st, 200)
+                self.assertEqual(hdrs.get("Content-Type"), "image/png")
+                self.assertEqual(body, png_bytes)
+
+                # Range: start-end
+                st, hdrs, body = request("GET", "/review/demo-bundle/clip.mp4", {"Range": "bytes=10-19"})
+                self.assertEqual(st, 206)
+                self.assertEqual(hdrs.get("Content-Type"), "video/mp4")
+                self.assertEqual(hdrs.get("Accept-Ranges"), "bytes")
+                self.assertEqual(hdrs.get("Content-Range"), "bytes 10-19/64")
+                self.assertEqual(hdrs.get("Content-Length"), "10")
+                self.assertEqual(body, mp4_bytes[10:20])
+
+                # Range: open-ended start-
+                st, hdrs, body = request("GET", "/review/demo-bundle/clip.mp4", {"Range": "bytes=50-"})
+                self.assertEqual(st, 206)
+                self.assertEqual(hdrs.get("Content-Range"), "bytes 50-63/64")
+                self.assertEqual(body, mp4_bytes[50:])
+
+                # Range: suffix -N
+                st, hdrs, body = request("GET", "/review/demo-bundle/clip.mp4", {"Range": "bytes=-8"})
+                self.assertEqual(st, 206)
+                self.assertEqual(hdrs.get("Content-Range"), "bytes 56-63/64")
+                self.assertEqual(body, mp4_bytes[-8:])
+
+                # Invalid Range -> 416
+                st, hdrs, body = request("GET", "/review/demo-bundle/clip.mp4", {"Range": "bytes=100-200"})
+                self.assertEqual(st, 416)
+                self.assertEqual(hdrs.get("Content-Range"), "bytes */64")
+                self.assertEqual(body, b"")
+
+                st, hdrs, _ = request("GET", "/review/demo-bundle/clip.mp4", {"Range": "bytes=20-10"})
+                self.assertEqual(st, 416)
+
+                # HEAD without and with Range
+                st, hdrs, body = request("HEAD", "/review/demo-bundle/clip.mp4")
+                self.assertEqual(st, 200)
+                self.assertEqual(hdrs.get("Accept-Ranges"), "bytes")
+                self.assertEqual(hdrs.get("Content-Length"), "64")
+                self.assertEqual(body, b"")
+
+                st, hdrs, body = request("HEAD", "/review/demo-bundle/clip.mp4", {"Range": "bytes=0-15"})
+                self.assertEqual(st, 206)
+                self.assertEqual(hdrs.get("Content-Range"), "bytes 0-15/64")
+                self.assertEqual(hdrs.get("Content-Length"), "16")
+                self.assertEqual(body, b"")
+
+                # Security: non-whitelisted ext, symlink escape, traversal, invalid bundle_id
+                st, _, _ = request("GET", "/review/demo-bundle/secret.txt")
+                self.assertEqual(st, 403)
+
+                st, _, _ = request("GET", "/review/demo-bundle/escape.png")
+                self.assertEqual(st, 403)
+
+                st, _, _ = request("GET", "/review/demo-bundle/%2e%2e/outside.png")
+                self.assertEqual(st, 403)
+
+                st, _, _ = request("GET", "/review/../etc/passwd")
+                self.assertEqual(st, 403)
+
+                st, _, _ = request("GET", "/review/demo-bundle/missing.png")
+                self.assertEqual(st, 404)
+
+    def test_stage_review_bundle_gallery_and_thumbnails(self):
+        repo = self.make_repo()
+        with tempfile.TemporaryDirectory() as src_tmp, tempfile.TemporaryDirectory() as review_tmp:
+            src_dir = Path(src_tmp)
+            (src_dir / "a.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 32)
+            (src_dir / "b.jpg").write_bytes(b"\xff\xd8\xff\xe0" + b"\x00" * 32)
+            (src_dir / "clip.mp4").write_bytes(b"\x00\x00\x00\x18ftypmp42")
+            (src_dir / "report.json").write_text('{"ok": true}', encoding="utf-8")
+            (src_dir / ".hidden.png").write_bytes(b"\x89PNG")
+            (src_dir / "ignore.txt").write_text("skip", encoding="utf-8")
+
+            fake_jpeg = b"\xff\xd8\xff\xe0fake-jpeg-bytes\xff\xd9"
+            fake_completed = subprocess.CompletedProcess(
+                args=["ffmpeg"], returncode=0, stdout=fake_jpeg, stderr=b""
+            )
+
+            with mock.patch.dict(os.environ, {web_preview.REVIEW_ROOT_ENV: review_tmp}), mock.patch.object(
+                web_preview, "detect_lan_ip", return_value="192.168.1.99"
+            ), mock.patch.object(web_preview.shutil, "which", return_value="/usr/bin/ffmpeg"), mock.patch.object(
+                web_preview.subprocess, "run", return_value=fake_completed
+            ):
+                result = web_preview.stage_review_bundle(
+                    repo,
+                    "round-1",
+                    [src_dir],
+                    title="手感验收",
+                    port=8099,
+                    max_thumbs=1,
+                    thumb_max_bytes=102400,
+                )
+
+            self.assertEqual(result["bundle_id"], "round-1")
+            self.assertEqual(result["title"], "手感验收")
+            self.assertEqual(result["local_url"], "http://127.0.0.1:8099/review/round-1/")
+            self.assertEqual(result["lan_url"], "http://192.168.1.99:8099/review/round-1/")
+            self.assertEqual(result["gallery_lan_url"], "http://192.168.1.99:8099/review/round-1/index.html")
+            relpaths = [item["relpath"] for item in result["items"]]
+            self.assertEqual(relpaths, ["a.png", "b.jpg", "clip.mp4", "report.json"])
+            self.assertTrue(result["items"][0]["thumb_data_uri"].startswith("data:image/jpeg;base64,"))
+            self.assertNotIn("thumb_data_uri", result["items"][1])
+
+            gallery = (Path(result["bundle_dir"]) / "index.html").read_text(encoding="utf-8")
+            self.assertIn("手感验收", gallery)
+            self.assertIn('<img src="a.png"', gallery)
+            self.assertIn('<video controls playsinline preload="metadata" src="clip.mp4"></video>', gallery)
+            self.assertIn("report.json", gallery)
+
+            # Re-staging same bundle replaces stale files cleanly, and graceful fallback when ffmpeg absent
+            with mock.patch.dict(os.environ, {web_preview.REVIEW_ROOT_ENV: review_tmp}), mock.patch.object(
+                web_preview.shutil, "which", return_value=None
+            ):
+                second = web_preview.stage_review_bundle(repo, "round-1", [src_dir / "b.jpg"])
+            self.assertEqual([item["relpath"] for item in second["items"]], ["b.jpg"])
+            self.assertFalse((Path(second["bundle_dir"]) / "a.png").exists())
+            self.assertNotIn("thumb_data_uri", second["items"][0])
+            self.assertEqual(second["items"][0]["thumb_skipped_reason"], "ffmpeg_unavailable")
+
+            # Invalid bundle_id or missing input raises PreviewError
+            with self.assertRaises(web_preview.PreviewError):
+                web_preview.stage_review_bundle(repo, "../bad", [src_dir])
+            with self.assertRaises(web_preview.PreviewError):
+                web_preview.stage_review_bundle(repo, "valid-id", [src_dir / "does-not-exist.png"])
+
     def test_daemon_status_and_stop_use_isolated_repo(self):
         repo = self.make_repo()
         web_preview.write_meta(repo, "4.8.stable.test", "release")
@@ -378,6 +570,160 @@ class WebPreviewTest(unittest.TestCase):
         self.assertEqual(statuses, [200] * 8)
         saved = json.loads(web_preview.tuning_draft_path(repo).read_text(encoding="utf-8"))
         self.assertIn("catalog", saved)
+
+    def test_stale_export_warning_detects_mismatched_head(self):
+        repo = self.make_repo()
+        (repo / "game" / "web" / "meta.json").write_text(
+            json.dumps({"git_sha": "1111111122222222333333334444444455555555"}),
+            encoding="utf-8",
+        )
+        same_head = subprocess.CompletedProcess(["git"], 0, "1111111122222222333333334444444455555555\n", "")
+        new_head = subprocess.CompletedProcess(["git"], 0, "aaaaaaaabbbbbbbbccccccccddddddddeeeeeeee\n", "")
+        with mock.patch.object(web_preview, "git_output", return_value=same_head):
+            self.assertEqual(web_preview.stale_export_warning(repo), "")
+        with mock.patch.object(web_preview, "git_output", return_value=new_head):
+            warning = web_preview.stale_export_warning(repo)
+        self.assertIn("11111111", warning)
+        self.assertIn("aaaaaaaa", warning)
+        self.assertIn("just preview", warning)
+
+    def test_stage_multi_input_dot_and_parent_stay_inside_bundle_and_preserve_outside(self):
+        repo = self.make_repo()
+        with tempfile.TemporaryDirectory() as review_tmp, tempfile.TemporaryDirectory() as work_tmp:
+            work = Path(work_tmp)
+            sub = work / "nested"
+            sub.mkdir()
+            (sub / "a.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"a" * 32)
+            outside = work / "outer.json"
+            outside.write_text('{"keep": true}\n', encoding="utf-8")
+            prev_cwd = Path.cwd()
+            try:
+                os.chdir(sub)
+                with mock.patch.dict(os.environ, {"SLIDE_DUEL_REVIEW_ROOT": review_tmp}):
+                    with mock.patch.object(web_preview, "detect_lan_ip", return_value="10.23.5.101"):
+                        res = web_preview.stage_review_bundle(
+                            repo,
+                            "dot-parent-check",
+                            [Path("."), Path("..")],
+                            max_thumbs=0,
+                        )
+            finally:
+                os.chdir(prev_cwd)
+
+            bundle_dir = Path(res["bundle_dir"]).resolve()
+            self.assertEqual(outside.read_text(encoding="utf-8"), '{"keep": true}\n')
+            self.assertGreaterEqual(len(res["items"]), 2)
+            for item in res["items"]:
+                rel = item["relpath"]
+                self.assertFalse(rel.startswith("/"))
+                self.assertNotIn("..", rel.split("/"))
+                staged = (bundle_dir / rel).resolve()
+                self.assertTrue(staged.is_relative_to(bundle_dir))
+                self.assertTrue(staged.is_file())
+
+    def test_stage_rejects_explicit_symlink_and_skips_nested_symlinks(self):
+        repo = self.make_repo()
+        with tempfile.TemporaryDirectory() as review_tmp, tempfile.TemporaryDirectory() as src_tmp:
+            src_root = Path(src_tmp)
+            secret = src_root / "secret.json"
+            secret.write_text('{"secret": 1}\n', encoding="utf-8")
+            secret_dir = src_root / "secret_dir"
+            secret_dir.mkdir()
+            (secret_dir / "leak.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"x" * 16)
+
+            explicit_link = src_root / "link.json"
+            explicit_link.symlink_to(secret)
+            with mock.patch.dict(os.environ, {"SLIDE_DUEL_REVIEW_ROOT": review_tmp}):
+                with self.assertRaises(web_preview.PreviewError):
+                    web_preview.stage_review_bundle(repo, "sym-explicit", [explicit_link], max_thumbs=0)
+
+            bundle_src = src_root / "dir_in"
+            bundle_src.mkdir()
+            (bundle_src / "good.json").write_text('{"ok": true}\n', encoding="utf-8")
+            (bundle_src / "file_link.json").symlink_to(secret)
+            (bundle_src / "dir_link").symlink_to(secret_dir, target_is_directory=True)
+            with mock.patch.dict(os.environ, {"SLIDE_DUEL_REVIEW_ROOT": review_tmp}):
+                with mock.patch.object(web_preview, "detect_lan_ip", return_value="10.23.5.101"):
+                    res = web_preview.stage_review_bundle(repo, "sym-dir", [bundle_src], max_thumbs=0)
+            relpaths = [item["relpath"] for item in res["items"]]
+            self.assertEqual(relpaths, ["good.json"])
+
+    def test_review_responses_enforce_sandbox_csp_and_ascii_range_bounds(self):
+        from urllib.error import HTTPError
+        from urllib.request import Request, urlopen
+
+        repo = self.make_repo()
+        with tempfile.TemporaryDirectory() as review_tmp, tempfile.TemporaryDirectory() as src_tmp:
+            src = Path(src_tmp)
+            (src / "poc.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>", encoding="utf-8")
+            (src / "clip.mp4").write_bytes(b"0123456789abcdef")
+            with mock.patch.dict(os.environ, {"SLIDE_DUEL_REVIEW_ROOT": review_tmp}):
+                with mock.patch.object(web_preview, "detect_lan_ip", return_value="10.23.5.101"):
+                    web_preview.stage_review_bundle(repo, "csp-check", [src], max_thumbs=0)
+                with socket_port() as port:
+                    server = web_preview.make_server("127.0.0.1", port, web_preview.web_dir(repo), repo)
+                    thread = threading.Thread(target=server.serve_forever, daemon=True)
+                    thread.start()
+                    try:
+                        for path, headers, expected_status in (
+                            ("/review/csp-check/", {}, 200),
+                            ("/review/csp-check/poc.svg", {}, 200),
+                            ("/review/csp-check/clip.mp4", {"Range": "bytes=0-3"}, 206),
+                        ):
+                            req = Request(f"http://127.0.0.1:{port}{path}", headers=headers)
+                            with urlopen(req, timeout=3) as resp:
+                                self.assertEqual(resp.status, expected_status)
+                                csp = resp.headers.get("Content-Security-Policy", "")
+                                self.assertIn("sandbox", csp)
+                                self.assertIn("script-src 'none'", csp)
+                                self.assertIn("connect-src 'none'", csp)
+                                self.assertNotIn("allow-scripts", csp)
+                                self.assertNotIn("allow-same-origin", csp)
+                                self.assertEqual(resp.headers.get("X-Content-Type-Options"), "nosniff")
+                                if path.endswith("/"):
+                                    body = resp.read().decode("utf-8")
+                                    self.assertIn("<video", body)
+                                    self.assertIn("poc.svg", body)
+
+                        self.assertIsNone(web_preview.parse_byte_range("bytes=０-３", 16))
+                        self.assertIsNone(web_preview.parse_byte_range("bytes=²-5", 16))
+                        self.assertIsNone(web_preview.parse_byte_range(f"bytes=0-{'9' * 50}", 16))
+                        for bad_range in (f"bytes=0-{'9' * 50}", "bytes=abc-5"):
+                            req = Request(
+                                f"http://127.0.0.1:{port}/review/csp-check/clip.mp4",
+                                headers={"Range": bad_range},
+                            )
+                            with self.assertRaises(HTTPError) as ctx:
+                                urlopen(req, timeout=3)
+                            self.assertEqual(ctx.exception.code, 416)
+                            self.assertIn("sandbox", ctx.exception.headers.get("Content-Security-Policy", ""))
+                            ctx.exception.close()
+                    finally:
+                        server.shutdown()
+                        server.server_close()
+                        thread.join(timeout=3)
+
+    def test_detect_lan_ip_handles_ipconfig_errors_and_stage_leaves_no_tmp_dir(self):
+        with mock.patch.object(web_preview, "_udp_local_ip", side_effect=OSError("no route")):
+            with mock.patch.object(web_preview.sys, "platform", "darwin"):
+                with mock.patch.object(
+                    subprocess, "run", side_effect=subprocess.TimeoutExpired(["ipconfig"], 30)
+                ):
+                    self.assertEqual(web_preview.detect_lan_ip(), "127.0.0.1")
+                with mock.patch.object(subprocess, "run", side_effect=FileNotFoundError("ipconfig")):
+                    self.assertEqual(web_preview.detect_lan_ip(), "127.0.0.1")
+
+        repo = self.make_repo()
+        with tempfile.TemporaryDirectory() as review_tmp, tempfile.TemporaryDirectory() as src_tmp:
+            img = Path(src_tmp) / "shot.png"
+            img.write_bytes(b"\x89PNG\r\n\x1a\n" + b"0" * 32)
+            with mock.patch.dict(os.environ, {"SLIDE_DUEL_REVIEW_ROOT": review_tmp}):
+                with mock.patch.object(web_preview, "detect_lan_ip", side_effect=RuntimeError("boom")):
+                    with self.assertRaises(RuntimeError):
+                        web_preview.stage_review_bundle(repo, "cleanup-check", [img], max_thumbs=0)
+            review_dir = Path(review_tmp) / web_preview.repo_id(repo)
+            leftovers = list(review_dir.iterdir()) if review_dir.exists() else []
+            self.assertEqual(leftovers, [])
 
 
 class socket_port:

@@ -44,3 +44,15 @@ status ARG="":
 stop ARG="":
     @case "${1:-}" in -h|--help) exec just help preview stop ;; '') ;; *) echo 'Usage: just preview stop' >&2; exit 2 ;; esac; \
       exec python3 -B scripts/web_preview.py stop
+
+[doc("整理截图、录屏或报告到局域网 /review/<bundle_id>/ 画廊。")]
+[metadata("option", "--title <text>", "画廊页面标题。")]
+[metadata("option", "--port <port>", "预览服务端口，默认 8088。")]
+[metadata("option", "--thumb <file>", "指定生成缩略图的文件名或相对路径，可重复。")]
+[metadata("option", "--max-thumbs <N>", "最多生成的缩略图数量，默认 2。")]
+[metadata("option", "--thumb-max-bytes <bytes>", "单张缩略图最大字节数，默认 102400。")]
+[metadata("option", "--json", "仅输出结构化 JSON。")]
+[metadata("example", "just preview stage smoke-check /tmp/capture.png --json")]
+stage *ARGS:
+    @case "$#:${1:-}" in 1:-h|1:--help) exec just help preview stage ;; esac; \
+      exec python3 -B scripts/web_preview.py stage "$@"
