@@ -290,16 +290,39 @@ func _attempt() -> bool:
 	_sounds.clear()
 	var collider := _game.table.body_for(choice).get_child(0) as CollisionShape3D
 	var start := _screen(collider.global_position)
+	var supports_pose := DuelPosePresets.supports_item(choice)
 	_touch(0, start, true)
-	var ball := _game.trackball.get_global_rect().get_center()
-	_touch(1, ball, true)
-	_touch(1, ball + Vector2(18, 8), false, ball)
+	if supports_pose:
+		_touch(0, start, false)
+		await get_tree().process_frame
+		if not _game.pose_picker.is_available():
+			push_error("朝向按钮未显示 " + choice)
+			return false
+		var toggle_pt := _game.pose_picker.toggle_button().get_global_rect().get_center()
+		_touch(0, toggle_pt, true)
+		_touch(0, toggle_pt, false)
+		await get_tree().process_frame
+		var preset_pt := _game.pose_picker.preset_button("left").get_global_rect().get_center()
+		_touch(0, preset_pt, true)
+		_touch(0, preset_pt, false)
+		await get_tree().process_frame
+		start = _screen(_game.table.body_for(choice).global_position)
+		_touch(0, start, true)
+	elif _game.pose_picker.is_available():
+		push_error("球形物品不应显示朝向按钮 " + choice)
+		return false
 	_touch(0, Vector2(160, 570), false, start)
 	var selection := _game.duel.player_selection()
+	var expected_pose := (
+		DuelPosePresets.orientation(choice, "left", DuelPosePresets.View.TABLETOP)
+		if supports_pose
+		else Quaternion.IDENTITY
+	)
+	var expected_spin_sounds := 1 if supports_pose else 0
 	if (
 		selection.pending != choice or not _game.duel.placement().is_empty()
-		or selection.orientation.is_equal_approx(Quaternion.IDENTITY)
-		or _sounds.count("trackballSpin") != 1
+		or not selection.orientation.is_equal_approx(expected_pose)
+		or _sounds.count("trackballSpin") != expected_spin_sounds
 	):
 		push_error("未能拖选 " + choice)
 		return false
@@ -598,8 +621,14 @@ func _play_round() -> bool:
 		return false
 	var start := _screen(_game.prep.origin)
 	_swipe(start, start + Vector2(20, 25))
-	var ball := _game.trackball.get_global_rect().get_center()
-	_swipe(ball, ball + Vector2(20, -8))
+	if DuelPosePresets.supports_item(choice):
+		var toggle_pt := _game.pose_picker.toggle_button().get_global_rect().get_center()
+		_touch(0, toggle_pt, true)
+		_touch(0, toggle_pt, false)
+		await get_tree().process_frame
+		var preset_pt := _game.pose_picker.preset_button("front").get_global_rect().get_center()
+		_touch(0, preset_pt, true)
+		_touch(0, preset_pt, false)
 	_log_action("adjust")
 	if not await _snapshot("03_ready") or not await _wait_for(PHASE.RACING, 500):
 		return false

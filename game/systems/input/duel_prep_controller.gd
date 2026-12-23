@@ -7,6 +7,12 @@ signal release_locked(player_pose: DuelItems.Fixture)
 
 const FLICK_STEPS := 9
 const MAX_SPIN := 7.0
+const FLICK_WINDOW := 0.10
+const FLICK_STALE := 0.07
+const FLICK_MIN_TIME := 0.008
+const FLICK_MIN_SPEED := 1.2
+const FLICK_MIN_TRAVEL := 0.06
+const FLICK_SPIN_GAIN := 3.2
 # 拾取范围从投放盒外扩。BOX_MIN 还含物品落位时离底的 2 mm 间隙。
 const HIT_PADDING := Vector3(0.12, 0.08, 0.10)
 const HIT_MIN := DuelTrack.BOX_MIN - Vector3.UP * 0.002 - HIT_PADDING
@@ -28,6 +34,10 @@ var _pending := Quaternion.IDENTITY
 var _sample_time := 0.0
 var _spin := Vector3.ZERO
 var _spin_steps := 0
+var _clock := 0.0
+var _last_move := -1.0
+var _trail: Array[Vector3] = []
+var _drag_travel := 0.0
 var _range: AABB
 var _first: Vector3
 var _span: Vector3
@@ -104,9 +114,37 @@ func begin(
 	_item = item
 	_visual = visual
 	orientation = confirmed
+	_clock = 0.0
+	_clear_trail()
 	remaining_steps = (8 if round_number == 1 else 5) * DuelRace.HZ
 	_update_range()
 	place(_first + _span * Vector3(0.5, 0, 0.5))
+	return true
+
+
+func apply_preset(target_world_quat: Quaternion) -> bool:
+	if (
+		remaining_steps == 0 or _item == null or not target_world_quat.is_finite()
+		or target_world_quat.length_squared() <= 1e-12
+	):
+		return false
+	orientation = target_world_quat.normalized()
+	_clear_spin()
+	_update_range()
+	place(origin)
+	return true
+
+
+func apply_flick(angular_velocity: Vector3) -> bool:
+	if (
+		remaining_steps == 0 or not angular_velocity.is_finite()
+		or angular_velocity.is_zero_approx()
+	):
+		return false
+	_spin = angular_velocity.limit_length(MAX_SPIN)
+	if _spin.length() > MAX_SPIN:
+		_spin = _spin.limit_length(MAX_SPIN - 0.000001)
+	_spin_steps = remaining_steps
 	return true
 
 
@@ -147,12 +185,23 @@ func handle_input(event: InputEvent, camera: Camera3D) -> bool:
 				return false
 			_surface = hit
 			_drag_id = id
+			_clear_trail()
+			_record_trail(origin)
 		DuelPointerDedup.Action.MOVE:
 			var next: Variant = DuelPointerDedup.plane_point(camera, event.position, _surface.y)
 			if next != null:
-				place(origin + (next - _surface))
+				var delta_pos: Vector3 = next - _surface
+				_drag_travel += Vector2(delta_pos.x, delta_pos.z).length()
+				place(origin + delta_pos)
 				_surface = next
+				_record_trail(origin)
+				if remaining_steps <= FLICK_STEPS:
+					_try_flick_from_trail()
 		DuelPointerDedup.Action.UP:
+			if remaining_steps <= FLICK_STEPS:
+				if not _try_flick_from_trail():
+					_clear_spin()
+			_clear_trail()
 			_drag_id = DuelPointerDedup.NONE
 		DuelPointerDedup.Action.CANCEL:
 			cancel()
@@ -183,6 +232,7 @@ func end_rotation(canceled: bool) -> void:
 func cancel() -> void:
 	_pointer.cancel()
 	_drag_id = DuelPointerDedup.NONE
+	_clear_trail()
 	if remaining_steps > 0:
 		_clear_spin()
 
@@ -191,6 +241,7 @@ func cancel() -> void:
 func step() -> void:
 	if remaining_steps == 0:
 		return
+	_clock += DuelRace.STEP
 	if _pending != Quaternion.IDENTITY:
 		orientation = (_pending * orientation).normalized()
 		var turn := DuelTrackball.rotation_vector(_pending)
@@ -202,10 +253,15 @@ func step() -> void:
 		place(origin)
 	_pending = Quaternion.IDENTITY
 	_sample_time = 0.0
+	var paused := _last_move >= 0.0 and _clock - _last_move > FLICK_STALE
+	if _drag_id != DuelPointerDedup.NONE and paused:
+		_spin = Vector3.ZERO
+		_spin_steps = 0
 	remaining_steps -= 1
 	if remaining_steps == 0:
 		_pointer.cancel()
 		_drag_id = DuelPointerDedup.NONE
+		_clear_trail()
 		release_locked.emit(pose())
 	elif remaining_steps % DuelRace.HZ == 0:
 		countdown_tick.emit(roundi(remaining_steps * DuelRace.STEP))
@@ -235,6 +291,60 @@ func _update_range() -> void:
 			low[axis] = (low[axis] + high[axis]) * 0.5
 			high[axis] = low[axis]
 	_range = AABB(low, high - low)
+
+
+func _clear_trail() -> void:
+	_trail.clear()
+	_last_move = -1.0
+	_drag_travel = 0.0
+
+
+func _record_trail(point: Vector3) -> void:
+	var sample := Vector3(point.x, point.z, _clock)
+	if not _trail.is_empty() and absf(_clock - _trail[-1].z) < 1e-6:
+		_trail[-1] = sample
+	else:
+		_trail.append(sample)
+	_last_move = _clock
+	var cutoff := _clock - FLICK_WINDOW * 1.5
+	while _trail.size() > 2 and _trail[1].z < cutoff:
+		_trail.remove_at(0)
+
+
+func _try_flick_from_trail() -> bool:
+	if _drag_travel < FLICK_MIN_TRAVEL:
+		return false
+	var vel := _trail_velocity()
+	if vel.length() < FLICK_MIN_SPEED:
+		return false
+	var spin := Vector3(vel.y, 0.0, -vel.x) * FLICK_SPIN_GAIN
+	return apply_flick(spin)
+
+
+func _trail_velocity() -> Vector2:
+	if _trail.size() < 2 or _last_move < 0.0 or _clock - _last_move > FLICK_STALE:
+		return Vector2.ZERO
+	var cutoff := _clock - FLICK_WINDOW
+	var start := 0
+	while start < _trail.size() - 2 and _trail[start].z < cutoff:
+		start += 1
+	var weighted := Vector2.ZERO
+	var weight_sum := 0.0
+	var total_dt := 0.0
+	var latest_t := _trail[-1].z
+	for i: int in range(start + 1, _trail.size()):
+		var seg_dt := _trail[i].z - _trail[i - 1].z
+		if seg_dt <= 1e-5:
+			continue
+		var seg_delta := Vector2(_trail[i].x - _trail[i - 1].x, _trail[i].y - _trail[i - 1].y)
+		var age := latest_t - _trail[i].z
+		var weight := seg_dt * exp(-age * 16.0)
+		weighted += (seg_delta / seg_dt) * weight
+		weight_sum += weight
+		total_dt += seg_dt
+	if total_dt < FLICK_MIN_TIME or weight_sum <= 1e-6:
+		return Vector2.ZERO
+	return weighted / weight_sum
 
 
 func _clear_spin() -> void:

@@ -412,42 +412,81 @@ func test_ramp_hint_respects_reduced_motion_and_clears_the_trial_path() -> void:
 	assert_bool(hint.is_visible_in_tree()).is_false()
 
 
-func test_two_fingers_keep_table_orientation_and_release_both_lanes_on_countdown_zero() -> void:
-	var game := _start_round()
+func test_pose_presets_and_prepare_flick_cover_all_templates_and_rubber_ball_hiding() -> void:
+	# 种子 348 的 6 件阵容为纸团、订书机、马克杯、气球、麦克风、橡胶球，覆盖三模板与隐藏例外。
+	var game := _main(348)
+	game.act("start")
+	game.act("advance")
 	var audio := _sounds(game)
 	var tutorial := game.hud.find_child("Next", true, false) as Button
 	tutorial.pressed.emit()
 	assert_int(audio.count("uiTap")).is_equal(1)
-	assert_bool(game.trackball.is_visible_in_tree()).is_true()
+	assert_bool(game.pose_picker.is_available()).is_false()
 	assert_bool(game.hud.drop_zone.is_visible_in_tree()).is_true()
-	game.trackball.spin_started.emit("inner")
-	assert_int(audio.count("trackballSpin")).is_zero()
 	await get_tree().physics_frame
-	var prop := game.table.body_for("rubber_ball")
-	var end := Vector2(150, 560)
-	_touch(game, 0, _screen(game, prop.global_position), true)
-	_touch(game, 0, end, false)
+
+	# 1. 实心橡胶球选中后必须隐藏朝向按钮，并验证拖到确认区后取消退回原槽。
+	var ball_prop := game.table.body_for("rubber_ball")
+	var ball_px := _screen(game, ball_prop.global_position)
+	var confirm_end := Vector2(150, 560)
+	_touch(game, 0, ball_px, true)
+	_touch(game, 0, ball_px, false)
+	assert_str(game.table.selected).is_equal("rubber_ball")
+	assert_bool(game.pose_picker.is_available()).is_false()
+	assert_bool(game.pose_picker.toggle_button().is_visible_in_tree()).is_false()
+	_touch(game, 0, ball_px, true)
+	_touch(game, 0, confirm_end, false)
 	assert_str(game.table.pending).is_equal("rubber_ball")
 	game.act("cancel")
 	assert_str(game.table.pending).is_empty()
 	assert_int(game.snapshot().phase).is_equal(PHASE.TABLETOP)
 	await get_tree().physics_frame
-	var start := _screen(game, prop.global_position)
-	_touch(game, 0, start, true)
-	assert_str(game.table.held).is_equal("rubber_ball")
-	assert_bool(game.trackball.is_visible_in_tree()).is_true()
-	_turn_ball(game)
-	var confirmed := prop.global_basis.get_rotation_quaternion()
-	assert_bool(confirmed.is_equal_approx(Quaternion.IDENTITY)).is_false()
-	_drag(game, 0, start, end)
+
+	# 2. 气球（B 翻面模板）、麦克风（A 侧躺模板）、订书机（C 斜角模板）均显示 5 方向预设与两字文案。
+	var expected_left := { "balloon": "左倒", "microphone": "朝左", "stapler": "左斜" }
+	for id: String in ["balloon", "microphone", "stapler"]:
+		var item_prop := game.table.body_for(id)
+		var px := _screen(game, item_prop.global_position)
+		_touch(game, 0, px, true)
+		_touch(game, 0, px, false)
+		assert_str(game.table.selected).is_equal(id)
+		assert_bool(game.pose_picker.is_available()).is_true()
+		assert_bool(game.pose_picker.toggle_button().is_visible_in_tree()).is_true()
+		assert_str(game.pose_picker.preset_button("left").accessibility_name).is_equal(
+			expected_left[id]
+		)
+		game.pose_picker.toggle_button().pressed.emit()
+		assert_bool(game.pose_picker.is_expanded()).is_true()
+		game.pose_picker.preset_button("left").pressed.emit()
+		assert_bool(game.pose_picker.is_expanded()).is_true()
+		if id == "balloon":
+			_touch(game, 0, Vector2(180, 275), true)
+			_touch(game, 0, Vector2(180, 275), false)
+			assert_bool(game.pose_picker.is_expanded()).is_false()
+			assert_str(game.table.selected).is_equal(id)
+			assert_str(game.pose_picker.active_preset_id()).is_equal("left")
+		var expected_q := DuelPosePresets.orientation(id, "left", DuelPosePresets.View.TABLETOP)
+		assert_bool(item_prop.global_basis.is_equal_approx(Basis(expected_q))).is_true()
+
+	# 3. 选定气球左倒 90° 后拖至底部确认区 -> 亮牌 -> 准备阶段继承世界姿态，并匹配镜像勾选。
+	var balloon := game.table.body_for("balloon")
+	var balloon_px := _screen(game, balloon.global_position)
+	_touch(game, 0, balloon_px, true)
+	assert_bool(game.pose_picker.is_expanded()).is_false()
+	assert_str(game.table.held).is_equal("balloon")
+	var confirmed := DuelPosePresets.orientation("balloon", "left", DuelPosePresets.View.TABLETOP)
+	assert_bool(balloon.global_basis.is_equal_approx(Basis(confirmed))).is_true()
+	_drag(game, 0, balloon_px, confirm_end)
 	assert_bool(game.hud.drop_zone.active).is_true()
-	_touch(game, 0, end, false)
+	_touch(game, 0, confirm_end, false)
 	assert_bool(game.hud.drop_zone.is_visible_in_tree()).is_false()
 	assert_int(game.snapshot().phase).is_equal(PHASE.CONFIRM)
 	assert_bool(game.duel.player_selection().orientation.is_equal_approx(confirmed)).is_true()
+	assert_bool(game.pose_picker.is_expanded()).is_false()
 	game.act("confirm")
-	assert_int(audio.count("itemGrab")).is_equal(2)
+	assert_int(audio.count("itemGrab")).is_equal(6)
 	assert_int(audio.count("itemSelect")).is_equal(2)
+	assert_int(audio.count("trackballSpin")).is_equal(3)
 	assert_int(audio.count("confirmWaiting")).is_equal(1)
 	for step: int in 420:
 		await get_tree().physics_frame
@@ -457,22 +496,36 @@ func test_two_fingers_keep_table_orientation_and_release_both_lanes_on_countdown
 	assert_int(audio.count("reveal")).is_equal(1)
 	assert_bool(game.prep.orientation.is_equal_approx(confirmed)).is_true()
 	assert_bool(game.race.telemetry(0).transform.basis.is_equal_approx(Basis(confirmed))).is_true()
+	assert_bool(game.pose_picker.is_available()).is_true()
+	assert_str(game.pose_picker.active_preset_id()).is_equal("right")
 	assert_bool(game.pixels.cameras[0].get_cull_mask_value(3)).is_false()
+
+	# 4. 准备阶段切换预设为前倾：姿态立即生效、无自旋；末 9 步主动甩转只给角速度、不改姿态。
+	game.pose_picker.toggle_button().pressed.emit()
+	game.pose_picker.preset_button("front").pressed.emit()
+	assert_int(audio.count("trackballSpin")).is_equal(4)
+	var prep_front := DuelPosePresets.orientation("balloon", "front", DuelPosePresets.View.PREPARE)
+	assert_bool(game.prep.orientation.is_equal_approx(prep_front)).is_true()
+	assert_bool(game.race.telemetry(0).transform.basis.is_equal_approx(Basis(prep_front))).is_true()
+	assert_str(game.pose_picker.active_preset_id()).is_equal("front")
+	assert_bool(game.pose_picker.is_expanded()).is_true()
 	for step: int in 480:
-		if game.prep.remaining_steps <= 1:
+		if game.prep.remaining_steps <= 4:
 			break
 		await get_tree().physics_frame
-	assert_int(game.prep.remaining_steps).is_equal(1)
+	assert_int(game.prep.remaining_steps).is_equal(4)
 	assert_int(audio.count("countdownTick")).is_equal(7)
 	var origin := game.prep.origin
-	start = _screen(game, origin)
-	end = start + Vector2(18, 6)
-	_touch(game, 0, start, true)
-	_turn_ball(game)
-	_drag(game, 0, start, end)
-	_touch(game, 0, end, false)
+	var flick_start := _screen(game, origin)
+	_touch(game, 0, flick_start, true)
+	assert_bool(game.pose_picker.is_expanded()).is_false()
+	for i: int in range(1, 4):
+		await get_tree().physics_frame
+		var next_pt := _screen(game, origin + Vector3(0.0, 0.0, 0.05 * i))
+		_drag(game, 0, flick_start, next_pt)
+		flick_start = next_pt
+	_touch(game, 0, flick_start, false)
 	assert_bool(game.prep.origin.is_equal_approx(origin)).is_false()
-	assert_int(audio.count("trackballSpin")).is_equal(2)
 	assert_int(game.race.state).is_equal(DuelRace.State.READY)
 	await get_tree().create_timer(0.0, true, true).timeout
 	assert_int(game.snapshot().phase).is_equal(PHASE.RACING)
@@ -480,7 +533,7 @@ func test_two_fingers_keep_table_orientation_and_release_both_lanes_on_countdown
 	assert_int(game.race.steps).is_zero()
 	assert_int(audio.count("go")).is_equal(1)
 	assert_bool(game.pixels.cameras[0].get_cull_mask_value(3)).is_true()
-	assert_bool(game.prep.orientation.is_equal_approx(confirmed)).is_false()
+	assert_bool(game.prep.orientation.is_equal_approx(prep_front)).is_true()
 	assert_float(game.race.telemetry(0).spin.length()).is_greater(0.0)
 	for lane: int in 2:
 		assert_vector(game.race.telemetry(lane).velocity).is_equal(Vector3.ZERO)
@@ -520,20 +573,23 @@ func test_fast_drag_keeps_pending_prop_clear_of_confirmation_card_and_home_indic
 			await get_tree().physics_frame
 
 
-func test_mouse_drag_across_trackball_stays_with_the_picked_item() -> void:
-	var game := _start_round()
+func test_mouse_drag_across_pose_button_stays_with_the_picked_item() -> void:
+	var game := _main(348)
+	game.act("start")
+	game.act("advance")
 	await get_tree().physics_frame
-	var prop := game.table.body_for("rubber_ball")
+	var prop := game.table.body_for("balloon")
 	var down := InputEventMouseButton.new()
 	down.button_index = MOUSE_BUTTON_LEFT
 	down.pressed = true
 	down.position = _screen(game, prop.global_position)
 	game.get_viewport().push_input(down, true)
+	assert_bool(game.pose_picker.toggle_button().is_visible_in_tree()).is_true()
 	var motion := InputEventMouseMotion.new()
 	motion.button_mask = MOUSE_BUTTON_MASK_LEFT
-	motion.position = game.trackball.get_global_rect().get_center()
+	motion.position = game.pose_picker.toggle_button().get_global_rect().get_center()
 	game.get_viewport().push_input(motion, true)
-	assert_str(game.table.held).is_equal("rubber_ball")
+	assert_str(game.table.held).is_equal("balloon")
 	assert_bool(game.hud.drop_zone.active).is_false()
 	var confirm_pos := Vector2(180, 580)
 	var motion_bottom := InputEventMouseMotion.new()
@@ -545,7 +601,7 @@ func test_mouse_drag_across_trackball_stays_with_the_picked_item() -> void:
 	up.button_index = MOUSE_BUTTON_LEFT
 	up.position = confirm_pos
 	game.get_viewport().push_input(up, true)
-	assert_str(game.table.pending).is_equal("rubber_ball")
+	assert_str(game.table.pending).is_equal("balloon")
 	assert_int(game.snapshot().phase).is_equal(PHASE.CONFIRM)
 
 
@@ -795,14 +851,6 @@ func _drag(game: DuelGame, index: int, start: Vector2, end: Vector2) -> void:
 	event.position = end
 	event.relative = end - start
 	game.get_viewport().push_input(event, true)
-
-
-func _turn_ball(game: DuelGame) -> void:
-	var start := game.trackball.get_global_rect().get_center()
-	var end := start + Vector2(20, 10)
-	_touch(game, 1, start, true)
-	_drag(game, 1, start, end)
-	_touch(game, 1, end, false)
 
 
 func _start_round() -> DuelGame:

@@ -8,7 +8,7 @@ func test_all_ten_stages_keep_touch_targets_separate_inside_safe_edges() -> void
 	for size: Vector2 in SIZES:
 		var game := _game()
 		var hud := _hud(size)
-		var ball := hud.trackball_slot()
+		var pose_slot := hud.pose_slot()
 		var drop := hud.drop_zone_slot()
 		_check_layout(hud, game, PHASE.MENU)
 		assert_bool(_node(hud, "Start").disabled).is_true()
@@ -37,7 +37,7 @@ func test_all_ten_stages_keep_touch_targets_separate_inside_safe_edges() -> void
 		_check_layout(hud, game, PHASE.PREPARE)
 		hud.set_countdown(2.7)
 		assert_str(_node(hud, "Countdown").text).is_equal("3s")
-		assert_object(ball).is_same(hud.trackball_slot())
+		assert_object(pose_slot).is_same(hud.pose_slot())
 		assert_object(drop).is_same(hud.drop_zone_slot())
 		game.release()
 		_check_layout(hud, game, PHASE.RACING)
@@ -677,13 +677,13 @@ func test_tabletop_fills_portrait_width_and_larger_height_without_hud_overlap() 
 		assert_float(width_ratio).is_greater_equal(0.995)
 		assert_float(height_ratio).is_greater_equal(entry.min_height)
 		var tut: Rect2 = hud_layout.tutorial
-		var ball: Rect2 = hud_layout.trackball
+		var pose_rect: Rect2 = hud_layout.pose
 		var origin := Vector3(DuelArena.TABLE.x, 0.0, DuelArena.TABLE.z)
 		for i: int in 6:
 			var slot_world := origin + DuelTabletopController.slot(i) + Vector3.UP * 0.08
 			var pt := camera.unproject_position(slot_world) * scale
 			assert_float(pt.y).is_greater(tut.end.y)
-			assert_bool(ball.has_point(pt)).is_false()
+			assert_bool(pose_rect.has_point(pt)).is_false()
 
 
 func test_race_and_split_project_real_lane_telemetry_with_right_stop_aligned() -> void:
@@ -1170,11 +1170,11 @@ func _check_layout(hud: DuelStageHud, game: DuelMatch, phase: int) -> void:
 	var targets: Array[Rect2] = []
 	var margin := 8 if hud.size.x < 375 else 16
 	var safe := Rect2(margin, 12, hud.size.x - margin * 2, hud.size.y - 28)
-	var show_ball := phase in [PHASE.TABLETOP, PHASE.PREPARE]
-	assert_bool(hud.trackball_slot().visible).is_equal(show_ball)
+	var show_pose := phase in [PHASE.TABLETOP, PHASE.PREPARE]
+	assert_bool(hud.pose_slot().visible).is_equal(show_pose)
 	assert_bool(hud.drop_zone_slot().visible).is_equal(phase == PHASE.TABLETOP)
-	if show_ball:
-		targets.append(hud.trackball_slot().get_global_rect())
+	if show_pose:
+		targets.append(hud.pose_anchor_rect())
 		assert_bool(safe.encloses(targets[0])).is_true()
 	var mute := false
 	for button: Button in hud.find_children("*", "Button", true, false):

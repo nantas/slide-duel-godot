@@ -14,7 +14,7 @@ const ICONS := preload("res://assets/ui/duel_controls.svg")
 const SKIN := preload("res://systems/presentation/duel_hud_skin.gd")
 const TIPS := [
 	"向上拖动试试",
-	"换一件物品，看看它怎么滑。",
+	"点选物品后，可点右下「朝向」切换摆放方向。",
 	"确定出战时，拖到底部黄色区域即可确认。",
 	"先赢 %d 轮获胜，每件物品只能出场一次。" % DuelMatch.WINS,
 ]
@@ -78,7 +78,7 @@ var _title: Font
 var _display: Font
 var _content := Control.new()
 var _layout_builder := DuelHudLayout.new()
-var _ball := Control.new()
+var _pose_slot := Control.new()
 var _drop := Control.new()
 var _portraits: Array[Control] = []
 var _moods := ["", ""]
@@ -95,17 +95,29 @@ func _ready() -> void:
 	_body = UI.font("rubik", 600)
 	_title = UI.font("rubik", 700)
 	_display = UI.font("fredoka", 700)
-	for layer: Control in [_drop, _content, _ball]:
+	for layer: Control in [_drop, _content, _pose_slot]:
 		layer.mouse_filter = MOUSE_FILTER_IGNORE
 		add_child(layer)
 	_drop.hide()
-	_ball.hide()
+	_pose_slot.hide()
 	resized.connect(_build)
 	_build()
 
 
-func trackball_slot() -> Control:
-	return _ball
+func pose_slot() -> Control:
+	return _pose_slot
+
+
+func pose_anchor_rect() -> Rect2:
+	if _layout.is_empty():
+		return DuelHudLayout.layout(size, safe_insets).pose
+	return _layout.pose
+
+
+func safe_rect() -> Rect2:
+	if _layout.is_empty():
+		return DuelHudLayout.layout(size, safe_insets).safe
+	return _layout.safe
 
 
 func drop_zone_slot() -> Control:
@@ -305,9 +317,9 @@ func _build() -> void:
 	_layout = DuelHudLayout.layout(size, safe_insets)
 	_header = _layout.header
 	_safe = _layout.safe
-	_ball.position = _layout.trackball.position
-	_ball.size = _layout.trackball.size
-	_ball.visible = _stage in [PHASE.TABLETOP, PHASE.PREPARE]
+	_pose_slot.position = Vector2.ZERO
+	_pose_slot.size = size
+	_pose_slot.visible = _stage in [PHASE.TABLETOP, PHASE.PREPARE]
 	_drop.size = size
 	_drop.visible = _stage == PHASE.TABLETOP
 	_layout_builder.bind(
@@ -326,7 +338,7 @@ func _build() -> void:
 		reduced_motion,
 		TIPS,
 		winrate_table,
-		_ball,
+		_pose_slot,
 		_pending_rect,
 		_tip,
 		_drag_zone,

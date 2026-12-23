@@ -74,7 +74,7 @@
 
 ## 工作流程
 
-修改前先读 [开发工作流](WORKFLOW.md)。核心行为按单测规范验证，视觉表现和操作手感通过 Playtest 验收。早期体验、造型或手感迭代先按[快速人审与交付门禁分档](workflows/checks.md#快速人审与交付门禁分档)走快速人审，由 Agent 运行 `just preview` 并提供浏览器链接供体验，准备推送或提 PR 前再集中执行完整门禁。调整物品物理参数、共享材质或固化草稿时，按[物品物理调优与固化](workflows/physics-tuning.md)执行。新增或修改 3D 模型与贴图时，先读 [3D 模型建模](workflows/blender-models.md)与 [3D 建模与贴图派发路由](specs/subagents.md#3d-建模与贴图派发路由)，按路由显式指定 HC 角色、模型与思考档位并遵守视觉路由红线。
+修改前先读 [开发工作流](WORKFLOW.md)。核心行为按单测规范验证，视觉表现和操作手感通过 Playtest 验收。早期体验、造型或手感迭代先按[快速人审与交付门禁分档](workflows/checks.md#快速人审与交付门禁分档)走快速人审，由 Agent 运行 `just preview` 并提供浏览器链接供体验。收到「验证通过」等明确反馈后，当回合按[快速人审后的交付](workflows/checks.md#快速人审后的交付)继续检查、评审和已获授权的 PR 交付。调整物品物理参数、共享材质或固化草稿时，按[物品物理调优与固化](workflows/physics-tuning.md)执行。新增或修改 3D 模型与贴图时，先读 [3D 模型建模](workflows/blender-models.md)与 [3D 建模与贴图派发路由](specs/subagents.md#3d-建模与贴图派发路由)，按路由显式指定 HC 角色、模型与思考档位并遵守视觉路由红线。
 
 用户说「同步 DWBonk 的设计」时，按[同步流程](experimental/sync-dwbonk.md)和[审核提示词](.pi/prompts/sync-dwbonk.md)执行，先同步 `main`，再审查并适配能在骨架复用的改动。
 

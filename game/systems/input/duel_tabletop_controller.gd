@@ -38,6 +38,8 @@ const FLICK_STALE := 0.07
 const TRACK_WINDOW := 0.06
 const TRACK_STALE := 0.025
 const MIN_FLICK_TIME := 0.008
+const POSE_ANIM_SECONDS := 0.15
+const TAP_SLOP_PX := 8.0
 
 var selected := ""
 var pending := ""
@@ -53,6 +55,13 @@ var _ratio := -1.0
 var _drag_zone := ""
 var _spinning := false
 var _lift_once := false
+var _pose_hold := false
+var _pose_target := Quaternion.IDENTITY
+var _remembered_poses: Dictionary[String, Quaternion] = { }
+var _tap_down := Vector2.ZERO
+var _tap_moved := false
+var _visual_from: Dictionary[String, Quaternion] = { }
+var _visual_age: Dictionary[String, float] = { }
 var _clock := 0.0
 var _last_move := -1.0
 var _trail: Array[Vector3] = []
@@ -169,6 +178,27 @@ func _ready() -> void:
 	)
 
 
+func _process(dt: float) -> void:
+	for id: String in _visual_age.keys():
+		if not _props.has(id):
+			_visual_age.erase(id)
+			_visual_from.erase(id)
+			continue
+		var age: float = _visual_age[id] + dt
+		var prop := _props[id]
+		var model := _prop_model(prop)
+		if model == null or age >= POSE_ANIM_SECONDS:
+			if model != null:
+				model.basis = Basis.IDENTITY
+			_visual_age.erase(id)
+			_visual_from.erase(id)
+		else:
+			_visual_age[id] = age
+			var t := smoothstep(0.0, POSE_ANIM_SECONDS, age)
+			var offset_q: Quaternion = _visual_from[id].slerp(Quaternion.IDENTITY, t)
+			model.basis = Basis(offset_q)
+
+
 func _physics_process(dt: float) -> void:
 	_clock += dt
 	for prop: Prop in _props.values():
@@ -181,7 +211,10 @@ func _physics_process(dt: float) -> void:
 			_reset(prop, "fall_reset")
 			continue
 		prop.emit_contacts(tabletop_contact)
-		if prop.homing or held == id or ((_spinning or _lift_once) and selected == id):
+		if _pose_hold and selected == id:
+			_enforce_pose(prop, _pose_target)
+		var lifted := selected == id and (_spinning or _lift_once or _pose_hold)
+		if prop.homing or held == id or lifted:
 			_follow(prop, dt)
 	_lift_once = false
 
@@ -238,6 +271,7 @@ func setup(
 		prop.collision_layer = PROP_LAYER
 		prop.collision_mask = PROP_LAYER | TABLE_LAYER
 		prop.slot = slot(index)
+		prop.model = model
 		prop.add_child(model)
 		prop.visual = DuelItemModel.bounds(model)
 		var bounds := item.dimensions + Vector3.ONE * 0.08
@@ -276,11 +310,57 @@ func used_display(item_id: String) -> Node3D:
 func clear() -> void:
 	cancel()
 	pending = ""
+	_remembered_poses.clear()
+	_visual_from.clear()
+	_visual_age.clear()
 	for node: Node3D in _props.values() + _used.values():
 		remove_child(node)
 		node.queue_free()
 	_props.clear()
 	_used.clear()
+
+
+func selected_orientation() -> Quaternion:
+	if selected.is_empty() or not _props.has(selected):
+		return Quaternion.IDENTITY
+	if _pose_hold:
+		return _pose_target
+	return _props[selected].global_basis.get_rotation_quaternion().normalized()
+
+
+func apply_preset(target_world_quat: Quaternion, reduced_motion := false) -> bool:
+	if (
+		selected.is_empty() or not _props.has(selected) or not target_world_quat.is_finite()
+		or target_world_quat.length_squared() <= 1e-12
+	):
+		return false
+	var prop := _props[selected]
+	var target_q := target_world_quat.normalized()
+	var old_q := prop.global_basis.get_rotation_quaternion().normalized()
+	var model := _prop_model(prop)
+	if model != null:
+		old_q = (old_q * model.basis.get_rotation_quaternion()).normalized()
+	_remembered_poses[selected] = target_q
+	_pose_hold = true
+	_pose_target = target_q
+	prop.homing = false
+	prop.arm_contacts()
+	_enforce_pose(prop, target_q)
+	var half := prop.half()
+	if held.is_empty():
+		_target = _constrain(prop.position, half, 0.0)
+	var min_y := surface_y(prop.position.z) + half.y
+	if prop.position.y < min_y:
+		prop.position.y = min_y
+		prop.force_update_transform()
+	if model != null and not reduced_motion and not old_q.is_equal_approx(target_q):
+		var delta_local := (target_q.inverse() * old_q).normalized()
+		model.basis = Basis(delta_local)
+		_visual_from[selected] = delta_local
+		_visual_age[selected] = 0.0
+	else:
+		_snap_visual(selected)
+	return true
 
 
 func set_attempt(attempt: int) -> void:
@@ -296,8 +376,10 @@ func cancel() -> void:
 	_drag_id = DuelPointerDedup.NONE
 	_clear_trail()
 	end_rotation(true)
+	_pose_hold = false
+	_pose_target = Quaternion.IDENTITY
 	if not held.is_empty():
-		_release(false)
+		_release(false, true)
 	selected = ""
 
 
@@ -332,12 +414,28 @@ func handle_input(event: InputEvent, camera: Camera3D) -> bool:
 				cancel()
 				return false
 			end_rotation(true)
+			var prev_selected := selected
 			_drag_id = id
 			held = prop.item.id
 			selected = held
+			_tap_down = event.position
+			_tap_moved = false
+			if prev_selected != held:
+				_pose_hold = false
+				_pose_target = Quaternion.IDENTITY
 			prop.homing = false
 			prop.arm_contacts()
 			prop.sleeping = false
+			if _remembered_poses.has(held):
+				_pose_hold = true
+				_pose_target = _remembered_poses[held]
+				_enforce_pose(prop, _pose_target)
+				_snap_visual(held)
+				var half := prop.half()
+				var min_y := surface_y(prop.position.z) + half.y
+				if prop.position.y < min_y:
+					prop.position.y = min_y
+					prop.force_update_transform()
 			_target = prop.position
 			_offset = prop.position - (point as Vector3)
 			_clear_trail()
@@ -346,6 +444,8 @@ func handle_input(event: InputEvent, camera: Camera3D) -> bool:
 			_set_ratio(0.0)
 			_update_drag_zone(0.0)
 		DuelPointerDedup.Action.MOVE:
+			if event.position.distance_to(_tap_down) > TAP_SLOP_PX:
+				_tap_moved = true
 			var move_ratio: float = event.position.y / camera \
 					.get_viewport() \
 					.get_visible_rect() \
@@ -358,6 +458,8 @@ func handle_input(event: InputEvent, camera: Camera3D) -> bool:
 				_record_target(_target)
 			_update_drag_zone(move_ratio)
 		DuelPointerDedup.Action.UP:
+			if event.position.distance_to(_tap_down) > TAP_SLOP_PX:
+				_tap_moved = true
 			var ratio: float = event.position.y / camera.get_viewport().get_visible_rect().size.y
 			var point: Variant = _surface_point(camera, event.position)
 			if point != null:
@@ -365,7 +467,7 @@ func handle_input(event: InputEvent, camera: Camera3D) -> bool:
 				if _clock > _last_move and end_target.distance_squared_to(_target) > 1e-6:
 					_target = end_target
 					_record_target(_target)
-			_release(ratio >= DuelDropZone.CONFIRM)
+			_release(_tap_moved and ratio >= DuelDropZone.CONFIRM)
 		DuelPointerDedup.Action.CANCEL:
 			cancel()
 		_:
@@ -486,7 +588,7 @@ func _update_drag_zone(ratio: float) -> void:
 		_set_drag_zone("table")
 
 
-func _release(confirm: bool) -> void:
+func _release(confirm: bool, canceled := false) -> void:
 	var prop := _props[held]
 	var id := held
 	held = ""
@@ -497,13 +599,18 @@ func _release(confirm: bool) -> void:
 		_set_ratio(0.0)
 		dropped.emit(id)
 		return
-	var orientation := prop.global_basis.get_rotation_quaternion()
+	var orientation := _pose_target if _pose_hold else prop.global_basis.get_rotation_quaternion()
 	var length := orientation.length_squared()
 	if confirm and is_finite(length) and length > 1e-12:
 		_clear_trail()
 		end_rotation(false)
+		_snap_visual(id)
+		_pose_hold = false
+		_pose_target = Quaternion.IDENTITY
 		selected = ""
 		pending = id
+		prop.global_basis = Basis(orientation.normalized())
+		prop.force_update_transform()
 		prop.freeze = true
 		prop.linear_velocity = Vector3.ZERO
 		prop.angular_velocity = Vector3.ZERO
@@ -515,12 +622,28 @@ func _release(confirm: bool) -> void:
 	_set_ratio(0.0)
 	prop.sleeping = false
 	var target := _constrain(prop.position, prop.half(), 0.0)
+	var is_light_tap := (
+		not canceled and not _tap_moved and fling.length() <= STOP_SPEED
+		and target.distance_to(prop.position) <= ARRIVED
+	)
+	if is_light_tap:
+		if not _pose_hold:
+			_pose_target = (
+				_remembered_poses[id]
+				if _remembered_poses.has(id)
+				else prop.global_basis.get_rotation_quaternion().normalized()
+			)
+		_pose_hold = true
+		_enforce_pose(prop, _pose_target)
+		_target = target
+	else:
+		_pose_hold = false
 	# 拖动已在到达容差内时，不因边缘的毫米级偏差重新接管刚体。
-	if target.distance_to(prop.position) > ARRIVED:
+	if not is_light_tap and target.distance_to(prop.position) > ARRIVED:
 		prop.home = target
 		prop.homing = true
 		_mark(prop, "oob_return")
-	elif fling.length() > STOP_SPEED:
+	elif not is_light_tap and fling.length() > STOP_SPEED:
 		var body_xz := Vector2(prop.linear_velocity.x, prop.linear_velocity.z)
 		var launch := fling if fling.length() >= body_xz.length() else body_xz.lerp(fling, 0.5)
 		launch = launch.limit_length(MAX_SPEED)
@@ -601,7 +724,7 @@ func _follow(prop: Prop, dt: float) -> void:
 	# 拖上试滑坡时给物品上坡侧留足空间，避免底板还搭在平桌上。
 	if held == prop.item.id and is_on_ramp(target.z):
 		target.z = minf(target.z, START_LINE_Z - half.z)
-	var rotating := (_spinning or _lift_once) and selected == prop.item.id
+	var rotating := (_spinning or _lift_once or _pose_hold) and selected == prop.item.id
 	var lift := LIFT if rotating else lerpf(DRAG_LIFT, LIFT, glow)
 	var pointer_velocity := Vector3.ZERO
 	if prop.homing:
@@ -630,11 +753,32 @@ func _follow(prop: Prop, dt: float) -> void:
 	)
 
 
+func _enforce_pose(prop: Prop, q: Quaternion) -> void:
+	prop.global_basis = Basis(q)
+	prop.force_update_transform()
+	prop.angular_velocity = Vector3.ZERO
+	prop.sleeping = false
+
+
+func _prop_model(prop: Prop) -> Node3D:
+	return prop.model if prop != null else null
+
+
+func _snap_visual(id: String) -> void:
+	_visual_age.erase(id)
+	_visual_from.erase(id)
+	if _props.has(id):
+		var model := _prop_model(_props[id])
+		if model != null:
+			model.basis = Basis.IDENTITY
+
+
 class Prop extends DuelBody:
 	const RAIL_GRACE := 12
 	const TABLE_GRACE := 75
 
 	var slot: Vector3
+	var model: Node3D
 	var visual: AABB
 	var hit_box: AABB
 	var homing := false

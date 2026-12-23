@@ -37,7 +37,7 @@ var _force_reduced := false
 @onready var montage: DuelMenuMontage = level.montage
 @onready var audio: DuelAudioDirector = $Audio
 @onready var hud: DuelHud = level.hud
-@onready var trackball := hud.trackball
+@onready var pose_picker := hud.pose_picker
 
 
 func _ready() -> void:
@@ -78,9 +78,8 @@ func _ready() -> void:
 	table.drag_confirm.connect(_drag_confirm)
 	table.tabletop_contact.connect(audio.on_tabletop_contact)
 	table.tabletop_reset.connect(audio.on_tabletop_reset)
-	trackball.spin_started.connect(_spin_started)
-	trackball.rotated.connect(_rotate)
-	trackball.gesture_ended.connect(_end_rotation)
+	pose_picker.preset_selected.connect(_select_pose)
+	pose_picker.outside_pressed.connect(_handle_pointer.bind(true))
 	prep.pose_changed.connect(adjust_player)
 	prep.countdown_tick.connect(audio.on_countdown_tick)
 	prep.release_locked.connect(_release)
@@ -122,7 +121,7 @@ func _physics_process(delta: float) -> void:
 				or view.ai_test_item != _view.ai_test_item
 			):
 				_refresh()
-			elif trackball.available and table.selected.is_empty():
+			elif pose_picker.is_available() and table.selected.is_empty():
 				level.update_selection(_view.phase, table.selected)
 		PHASE.PREPARE:
 			# 父节点先于 DuelRace 执行，归零当步锁姿态并让双轨一起解除冻结。
@@ -135,25 +134,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_M:
 		act("mute")
 		return
-	if _view.phase not in [PHASE.TABLETOP, PHASE.PREPARE]:
-		return
-	if DuelPointerDedup.pointer_id(event) == DuelPointerDedup.NONE:
-		return
-	var pointer := event.duplicate() as InputEvent
-	pointer.position = pixels.camera_point(event.position)
-	var camera := pixels.cameras[0]
-	var handled := false
-	if _view.phase == PHASE.TABLETOP:
-		var selected := table.selected
-		handled = table.handle_input(pointer, camera)
-		if not handled and event is InputEventMouseMotion and table.held.is_empty():
-			level.update_hover(_view.phase, pointer.position)
-		if table.selected != selected:
-			level.update_selection(_view.phase, table.selected, not table.held.is_empty())
-	else:
-		handled = prep.handle_input(pointer, camera)
-	if handled:
-		get_viewport().set_input_as_handled()
+	_handle_pointer(event)
 
 
 func configure(params: Dictionary) -> void:
@@ -224,6 +205,31 @@ func adjust_player(pose: DuelItems.Fixture) -> bool:
 	return true
 
 
+func _handle_pointer(event: InputEvent, from_picker := false) -> void:
+	if _view.phase not in [PHASE.TABLETOP, PHASE.PREPARE]:
+		return
+	if DuelPointerDedup.pointer_id(event) == DuelPointerDedup.NONE:
+		return
+	var pointer := event.duplicate() as InputEvent
+	pointer.position = pixels.camera_point(event.position)
+	var camera := pixels.cameras[0]
+	var handled := false
+	if _view.phase == PHASE.TABLETOP:
+		# 点空白只收菜单，按在物品上则沿用这次按下开始拖动。
+		if from_picker and table.hovered_item(camera, pointer.position).is_empty():
+			return
+		var selected := table.selected
+		handled = table.handle_input(pointer, camera)
+		if not handled and event is InputEventMouseMotion and table.held.is_empty():
+			level.update_hover(_view.phase, pointer.position)
+		if table.selected != selected:
+			level.update_selection(_view.phase, table.selected, not table.held.is_empty())
+	else:
+		handled = prep.handle_input(pointer, camera)
+	if handled:
+		get_viewport().set_input_as_handled()
+
+
 # 按钮回调中避免重建当前控件。延迟期间已换阶段或轮次的点击不能作用到新画面。
 func _queue_action(key: String) -> void:
 	_dispatch.call_deferred(key, _view.phase, _view.attempt)
@@ -255,17 +261,14 @@ func _drag_confirm(id: String, orientation: Quaternion) -> void:
 		audio.on_tabletop_drag_confirm(id)
 
 
-func _spin_started(_zone: String) -> void:
-	if level.can_spin(_view.phase):
+func _select_pose(preset_id: String) -> void:
+	var item_id := ""
+	if _view.phase == PHASE.TABLETOP:
+		item_id = table.selected
+	elif _view.phase == PHASE.PREPARE:
+		item_id = duel.placement().get("player_item", "")
+	if level.apply_pose_preset(_view.phase, item_id, preset_id):
 		audio.on_trackball_spin_start()
-
-
-func _rotate(turn: Quaternion, spin: Vector3, zone: String) -> void:
-	level.apply_rotation(_view.phase, turn, spin, zone)
-
-
-func _end_rotation(canceled: bool) -> void:
-	level.end_rotation(_view.phase, canceled)
 
 
 func _release(pose: DuelItems.Fixture) -> void:
@@ -323,22 +326,24 @@ func _refresh() -> void:
 	var previous: int = _view.get("phase", -1)
 	var view := snapshot()
 	if view.phase != previous:
-		trackball.cancel()
+		pose_picker.cancel()
 	_view = view
 	audio.sync_stage(view.phase, view.match_id, view.attempt, view.match_winner)
 	if view.phase != previous:
 		_enter_stage(previous)
 	hud.present(view, duel.player_selection(), _can_start)
-	var pending: String = (
+	var active_item: String = (
 		table.selected
 		if view.phase == PHASE.TABLETOP
-		else duel \
-				.player_selection() \
-				.pending
+		else (
+			duel.placement().get("player_item", "")
+			if view.phase == PHASE.PREPARE
+			else duel.player_selection().pending
+		)
 	)
 	level.update_selection(
 		view.phase,
-		pending,
+		active_item,
 		view.phase == PHASE.TABLETOP and not table.held.is_empty(),
 	)
 	level.update_camera(view, 0.0, not last_anomaly.is_empty())
@@ -360,7 +365,7 @@ func _enter_stage(previous: int) -> void:
 		PHASE.TABLETOP:
 			last_anomaly = { }
 			if previous != PHASE.CONFIRM:
-				trackball.set_attempt(_view.attempt)
+				pose_picker.set_attempt(_view.attempt)
 				prep.set_attempt(_view.attempt)
 				arena.show_table(_view, rig.table_center)
 		PHASE.REVEAL:
