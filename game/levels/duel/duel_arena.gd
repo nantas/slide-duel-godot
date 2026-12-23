@@ -39,6 +39,10 @@ var _ramp_paint: ShaderMaterial
 var _winner: MeshInstance3D
 var _landing: MeshInstance3D
 var _line: MeshInstance3D
+var _lighting := "a"
+var _sun: DirectionalLight3D
+var _track_paints: Array[ShaderMaterial] = []
+var _track_strength := Vector2.ONE
 
 @onready var race := DuelRace.new()
 @onready var table := DuelTabletopController.new()
@@ -94,8 +98,42 @@ func _process(delta: float) -> void:
 		_move_guide()
 	if not table.visible and race.state == DuelRace.State.EMPTY and not _shadows.is_empty():
 		_clear_shadows()
+	var strength := Vector2.ZERO
 	for body: DuelBody in _shadows:
 		_update_shadow(body)
+		if _lighting == "c" and body.get_parent() != table:
+			var shadow := _shadows[body]
+			var lane := 0 if shadow.layers == DuelCameraRig.PLAYER_LAYER else 1
+			# 分体时保留仍在贴地的部件所需的原生影。
+			strength[lane] = maxf(strength[lane], shadow.get_meta("native_strength", 1.0))
+	if _lighting == "c" and not _shadows.is_empty() and not table.visible:
+		for lane: int in 2:
+			_set_track_light(lane, strength[lane])
+
+
+## 对局与摄影棚默认使用混合影。实验室独立布光，不调用此入口。
+func set_lighting(mode: String) -> void:
+	_lighting = mode if mode in ["a", "b", "c", "n"] else "c"
+	var native := _lighting in ["c", "n"]
+	if native and _sun == null:
+		_sun = DirectionalLight3D.new()
+		_sun.shadow_enabled = true
+		_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+		_sun.directional_shadow_max_distance = 13.0
+		_sun.shadow_bias = 0.018
+		_sun.shadow_normal_bias = 0.5
+		_sun.shadow_blur = 1.2
+		_sun.basis = Basis.looking_at(Vector3(0.24, -1.0, -0.14), Vector3.UP)
+		add_child(_sun)
+	if _sun != null:
+		_sun.visible = native
+	_reset_track_light()
+	light_model(self)
+
+
+func light_model(root: Node3D) -> void:
+	for mesh: MeshInstance3D in DuelItemModel.meshes(root):
+		_apply_light(mesh)
 
 
 func show_menu() -> void:
@@ -114,6 +152,7 @@ func show_opening(center := TABLE) -> void:
 	warmup = DuelOpeningWarmup.new()
 	warmup.position = Vector3(center.x, DuelTabletopController.TOP, center.z + 0.53)
 	add_child(warmup)
+	light_model(warmup)
 	_set_warmup(true)
 	film = DuelOpeningFilm.new()
 	for bars: Node3D in _gate_crossbars:
@@ -141,6 +180,7 @@ func show_opening(center := TABLE) -> void:
 		add_child(model)
 		_demo.append(model)
 		var shadow := DuelContactShadow.create()
+		shadow.set_meta("lighting", _lighting)
 		shadow.set_meta("colliders", item.colliders)
 		add_child(shadow)
 		_demo_shadows.append(shadow)
@@ -178,6 +218,8 @@ func seek_opening(seconds: float, reduced: bool, aspect: float) -> Dictionary:
 				shadow.visible = false
 		else:
 			shadow.visible = false
+		if _lighting == "c":
+			_set_track_light(lane, shadow.get_meta("native_strength", 1.0) if show_shadow else 1.0)
 	if demo:
 		return film.camera_at(frame, aspect, reduced)
 	var t := maxf(0, seconds - DuelOpeningFilm.WARMUP)
@@ -304,6 +346,8 @@ func create_item_model(spec: DuelItems.Item, preview := true) -> Node3D:
 		model = DuelItemModel.create(spec)
 	if model != null:
 		_shade_item(model, spec.id)
+		if _lighting != "a":
+			light_model(model)
 		model.tree_exiting.connect(_release_model.bind(model), CONNECT_ONE_SHOT)
 	elif spec.id in DuelItems.SAMPLE_IDS or spec.id in DuelItems.PROTOTYPE_IDS:
 		model = Node3D.new()
@@ -329,6 +373,40 @@ func create_item_model(spec: DuelItems.Item, preview := true) -> Node3D:
 			rope.length,
 		)
 	return model
+
+
+func _apply_light(mesh: MeshInstance3D) -> void:
+	if mesh.mesh == null:
+		return
+	var caster := false
+	for i: int in mesh.mesh.get_surface_count():
+		var paint := mesh.get_active_material(i) as ShaderMaterial
+		if paint == null:
+			continue
+		if paint.shader == DuelVisuals.SHADOW_SHADER:
+			mesh.set_meta("lighting", _lighting)
+			continue
+		if paint.shader not in [TABLE_PAINT, TRACK_PAINT, DuelVisuals.TOY_SHADER]:
+			continue
+		caster = caster or paint.shader == DuelVisuals.TOY_SHADER
+		paint.set_shader_parameter("studio_light", _lighting != "a")
+		paint.set_shader_parameter("native_light", _lighting in ["c", "n"] and visible)
+	mesh.cast_shadow = (
+		GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		if caster
+		else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	)
+
+
+func _set_track_light(lane: int, strength: float) -> void:
+	if not is_equal_approx(_track_strength[lane], strength):
+		_track_strength[lane] = strength
+		_track_paints[lane].set_shader_parameter("shadow_strength", strength)
+
+
+func _reset_track_light() -> void:
+	for lane: int in _track_paints.size():
+		_set_track_light(lane, 1.0)
 
 
 func _shade_item(model: Node3D, id: String) -> void:
@@ -397,6 +475,7 @@ func _clear_marks() -> void:
 
 
 func _clear_shadows() -> void:
+	_reset_track_light()
 	for shadow: MeshInstance3D in _shadows.values():
 		shadow.free()
 	_shadows.clear()
@@ -621,6 +700,7 @@ func _build_track() -> void:
 		var accent := DuelVisuals.SKY if lane == 0 else DuelVisuals.ORANGE
 		var paint := ShaderMaterial.new()
 		paint.shader = TRACK_PAINT
+		_track_paints.append(paint)
 		paint.set_shader_parameter("accent", accent)
 		paint.set_shader_parameter("finish", DuelTrack.FINISH_CELLS)
 		paint.set_shader_parameter("interval", float(MAJOR_INTERVAL))
@@ -752,6 +832,7 @@ func _on_track(point: Vector3, offset: float) -> Transform3D:
 
 func _shadow(parent: Node3D, body: DuelBody) -> MeshInstance3D:
 	var shadow := DuelContactShadow.create()
+	shadow.set_meta("lighting", _lighting)
 	parent.add_child(shadow)
 	_shadows[body] = shadow
 	_update_shadow(body)

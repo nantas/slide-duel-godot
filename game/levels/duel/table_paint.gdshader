@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded;
+#include "res://systems/presentation/duel_light.gdshaderinc"
 
 uniform vec3 panel_size;
 uniform bool slope;
@@ -54,6 +54,10 @@ vec3 play_surface() {
 		float rail = max(abs(edge.x - 0.060) - 0.006, abs(uv.y) - 0.42);
 		paint = mix(paint, vec3(0.39, 0.82, 1.0), ink(rail) * 0.58);
 	}
+	if (studio_light) {
+		float glow = max(0.0, 1.0 - dot(uv + vec2(0.14, -0.04), uv + vec2(0.14, -0.04)) * 2.4);
+		paint += vec3(0.11, 0.18, 0.185) * glow + vec3(0.015, 0.04, 0.055);
+	}
 	paint *= 0.72 + 0.28 * rim;
 	// 白线的两端嵌入黄色短标，线心对准两块面板的公共边。
 	float line = max(start - 0.016, 0.028 - edge.x);
@@ -68,4 +72,5 @@ void fragment() {
 	} else {
 		ALBEDO = face.y > 0.0 ? play_surface() : vec3(0.10, 0.19, 0.41);
 	}
+	apply_paint(ALBEDO, EMISSION);
 }

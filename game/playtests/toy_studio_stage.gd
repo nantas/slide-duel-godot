@@ -117,6 +117,13 @@ func lineup() -> Array:
 	return GROUPS[group_index()]
 
 
+func apply_lighting(mode_id: String) -> void:
+	arena.set_lighting(mode_id)
+	# 正交展示模型挂在画布下，独立于三维桌面和赛道。
+	for model: Node3D in display.get_children():
+		arena.light_model(model)
+
+
 func reset() -> void:
 	spinning = false
 	_roll = 0.0
@@ -329,6 +336,14 @@ class StudioArena extends DuelArena:
 		super._ready()
 		# 按 B 切换的明暗背景由摄影棚画布提供。
 		_backdrop.hide()
+
+
+	func _apply_light(mesh: MeshInstance3D) -> void:
+		# 原材质与场景道具共用四档着色，只有登记过的玩具网格需要投影。
+		if finish == Finish.ORIGINAL and _items.has(mesh):
+			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			return
+		super._apply_light(mesh)
 
 
 	func _shade_item(model: Node3D, id: String) -> void:

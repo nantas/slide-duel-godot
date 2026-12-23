@@ -94,7 +94,11 @@ just preview
 - 顶点着色器将 U 固定到列中心，按部件局部包围盒把顶部映射到 V=0、底部映射到 V=1。企鹅的喙与扣圈共用颜色，分别用足整条色带。取色跟随物品翻转，使用线性过滤并禁用重复。GLB 自身 UV 保留给离线工具。
 - 摄影棚内用 `M` 切换「渐变色带」「原材质」「纯色柔光」。比较渐变与纯色时保持造型、光照与法线一致。原材质使用四档明暗，像素化由 `P` 独立控制。观察球体翻滚时，确认色带、外轮廓和地面影子能分别说明旋转、形状和离地高度。
 
-[接触影](../game/systems/presentation/duel_contact_shadow.gd)按物品各部分的形状和朝向投到承托面上。弧坡按圆心到物品的方向找最近的坡面，直道用水平面。吸盘、细柄和柄尾各有宽度，书本的长边跟着书脊转动。热狗分开后，红肠与面包各自投影。物品腾空时，[着色器](../game/systems/presentation/duel_contact_shadow.gdshader)逐渐淡化影子，边缘也随之变软。投影只用于显示，不改变碰撞体、质心和计分锚点。
+正式对局和摄影棚的三维桌面、试滑默认使用 C 混合光照。[单盏方向光](../game/levels/duel/duel_arena.gd)按玩具轮廓投影，[接收材质](../game/systems/presentation/duel_light.gdshaderinc)保留玩具的冷暖色带、表面高光和赛道刻度。二维转台继续在画布上绘制投影。
+
+[接触影](../game/systems/presentation/duel_contact_shadow.gd)按部件形状和离面高度补足贴地暗部。吸盘、细柄和柄尾各有宽度，书本的长边跟着书脊转动。高弹时逐渐减弱本轨的原生落影，以柔和的淡影提示物品当前位置。陡坡上沿坡面法线找最近点，坡面变缓后逐渐对齐水平刻度。两轨分别处理。分体物品仍有部件贴地时，保留该轨的原生投影。影子不预测落点，也不改变碰撞体、质心或计分锚点。
+
+运行 `just preview`，打开 `?case=duel_main&opening=debug&lighting=c&frame=78` 定格高弹。点下方动作切换机位和时刻，点顶部按钮在同一帧比较 A 原版、B 柔光、C 混合与纯原生。打开 `?case=toy_studio&mode=slide&item=plunger&lighting=c`，用顶部菜单切换光照，点「再滑一次」复跑。省略 `lighting` 时使用混合光照并隐藏光照对照控件。
 
 正式对局和摄影棚共用[双轨视口](../game/systems/presentation/duel_pixel_viewport.gd)。默认按逻辑分辨率绘制，两个 3D 子视口都使用 [4× MSAA](toy-art-study.md#webgl-2-慢转对照)。同格分屏前向上补齐偶数行，保持两条赛道等高。整数降采样时关闭 MSAA，按最近邻放大。HUD 独立绘制，触摸射线和测距投影沿用原有比例换算。
 

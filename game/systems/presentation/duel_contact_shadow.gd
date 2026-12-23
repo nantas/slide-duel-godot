@@ -98,6 +98,30 @@ static func update_on_track(
 ) -> bool:
 	var anchor := _colliders_center(colliders, body_transform)
 	var surface := track_surface(anchor)
+	# 弧坡附近按支撑面贴合，高弹时改用物体当前水平位置，避免影子滞后。
+	var mode: String = shadow.get_meta("lighting", "a")
+	var air_mix := 0.0
+	if mode == "c" or (mode == "b" and anchor.z < DuelTrack.FLAT_Z):
+		var nearest: Transform3D = surface.frame
+		var gap := INF
+		for part: DuelItems.Collider in colliders:
+			var pose := body_transform * part.local_transform()
+			var normal := nearest.basis.y
+			var support := _support_extent(part, pose.basis, normal)
+			gap = minf(gap, normal.dot(pose.origin - nearest.origin) - support)
+		# 陡坡上垂直投影会跳到很远的下坡位置，渐入缓坡后再对齐水平刻度。
+		var blend := smoothstep(0.03, 0.45, gap) * smoothstep(0.38, 0.84, nearest.basis.y.y)
+		if mode == "c":
+			air_mix = smoothstep(0.11, 0.43, gap)
+			shadow.set_meta("native_strength", 1.0 - air_mix)
+		if blend > 0.0 and anchor.z < DuelTrack.FLAT_Z:
+			var z := lerpf(nearest.origin.z, anchor.z, blend)
+			var distance := DuelTrack.distance_at(z)
+			var foot := DuelTrack.frame(distance)
+			foot.origin.x = anchor.x
+			surface.frame = foot
+			surface.flat_margin = DuelTrack.ARC - distance
+			body_transform.origin -= foot.basis.z * foot.basis.z.dot(anchor - foot.origin)
 	return update_on_surface(
 		shadow,
 		colliders,
@@ -107,6 +131,10 @@ static func update_on_track(
 		surface.curvature,
 		surface.flat_margin,
 		max_height,
+		Vector2.ZERO,
+		Transform3D.IDENTITY,
+		false,
+		air_mix,
 	)
 
 
@@ -122,9 +150,11 @@ static func update_on_surface(
 	light_shift := Vector2.ZERO,
 	parent_inverse := Transform3D.IDENTITY,
 	use_parent_inverse := false,
+	air_mix := 0.0,
 ) -> bool:
 	var paint := shadow.material_override as ShaderMaterial
-	if paint == null or colliders.is_empty():
+	var lighting: String = shadow.get_meta("lighting", "a")
+	if paint == null or colliders.is_empty() or lighting == "n":
 		shadow.visible = false
 		return false
 	var bounds: PackedVector4Array = shadow.get_meta("shadow_bounds")
@@ -153,10 +183,20 @@ static func update_on_surface(
 		var fade := 1.0 - smoothstep(0.0, max_height, gap)
 		# 同一刚体也有高低差。贴地的吸盘边缘比悬起的木柄更深、更清楚。
 		var strength := MAX_ALPHA * fade / (1.0 + gap * 8.0)
+		if lighting == "b":
+			# 保留腾空参照，落地时只显示同一层清晰的部件影。
+			var air := 1.0 - smoothstep(1.1, 1.9, gap)
+			strength = air * (0.27 + 0.33 / (1.0 + gap * 15.0))
+		elif lighting == "c":
+			var contact := strength * 0.56 * (1.0 - smoothstep(0.01, 0.18, gap))
+			strength = lerpf(contact, 0.31, air_mix)
 		if strength <= 0.002:
 			continue
 		var shrink := 1.0 - 0.50 * smoothstep(0.0, max_height, gap)
 		var soft := minf(BASE_SOFT + gap * 0.26, MAX_SOFT)
+		if lighting == "b" or air_mix > 0.0:
+			shrink = 1.0 + 0.23 * smoothstep(0.05, 0.85, gap)
+			soft = minf(0.018 + gap * 0.12, 0.099)
 		var projected := _project_collider_2d(collider, part_xform.basis, sx, sz)
 		var dir: Vector2 = projected.dir
 		var half: Vector2 = projected.half * shrink

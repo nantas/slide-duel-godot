@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded;
+#include "res://systems/presentation/duel_light.gdshaderinc"
 
 uniform vec4 tint : source_color;
 uniform sampler2D palette : source_color, filter_linear, repeat_disable;
@@ -73,7 +73,7 @@ void fragment() {
 	float weight = roundness * smoothstep(0.15, 0.7, dot(curved, normal));
 	normal = normalize(mix(normal, curved, weight));
 	vec3 view = mat3(INV_VIEW_MATRIX) * VIEW;
-	vec3 key = normalize(vec3(-0.56, 0.84, 0.32));
+	vec3 key = normalize(studio_light ? vec3(-0.54, 1.0, 0.31) : vec3(-0.56, 0.84, 0.32));
 	float light = smoothstep(-0.56, 0.94, dot(normal, key));
 	vec3 fill = vec3(0.58, 0.54, 0.69) + vec3(0.065, 0.08, 0.095) * normal.y;
 	vec3 paint = base * mix(fill, vec3(1.09, 1.045, 1.01), light);
@@ -83,4 +83,15 @@ void fragment() {
 	ALBEDO = paint + vec3(0.025, 0.029, 0.055) * (1.0 - light)
 		+ vec3(0.64, 0.80, 1.0) * edge * (0.078 + 0.15 * max(normal.y, 0.0))
 		+ vec3(1.0, 0.91, 0.81) * highlight * gloss;
+	if (studio_light) {
+		float bounce = max(-normal.y, 0.0);
+		float softbox = pow(max(dot(normal, normalize(key + view)), 0.0), 9.0);
+		vec3 sky = vec3(0.69, 0.72, 0.88) + 0.055 * normal.y;
+		vec3 lit = base * mix(sky, vec3(1.17, 1.085, 0.99), light);
+		lit += vec3(0.02, 0.075, 0.14) * bounce;
+		lit += vec3(0.52, 0.82, 1.0) * edge * (0.13 + 0.22 * max(normal.y, 0.0));
+		lit += vec3(1.0, 0.94, 0.81) * (gloss * highlight + softbox * 0.078);
+		ALBEDO = lit;
+	}
+	apply_paint(ALBEDO, EMISSION);
 }
