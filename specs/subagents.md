@@ -35,6 +35,22 @@
 
 派发前能判级时，可用 `subagent` 或 `hc_subagent` 的 `thinking` 参数指定 `high` 或 `xhigh`。省略参数时，`ticket` 按默认等级启动，在判级后用 `thk_lv` 自调。该工具由 `@johnnywu/pi-config` 提供。工具不可用时，沿用启动等级。
 
+### 3D 建模与贴图派发路由
+
+3D 建模、贴图处理与五视图审校复用全局 HC 角色，不在 [.pi/agents/](../.pi/agents/) 新增重复定义。主 Agent 派发时显式传入 `agent`、`model` 和 `thinking`，不沿用会话默认模型。完整制作与验收步骤见 [3D 模型建模](../workflows/blender-models.md)。
+
+| 任务类型 | 适用范围 | HC 角色与模型 | `thinking` | 约束 |
+| --- | --- | --- | --- | --- |
+| 纯 `bpy` 低模起稿与批量制作 | `scripts/blender/<id>.py`、低模道具与角色、`game/assets/duel_assets.json` | `astra`（`magpie/codex/gpt-6.3-astra`） | `low`（英雄件或结构重塑用 `medium`） | 3–5 个同风格模型交给同一常驻会话在单个 worktree 内由简入繁串行制作。 |
+| 贴图提取、2D 包装与难件精修 | `game/assets/duel_local/textures/*.png` 纹理重绘、UV 印刷贴图提取、初稿返工难件 | `workhorse`（`magpie/agy-tui/gemini-helium`） | `high` | 视觉任务禁止使用 `magpie/srv/antigravity-bridge/gemini-*` 路由。 |
+| 纯 3D 几何单轮视觉冷审 | 审校 `just assets preview <id>` 生成的五视图 `storyboard.jpg` 与参考图 | `reviewer`（`magpie/codex/gpt-6.3-astra`） | `medium` | 使用独立冷启动会话，不与建模 worker 共用上下文，输出按优先级排序的修改清单。 |
+| 贴图观感与引擎实机验收 | 三平面贴图平铺比例、着色器实机观感、UV 贴合度 | 跳过 AI 视觉打分，转人工快审 | — | 通过 `just preview` 或 `present_ui` 交付实机截图与预览链接，由人工裁定。 |
+| 引擎接入与机械门禁 | `duel_items.gd` 材质与贴图绑定、`duel_items_test.gd`、`just import`、GPU 截图取证 | GDScript 接入用 `neon` 或 `workhorse`；机械检查与截图用 `grunt` 或本仓 `worker` | `low` 或 `medium` | 不将 `gemini-4-neon` 用作 3D 造型起稿主力。 |
+
+- **视觉路由红线**：所有看图、审五视图或贴图提取任务均禁止使用 `magpie/srv/antigravity-bridge/gemini-*`。
+- **导出自检门槛**：建模 worker 导出并通过 `just check blender <id>` 后，须在同一会话运行 `just assets preview <id>` 并直接读取生成的 `storyboard.jpg`，核对轮廓、朝向与表面细节后再回报。
+- **单轮审修与止损**：纯 3D 几何模型经 `reviewer` 冷审后，由原常驻建模 worker 做 1 轮热修。主轮廓或比例结构失真时，不进入第 2 轮局部微调，改用 `astra`（`thinking: "medium"`）重塑主轮廓或转人工裁定。
+
 ## 验证与评审
 
 1. `coder` 汇报基线、改动文件、实际运行的命令及结果，列明尚未验证的事项。Godot 单测用 `just check unit`，跨 worktree 单测用 `just wt test <name>`。交审暂存改动时附 `git write-tree` 返回的树 SHA，便于评审核对同一份改动。[检查与单测](../workflows/checks.md)

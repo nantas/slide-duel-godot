@@ -1,7 +1,7 @@
 ---
 name: coder
 description: 实现 Godot 代码改动，验证后交审
-tools: bash, read, write, edit, grep, find, ls, webfetch, subagent
+tools: bash, read, write, edit, grep, find, ls, webfetch, subagent, hc_report_submit
 allowedAgents: scout
 thinking: high
 ---
