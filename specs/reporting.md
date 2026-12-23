@@ -16,8 +16,8 @@
 
 ### 外链与图片双轨策略
 
-- **顶层 `links` 与正文可点链接**：所有可展开对象（本仓 `?case=` 游戏预览与工作台、`/review/<bundle_id>/` 原图与视频图廊、GitHub PR、Issue、Commit 与文档文件）统一使用完整 `http://` 或 `https://` URL。主要入口通过 `present_ui` 的 `links` 参数（`{ label, url, group?, note? }`）由宿主渲染在 iframe 上方；正文行内链接一律使用绝对 URL 并带 `target="_blank" rel="noopener noreferrer"`。本仓局域网入口一律使用 `http://<lan-ip>:8088/...`，不向跨设备审阅发 `127.0.0.1`。
-- **动静双轨媒体交付**：因 UI Hub iframe 维持离线 CSP（`img-src data: blob:`）且单卡请求体限 `1 MiB`，静态关键帧或对比缩略图先经 `just preview stage` 压为 `<= 100 KB` JPEG `data:` URI 直接内嵌卡片（保证离线归档后永不失效，单卡内联总计控在 `450 KB` 以内），无损原图、五视图与 MP4/WebM 录屏统一经 `just preview stage` 托管在 `http://<lan-ip>:8088/review/<bundle_id>/` 并通过顶层 `links` 直达。
+- **顶层 `links` 与正文可点链接**：所有可展开对象（本仓 `?case=` 游戏预览与工作台、`/review/<bundle_id>/` 原图与视频图廊、GitHub PR、Issue、Commit 与文档文件）统一使用完整 `http://` 或 `https://` URL。主要入口通过 `present_ui` 的 `links` 参数（`{ label, url, group?, note? }`）由宿主渲染在 iframe 上方；正文行内链接一律使用绝对 URL 并带 `target="_blank" rel="noopener noreferrer"`。本仓局域网入口按实际监听端口生成 `http://<lan-ip>:<port>/...`（默认端口 `8088`），不向跨设备审阅发 `127.0.0.1`。
+- **动静双轨媒体交付**：因 UI Hub iframe 维持离线 CSP（`img-src data: blob:`）且单卡请求体限 `1 MiB`，静态关键帧或对比缩略图先经 `just preview stage` 压为 `<= 100 KB` JPEG `data:` URI 直接内嵌卡片（保证离线归档后永不失效，单卡内联总计控在 `450 KB` 以内），无损原图、五视图与 MP4/WebM 录屏统一经 `just preview stage` 托管在 `http://<lan-ip>:<port>/review/<bundle_id>/` 并通过顶层 `links` 直达。
 
 ### 标准卡片类型与稳定 `card_id`
 

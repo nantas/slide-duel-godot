@@ -30,7 +30,7 @@
    )
    ```
 
-6. **处理失败或交付**。失败时根据命令报错检查工具版本、模型、轨迹、缺帧或编码器，修正后用新目录重拍。修改预演工具或示例时，运行 `just check scripts`、`just check blender`，暂存后运行 `just check affected`。交人工审阅五视图或对比视频时，先用 `just preview stage` 将输出目录托管到局域网 `/review/<bundle_id>/`，再按[UI Hub 呈现与外链规范](../specs/reporting.md#ui-hub-呈现与外链规范)发布卡片（内嵌分镜缩略图并附视频图廊链接），不向人类正文甩裸本机路径。按[运行记录](../specs/pr.md#运行记录)整理命令、版本和观察点，取得[发布授权](../specs/authorization.md#须经授权的操作)后按 [PR 附件流程](pr-edit.md)上传并读回核对。
+6. **处理失败或交付**。失败时根据命令报错检查工具版本、模型、轨迹、缺帧或编码器，修正后用新目录重拍。修改预演工具或示例时，运行 `just check scripts`、`just check blender`，暂存后运行 `just check affected`。交人工审阅五视图或对比视频时，先确保预览服务已启动（`just preview` 或 `just preview serve --daemon`），再用 `just preview stage` 将输出目录整理到局域网 `/review/<bundle_id>/` 并生成访问链接，随后按[UI Hub 呈现与外链规范](../specs/reporting.md#ui-hub-呈现与外链规范)发布卡片（内嵌分镜缩略图并附视频图廊链接），不向人类正文甩裸本机路径。按[运行记录](../specs/pr.md#运行记录)整理命令、版本和观察点，取得[发布授权](../specs/authorization.md#须经授权的操作)后按 [PR 附件流程](pr-edit.md)上传并读回核对。
 
 ## 调整清单
 

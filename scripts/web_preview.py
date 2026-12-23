@@ -44,6 +44,20 @@ REVIEW_VIDEO_EXTS = frozenset({".mp4", ".webm"})
 DEFAULT_MAX_THUMBS = 2
 DEFAULT_THUMB_MAX_BYTES = 102400
 _STREAM_CHUNK_BYTES = 64 * 1024
+_MAX_RANGE_DIGITS = 20
+REVIEW_CSP = (
+    "sandbox allow-popups allow-popups-to-escape-sandbox; "
+    "default-src 'none'; "
+    "script-src 'none'; "
+    "object-src 'none'; "
+    "connect-src 'none'; "
+    "form-action 'none'; "
+    "base-uri 'none'; "
+    "frame-ancestors 'none'; "
+    "style-src 'unsafe-inline'; "
+    "img-src http: https: data:; "
+    "media-src http: https:"
+)
 _RFC1918_NETS = (
     ipaddress.IPv4Network("10.0.0.0/8"),
     ipaddress.IPv4Network("172.16.0.0/12"),
@@ -290,13 +304,16 @@ def _udp_local_ip(target: tuple[str, int]) -> str:
 
 
 def _ipconfig_addr(iface: str) -> str:
-    result = subprocess.run(
-        ["ipconfig", "getifaddr", iface],
-        check=False,
-        capture_output=True,
-        text=True,
-        timeout=30,
-    )
+    try:
+        result = subprocess.run(
+            ["ipconfig", "getifaddr", iface],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
     return result.stdout.strip() if result.returncode == 0 else ""
 
 
@@ -437,6 +454,15 @@ def review_root(repo: Path) -> Path:
     return base / repo_id(repo)
 
 
+def _parse_ascii_uint(text: str) -> int | None:
+    if not text or len(text) > _MAX_RANGE_DIGITS or not text.isascii() or not text.isdigit():
+        return None
+    try:
+        return int(text)
+    except ValueError:
+        return None
+
+
 def parse_byte_range(range_header: str, total_size: int) -> tuple[int, int] | None:
     if total_size <= 0:
         return None
@@ -452,24 +478,18 @@ def parse_byte_range(range_header: str, total_size: int) -> tuple[int, int] | No
     if not start_s and not end_s:
         return None
     if not start_s:
-        if not end_s.isdigit():
-            return None
-        suffix = int(end_s)
-        if suffix <= 0:
+        suffix = _parse_ascii_uint(end_s)
+        if suffix is None or suffix <= 0:
             return None
         start = max(0, total_size - suffix)
         return (start, total_size - 1)
-    if not start_s.isdigit():
-        return None
-    start = int(start_s)
-    if start >= total_size:
+    start = _parse_ascii_uint(start_s)
+    if start is None or start >= total_size:
         return None
     if not end_s:
         return (start, total_size - 1)
-    if not end_s.isdigit():
-        return None
-    end = int(end_s)
-    if end < start:
+    end = _parse_ascii_uint(end_s)
+    if end is None or end < start:
         return None
     return (start, min(end, total_size - 1))
 
@@ -528,9 +548,14 @@ class PreviewHandler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _send_review_security_headers(self) -> None:
+        self.send_header("Content-Security-Policy", REVIEW_CSP)
+        self.send_header("X-Content-Type-Options", "nosniff")
+
     def _send_review_error(self, status: int, message: str, *, head_only: bool) -> None:
         body = json.dumps({"error": message}, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
+        self._send_review_security_headers()
         self.send_header("Content-Type", MIME[".json"])
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -557,6 +582,7 @@ class PreviewHandler(SimpleHTTPRequestHandler):
                 self._send_review_error(404, "评审包不存在", head_only=head_only)
                 return
             self.send_response(302)
+            self._send_review_security_headers()
             self.send_header("Location", f"/review/{bundle_id}/")
             self.send_header("Content-Length", "0")
             self.end_headers()
@@ -578,6 +604,7 @@ class PreviewHandler(SimpleHTTPRequestHandler):
             parsed_range = parse_byte_range(range_header, total_size)
             if parsed_range is None:
                 self.send_response(416)
+                self._send_review_security_headers()
                 self.send_header("Content-Range", f"bytes */{total_size}")
                 self.send_header("Accept-Ranges", "bytes")
                 self.send_header("Content-Length", "0")
@@ -586,6 +613,7 @@ class PreviewHandler(SimpleHTTPRequestHandler):
             start, end = parsed_range
             length = end - start + 1
             self.send_response(206)
+            self._send_review_security_headers()
             self.send_header("Content-Type", content_type)
             self.send_header("Accept-Ranges", "bytes")
             self.send_header("Content-Range", f"bytes {start}-{end}/{total_size}")
@@ -595,6 +623,7 @@ class PreviewHandler(SimpleHTTPRequestHandler):
                 self._stream_file_slice(target, start, length)
             return
         self.send_response(200)
+        self._send_review_security_headers()
         self.send_header("Content-Type", content_type)
         self.send_header("Accept-Ranges", "bytes")
         self.send_header("Content-Length", str(total_size))
@@ -1188,8 +1217,32 @@ def _collect_stage_sources(paths: list[Path]) -> list[tuple[Path, str]]:
                 return alt
             idx += 1
 
+    def safe_dir_prefix(src_dir: Path, used_prefixes: set[str]) -> str:
+        raw_name = src_dir.resolve().name
+        cleaned = re.sub(r"[^A-Za-z0-9._-]+", "_", raw_name).strip("._-")
+        if not cleaned or cleaned in {".", ".."}:
+            cleaned = "dir"
+        candidate = cleaned
+        idx = 2
+        while candidate in used_prefixes:
+            candidate = f"{cleaned}_{idx}"
+            idx += 1
+        used_prefixes.add(candidate)
+        return candidate
+
+    def validate_stage_relpath(relpath: str) -> str:
+        if not relpath or relpath.startswith("/") or "\\" in relpath or "\x00" in relpath:
+            raise PreviewError(f"非法的暂存目标相对路径：{relpath}")
+        parts = relpath.split("/")
+        if any(part in {"", ".", ".."} for part in parts):
+            raise PreviewError(f"非法的暂存目标相对路径：{relpath}")
+        return relpath
+
+    used_dir_prefixes: set[str] = set()
     for raw in paths:
         src = Path(raw)
+        if src.is_symlink():
+            raise PreviewError(f"禁止托管符号链接：{src}")
         if not src.exists():
             raise PreviewError(f"输入路径不存在：{src}")
         if src.is_file():
@@ -1197,23 +1250,28 @@ def _collect_stage_sources(paths: list[Path]) -> list[tuple[Path, str]]:
                 raise PreviewError(f"不支持的文件扩展名：{src}")
             if src.name == "index.html":
                 continue
-            collected.append((src, unique_rel(src.name)))
+            collected.append((src, validate_stage_relpath(unique_rel(src.name))))
         elif src.is_dir():
-            for root_str, dirs, files in os.walk(src):
-                dirs[:] = sorted(d for d in dirs if not d.startswith("."))
+            dir_prefix = safe_dir_prefix(src, used_dir_prefixes) if multi_input else ""
+            for root_str, dirs, files in os.walk(src, followlinks=False):
                 root_path = Path(root_str)
+                dirs[:] = sorted(
+                    d for d in dirs if not d.startswith(".") and not (root_path / d).is_symlink()
+                )
                 for fname in sorted(files):
                     if fname.startswith("."):
                         continue
                     entry = root_path / fname
+                    if entry.is_symlink():
+                        continue
                     if not entry.is_file() or entry.suffix.lower() not in REVIEW_ALLOWED_EXTS:
                         continue
                     rel = entry.relative_to(src).as_posix()
-                    if multi_input:
-                        rel = f"{src.name}/{rel}"
+                    if dir_prefix:
+                        rel = f"{dir_prefix}/{rel}"
                     if rel == "index.html":
                         continue
-                    collected.append((entry, unique_rel(rel)))
+                    collected.append((entry, validate_stage_relpath(unique_rel(rel))))
         else:
             raise PreviewError(f"输入路径不是常规文件或目录：{src}")
 
@@ -1238,20 +1296,26 @@ def stage_review_bundle(
     if not validate_bundle_id(bundle_id):
         raise PreviewError(f"无效的 bundle_id：{bundle_id}（需字母数字开头，1-64 位，仅含字母数字与 ._-）")
     sources = _collect_stage_sources(paths)
+    lan_ip = detect_lan_ip()
+    loc_host = local_host(host)
+    created_at = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
     base = review_root(repo)
     base.mkdir(parents=True, exist_ok=True)
     target_dir = base / bundle_id
     tmp_dir = Path(tempfile.mkdtemp(dir=base, prefix=f".{bundle_id}."))
-    lan_ip = detect_lan_ip()
-    loc_host = local_host(host)
-    created_at = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    tmp_resolved = tmp_dir.resolve()
     items: list[dict] = []
     staged_paths: dict[str, Path] = {}
     try:
         for src, relpath in sources:
+            if src.is_symlink():
+                raise PreviewError(f"禁止托管符号链接：{src}")
             dest = tmp_dir / relpath
+            dest_resolved = dest.resolve(strict=False)
+            if not dest_resolved.is_relative_to(tmp_resolved) or dest_resolved == tmp_resolved:
+                raise PreviewError(f"暂存目标路径越界：{relpath}")
             dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src, dest)
+            shutil.copy2(src, dest, follow_symlinks=False)
             encoded = quote(relpath, safe="/")
             items.append(
                 {
@@ -1364,7 +1428,7 @@ def stale_export_warning(repo: Path) -> str:
     if not head_sha or built_sha == head_sha:
         return ""
     return (
-        f"警告：当前 game/web 导出自 {built_sha[:8]}，落后于 HEAD {head_sha[:8]}；"
+        f"警告：当前 game/web 导出自 {built_sha[:8]}，与 HEAD {head_sha[:8]} 不一致；"
         "交人体验前请运行 just preview 重新导出。"
     )
 

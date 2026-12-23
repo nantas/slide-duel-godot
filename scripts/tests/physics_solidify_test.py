@@ -396,3 +396,27 @@ class PhysicsSolidifyTest(unittest.TestCase):
                 {"item_id": "nunchaku", "part_id": "stick_b", "reasons": ["constraint:top_ab"]},
             ],
         )
+
+    def test_solidify_survives_lan_detection_failure(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            cat_path = root / physics_solidify.CATALOG_REL
+            cat_path.parent.mkdir(parents=True, exist_ok=True)
+            cat_path.write_text(json.dumps(self.real_catalog, indent=2), encoding="utf-8")
+            draft_path = root / physics_solidify.TUNING_DIR_REL / physics_solidify.DRAFT_NAME
+            draft_path.parent.mkdir(parents=True, exist_ok=True)
+            draft_path.write_text(
+                json.dumps({"note": "探测失败回退", "catalog": self.real_catalog}, ensure_ascii=False),
+                encoding="utf-8",
+            )
+            from scripts import web_preview
+
+            with mock.patch.object(
+                web_preview,
+                "detect_lan_ip",
+                side_effect=subprocess.TimeoutExpired(["ipconfig"], 30),
+            ):
+                result = physics_solidify.solidify(root, run_report=False, port=8088)
+            self.assertEqual(result["status"], "no_changes")
+            self.assertEqual(result["review_url"], "http://127.0.0.1:8088/?case=physics_lab")
+            self.assertEqual(result["review_lan_url"], "http://127.0.0.1:8088/?case=physics_lab")

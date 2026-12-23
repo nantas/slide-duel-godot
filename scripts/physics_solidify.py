@@ -555,7 +555,11 @@ def _detect_lan_ip() -> str:
             import web_preview  # type: ignore[no-redef]
         except ImportError:
             return "127.0.0.1"
-    return web_preview.detect_lan_ip()
+    try:
+        ip = web_preview.detect_lan_ip()
+    except (OSError, subprocess.TimeoutExpired):
+        return "127.0.0.1"
+    return ip or "127.0.0.1"
 
 
 def solidify(

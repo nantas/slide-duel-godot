@@ -587,6 +587,144 @@ class WebPreviewTest(unittest.TestCase):
         self.assertIn("aaaaaaaa", warning)
         self.assertIn("just preview", warning)
 
+    def test_stage_multi_input_dot_and_parent_stay_inside_bundle_and_preserve_outside(self):
+        repo = self.make_repo()
+        with tempfile.TemporaryDirectory() as review_tmp, tempfile.TemporaryDirectory() as work_tmp:
+            work = Path(work_tmp)
+            sub = work / "nested"
+            sub.mkdir()
+            (sub / "a.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"a" * 32)
+            outside = work / "outer.json"
+            outside.write_text('{"keep": true}\n', encoding="utf-8")
+            prev_cwd = Path.cwd()
+            try:
+                os.chdir(sub)
+                with mock.patch.dict(os.environ, {"SLIDE_DUEL_REVIEW_ROOT": review_tmp}):
+                    with mock.patch.object(web_preview, "detect_lan_ip", return_value="10.23.5.101"):
+                        res = web_preview.stage_review_bundle(
+                            repo,
+                            "dot-parent-check",
+                            [Path("."), Path("..")],
+                            max_thumbs=0,
+                        )
+            finally:
+                os.chdir(prev_cwd)
+
+            bundle_dir = Path(res["bundle_dir"]).resolve()
+            self.assertEqual(outside.read_text(encoding="utf-8"), '{"keep": true}\n')
+            self.assertGreaterEqual(len(res["items"]), 2)
+            for item in res["items"]:
+                rel = item["relpath"]
+                self.assertFalse(rel.startswith("/"))
+                self.assertNotIn("..", rel.split("/"))
+                staged = (bundle_dir / rel).resolve()
+                self.assertTrue(staged.is_relative_to(bundle_dir))
+                self.assertTrue(staged.is_file())
+
+    def test_stage_rejects_explicit_symlink_and_skips_nested_symlinks(self):
+        repo = self.make_repo()
+        with tempfile.TemporaryDirectory() as review_tmp, tempfile.TemporaryDirectory() as src_tmp:
+            src_root = Path(src_tmp)
+            secret = src_root / "secret.json"
+            secret.write_text('{"secret": 1}\n', encoding="utf-8")
+            secret_dir = src_root / "secret_dir"
+            secret_dir.mkdir()
+            (secret_dir / "leak.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"x" * 16)
+
+            explicit_link = src_root / "link.json"
+            explicit_link.symlink_to(secret)
+            with mock.patch.dict(os.environ, {"SLIDE_DUEL_REVIEW_ROOT": review_tmp}):
+                with self.assertRaises(web_preview.PreviewError):
+                    web_preview.stage_review_bundle(repo, "sym-explicit", [explicit_link], max_thumbs=0)
+
+            bundle_src = src_root / "dir_in"
+            bundle_src.mkdir()
+            (bundle_src / "good.json").write_text('{"ok": true}\n', encoding="utf-8")
+            (bundle_src / "file_link.json").symlink_to(secret)
+            (bundle_src / "dir_link").symlink_to(secret_dir, target_is_directory=True)
+            with mock.patch.dict(os.environ, {"SLIDE_DUEL_REVIEW_ROOT": review_tmp}):
+                with mock.patch.object(web_preview, "detect_lan_ip", return_value="10.23.5.101"):
+                    res = web_preview.stage_review_bundle(repo, "sym-dir", [bundle_src], max_thumbs=0)
+            relpaths = [item["relpath"] for item in res["items"]]
+            self.assertEqual(relpaths, ["good.json"])
+
+    def test_review_responses_enforce_sandbox_csp_and_ascii_range_bounds(self):
+        from urllib.error import HTTPError
+        from urllib.request import Request, urlopen
+
+        repo = self.make_repo()
+        with tempfile.TemporaryDirectory() as review_tmp, tempfile.TemporaryDirectory() as src_tmp:
+            src = Path(src_tmp)
+            (src / "poc.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>", encoding="utf-8")
+            (src / "clip.mp4").write_bytes(b"0123456789abcdef")
+            with mock.patch.dict(os.environ, {"SLIDE_DUEL_REVIEW_ROOT": review_tmp}):
+                with mock.patch.object(web_preview, "detect_lan_ip", return_value="10.23.5.101"):
+                    web_preview.stage_review_bundle(repo, "csp-check", [src], max_thumbs=0)
+                with socket_port() as port:
+                    server = web_preview.make_server("127.0.0.1", port, web_preview.web_dir(repo), repo)
+                    thread = threading.Thread(target=server.serve_forever, daemon=True)
+                    thread.start()
+                    try:
+                        for path, headers, expected_status in (
+                            ("/review/csp-check/", {}, 200),
+                            ("/review/csp-check/poc.svg", {}, 200),
+                            ("/review/csp-check/clip.mp4", {"Range": "bytes=0-3"}, 206),
+                        ):
+                            req = Request(f"http://127.0.0.1:{port}{path}", headers=headers)
+                            with urlopen(req, timeout=3) as resp:
+                                self.assertEqual(resp.status, expected_status)
+                                csp = resp.headers.get("Content-Security-Policy", "")
+                                self.assertIn("sandbox", csp)
+                                self.assertIn("script-src 'none'", csp)
+                                self.assertIn("connect-src 'none'", csp)
+                                self.assertNotIn("allow-scripts", csp)
+                                self.assertNotIn("allow-same-origin", csp)
+                                self.assertEqual(resp.headers.get("X-Content-Type-Options"), "nosniff")
+                                if path.endswith("/"):
+                                    body = resp.read().decode("utf-8")
+                                    self.assertIn("<video", body)
+                                    self.assertIn("poc.svg", body)
+
+                        self.assertIsNone(web_preview.parse_byte_range("bytes=０-３", 16))
+                        self.assertIsNone(web_preview.parse_byte_range("bytes=²-5", 16))
+                        self.assertIsNone(web_preview.parse_byte_range(f"bytes=0-{'9' * 50}", 16))
+                        for bad_range in (f"bytes=0-{'9' * 50}", "bytes=abc-5"):
+                            req = Request(
+                                f"http://127.0.0.1:{port}/review/csp-check/clip.mp4",
+                                headers={"Range": bad_range},
+                            )
+                            with self.assertRaises(HTTPError) as ctx:
+                                urlopen(req, timeout=3)
+                            self.assertEqual(ctx.exception.code, 416)
+                            self.assertIn("sandbox", ctx.exception.headers.get("Content-Security-Policy", ""))
+                            ctx.exception.close()
+                    finally:
+                        server.shutdown()
+                        server.server_close()
+                        thread.join(timeout=3)
+
+    def test_detect_lan_ip_handles_ipconfig_errors_and_stage_leaves_no_tmp_dir(self):
+        with mock.patch.object(web_preview, "_udp_local_ip", side_effect=OSError("no route")):
+            with mock.patch.object(web_preview.sys, "platform", "darwin"):
+                with mock.patch.object(
+                    subprocess, "run", side_effect=subprocess.TimeoutExpired(["ipconfig"], 30)
+                ):
+                    self.assertEqual(web_preview.detect_lan_ip(), "127.0.0.1")
+                with mock.patch.object(subprocess, "run", side_effect=FileNotFoundError("ipconfig")):
+                    self.assertEqual(web_preview.detect_lan_ip(), "127.0.0.1")
+
+        repo = self.make_repo()
+        with tempfile.TemporaryDirectory() as review_tmp, tempfile.TemporaryDirectory() as src_tmp:
+            img = Path(src_tmp) / "shot.png"
+            img.write_bytes(b"\x89PNG\r\n\x1a\n" + b"0" * 32)
+            with mock.patch.dict(os.environ, {"SLIDE_DUEL_REVIEW_ROOT": review_tmp}):
+                with mock.patch.object(web_preview, "detect_lan_ip", side_effect=RuntimeError("boom")):
+                    with self.assertRaises(RuntimeError):
+                        web_preview.stage_review_bundle(repo, "cleanup-check", [img], max_thumbs=0)
+            review_dir = Path(review_tmp) / web_preview.repo_id(repo)
+            leftovers = list(review_dir.iterdir()) if review_dir.exists() else []
+            self.assertEqual(leftovers, [])
+
 
 class socket_port:
     def __enter__(self):
